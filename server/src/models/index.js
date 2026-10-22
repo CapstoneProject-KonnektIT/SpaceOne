@@ -28,5 +28,8 @@ module.exports = {
   DocumentType,
   DocumentVerificationHistory,
   CustomField,
-  CustomFieldValue
+  CustomFieldValue,
+
+  // Learning Module
+  ...require('../modules/learning/models')
 };

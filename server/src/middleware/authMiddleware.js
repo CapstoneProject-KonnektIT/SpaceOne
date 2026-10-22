@@ -64,4 +64,42 @@ const authenticate = async (req, res, next) => {
   }
 };
 
+/**
+ * Optional authentication: populates req.user if valid token provided, but does not block if absent
+ */
+const optionalAuthenticate = async (req, res, next) => {
+  try {
+    let token = null;
+
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      token = authHeader.split(' ')[1];
+    } else if (req.cookies && req.cookies.accessToken) {
+      token = req.cookies.accessToken;
+    }
+
+    if (!token) {
+      return next();
+    }
+
+    let decoded;
+    try {
+      decoded = verifyAccessToken(token);
+    } catch {
+      return next();
+    }
+
+    const user = await User.findById(decoded.userId);
+    if (user && user.status === 'ACTIVE') {
+      req.user = user;
+    }
+    next();
+  } catch {
+    next();
+  }
+};
+
+authenticate.authenticate = authenticate;
+authenticate.optionalAuthenticate = optionalAuthenticate;
+
 module.exports = authenticate;

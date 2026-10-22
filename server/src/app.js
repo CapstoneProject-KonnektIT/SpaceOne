@@ -6,6 +6,7 @@ const authRoutes = require('./routes/authRoutes');
 const userRoutes = require('./routes/userRoutes');
 const institutionRoutes = require('./routes/institutionRoutes');
 const { institutionContext } = require('./middleware/institutionContext');
+const { router: learningRouter } = require('./modules/learning');
 
 const app = express();
 
@@ -35,11 +36,13 @@ app.get('/api/health', (req, res) => {
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/institutions', institutionRoutes);
+app.use('/api/v1', learningRouter);
 
 // Backward-compatible alias mounts
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/institutions', institutionRoutes);
+app.use('/api', learningRouter);
 
 // 404 Handler
 app.use((req, res, next) => {
