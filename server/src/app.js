@@ -1,13 +1,21 @@
 const express = require('express');
 const cors = require('cors');
+const cookieParser = require('cookie-parser');
+
+const authRoutes = require('./routes/authRoutes');
+const userRoutes = require('./routes/userRoutes');
+const institutionRoutes = require('./routes/institutionRoutes');
 
 const app = express();
 
 // Middleware
-app.use(cors({
-  origin: process.env.CLIENT_URL || 'http://localhost:5173',
-  credentials: true
-}));
+app.use(
+  cors({
+    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    credentials: true
+  })
+);
+app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -19,6 +27,11 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+// Module 1 Routes
+app.use('/api/auth', authRoutes);
+app.use('/api/users', userRoutes);
+app.use('/api/institutions', institutionRoutes);
+
 // 404 Handler
 app.use((req, res, next) => {
   res.status(404).json({
@@ -29,8 +42,38 @@ app.use((req, res, next) => {
 
 // Global Error Handler
 app.use((err, req, res, next) => {
-  console.error('[SpaceOne Server Error]', err.stack || err.message);
-  res.status(err.status || 500).json({
+  // Handle Mongoose duplicate key error (11000)
+  if (err.code === 11000) {
+    const field = Object.keys(err.keyValue || {})[0] || 'field';
+    return res.status(409).json({
+      success: false,
+      message: `A record with this ${field} already exists.`
+    });
+  }
+
+  // Handle Mongoose ValidationError
+  if (err.name === 'ValidationError') {
+    const messages = Object.values(err.errors).map((e) => e.message);
+    return res.status(400).json({
+      success: false,
+      message: messages.join('. ')
+    });
+  }
+
+  // Handle CastError (invalid ObjectId)
+  if (err.name === 'CastError') {
+    return res.status(400).json({
+      success: false,
+      message: `Invalid ID format: ${err.value}`
+    });
+  }
+
+  const statusCode = err.statusCode || err.status || 500;
+  if (statusCode === 500 && process.env.NODE_ENV !== 'test') {
+    console.error('[SpaceOne Server Error]', err.stack || err.message);
+  }
+
+  res.status(statusCode).json({
     success: false,
     message: err.message || 'Internal Server Error'
   });

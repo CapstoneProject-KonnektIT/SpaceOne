@@ -1,0 +1,248 @@
+================================================================================
+SPACEONE — MODULE 1 CHANGE REPORT: IDENTITY, AUTHENTICATION & USER MANAGEMENT
+================================================================================
+
+PROJECT: SpaceOne (“All In One”)
+ORGANIZATION: CapstoneProject-KonnektIT
+BRANCH: feature/identity-module
+BASE BRANCH: develop
+DATE: October 21, 2026
+STATUS: Complete & Verified (16/16 Automated Tests Passing)
+
+--------------------------------------------------------------------------------
+1. EXECUTIVE SUMMARY
+--------------------------------------------------------------------------------
+This report summarizes all code, architecture, security, frontend, testing, 
+and documentation changes implemented for Module 1: Identity, Authentication & 
+User Management.
+
+All changes adhere strictly to the project constraints:
+- Tech Stack: Node.js, Express.js (v5), React (v19), Vite, MongoDB, Mongoose.
+- No TypeScript, No PostgreSQL, No unapproved frameworks or external databases.
+- The shared foundation, including the GET /api/health endpoint and CORS setup,
+  remains intact.
+- Zero business logic from Modules 2–6 was introduced.
+
+--------------------------------------------------------------------------------
+2. DEPENDENCIES INSTALLED
+--------------------------------------------------------------------------------
+
+Backend (server/package.json):
+- bcryptjs (^3.0.3)          : Adaptive salt password hashing
+- jsonwebtoken (^9.0.3)      : Stateless short-lived JWT access tokens (15m)
+- cookie-parser (^1.4.7)     : Secure extraction of HttpOnly refresh token cookies
+- express-rate-limit (^8.7.1): IP-based rate limiting on sensitive auth routes
+- supertest (^7.3.1) [dev]   : HTTP integration testing harness
+
+Frontend (client/package.json):
+- react-router-dom (^7.1.5)  : Client-side routing for public and protected views
+
+--------------------------------------------------------------------------------
+3. INVENTORY OF MODIFIED & CREATED FILES
+--------------------------------------------------------------------------------
+
+Configuration & Environment:
+- [MODIFIED] .env.example
+  Added safe placeholders for JWT_ACCESS_SECRET and JWT_ACCESS_EXPIRY.
+
+Server Entry & Configuration:
+- [MODIFIED] server/package.json
+  Added dependencies and configured "test": "node --test tests/identity.test.js".
+- [MODIFIED] server/src/server.js
+  Added production startup validation for required environment variables.
+- [MODIFIED] server/src/app.js
+  Integrated cookie-parser middleware and mounted /api/auth, /api/users, and
+  /api/institutions routes without affecting GET /api/health.
+
+Data Models (Mongoose Schemas):
+- [NEW] server/src/modules/identity/models/User.js
+  Global user accounts (name, unique email, passwordHash, role, status).
+- [NEW] server/src/modules/identity/models/Institution.js
+  Academic & organization profiles (name, unique slug, type, status).
+- [NEW] server/src/modules/identity/models/InstitutionMembership.js
+  Decoupled multi-tenant user-institution association (STUDENT, TEACHER,
+  INSTITUTION_ADMIN; INVITED, ACTIVE, SUSPENDED, COMPLETED, WITHDRAWN, REMOVED).
+- [NEW] server/src/modules/identity/models/RefreshSession.js
+  Hashed token storage, UUID session family lineage, and TTL expiration index.
+- [NEW] server/src/models/User.js (Re-export)
+- [NEW] server/src/models/Institution.js (Re-export)
+- [NEW] server/src/models/InstitutionMembership.js (Re-export)
+- [NEW] server/src/models/RefreshSession.js (Re-export)
+- [NEW] server/src/models/index.js (Unified model index export)
+
+Services & Business Logic:
+- [NEW] server/src/modules/identity/services/authService.js
+  User registration, credential login, token rotation, reuse detection,
+  logout, logout-all, and secure password changes.
+- [NEW] server/src/modules/identity/services/userService.js
+  Profile lookup and sanitized updates preventing mass assignment.
+- [NEW] server/src/modules/identity/services/membershipService.js
+  Institution lookups, invitations, invitation acceptance, and lifecycle
+  transitions (graduations never delete global accounts).
+- [NEW] server/src/services/authService.js (Re-export)
+- [NEW] server/src/services/userService.js (Re-export)
+- [NEW] server/src/services/membershipService.js (Re-export)
+
+Middlewares & Security Utilities:
+- [NEW] server/src/utils/tokenUtils.js
+  JWT access token generation/verification, SHA-256 token hashing, and
+  secure HttpOnly cookie helper functions.
+- [NEW] server/src/middleware/authMiddleware.js
+  JWT access token verification middleware attaching req.user.
+- [NEW] server/src/middleware/roleMiddleware.js
+  Platform role-based authorization guard (USER, PLATFORM_ADMIN).
+- [NEW] server/src/middleware/institutionAuthMiddleware.js
+  Database-backed active institution membership and role verification.
+- [NEW] server/src/middleware/rateLimiter.js
+  Rate limiting for registration and login endpoints.
+- [NEW] server/src/modules/identity/validators/authValidators.js
+  Server-side schema validation for registration, login, profile updates,
+  password changes, and invitations.
+
+Controllers & Route Handlers:
+- [NEW] server/src/modules/identity/controllers/authController.js
+- [NEW] server/src/modules/identity/controllers/userController.js
+- [NEW] server/src/modules/identity/controllers/institutionController.js
+- [NEW] server/src/modules/identity/controllers/membershipController.js
+- [NEW] server/src/modules/identity/routes/authRoutes.js
+- [NEW] server/src/modules/identity/routes/userRoutes.js
+- [NEW] server/src/modules/identity/routes/institutionRoutes.js
+- [NEW] server/src/routes/authRoutes.js (Re-export)
+- [NEW] server/src/routes/userRoutes.js (Re-export)
+- [NEW] server/src/routes/institutionRoutes.js (Re-export)
+
+Frontend (React + Vite):
+- [MODIFIED] client/package.json
+- [MODIFIED] client/src/App.jsx
+  Configured BrowserRouter, AuthProvider, and route hierarchy.
+- [MODIFIED] client/src/App.css
+  Accessible dark-mode CSS for navbar, cards, forms, badges, and alerts.
+- [NEW] client/src/services/api.js
+  Fetch wrapper with credentials and automatic 401 silent token refresh.
+- [NEW] client/src/context/AuthContext.jsx
+  Global authentication state, login/register/logout actions, and session
+  revalidation on page load.
+- [NEW] client/src/components/Navbar.jsx
+  Session-aware header with user badge and logout.
+- [NEW] client/src/components/ProtectedRoute.jsx
+  Route guard preventing unauthenticated access to /profile.
+- [NEW] client/src/pages/HomePage.jsx
+  Landing page showing API health and current session status.
+- [NEW] client/src/pages/LoginPage.jsx
+  Email and password sign-in form with error handling.
+- [NEW] client/src/pages/RegisterPage.jsx
+  Account creation form with password confirmation.
+- [NEW] client/src/pages/ProfilePage.jsx
+  Profile editor, secure password change, and institution membership list.
+
+Tests & Documentation:
+- [NEW] server/tests/identity.test.js
+  Integration test suite covering 16 critical security scenarios.
+- [NEW] docs/architecture/identity.md
+  Authentication lifecycle, token rotation architecture, and guide for
+  future modules to reuse shared identity middleware.
+- [NEW] docs/api/identity.md
+  Complete REST API documentation with request/response schemas.
+- [NEW] docs/database/identity.md
+  Collection schemas, field attributes, and index specifications.
+- [NEW] docs/MODULE_1_CHANGES_REPORT.md
+- [NEW] MODULE_1_CHANGES_REPORT.txt
+
+--------------------------------------------------------------------------------
+4. SECURITY ARCHITECTURE DETAILS
+--------------------------------------------------------------------------------
+
+1. Token Storage Strategy:
+   - Access Token: Stored exclusively in client memory (React AuthContext).
+     Never persisted to localStorage or sessionStorage, neutralizing XSS theft.
+   - Refresh Token: Stored exclusively in an HttpOnly, SameSite cookie with
+     path restricted to '/api/auth'.
+
+2. Token Rotation & Reuse Detection:
+   - Every refresh request invalidates the old refresh token and issues a new one.
+   - The token secret is stored as a SHA-256 hash in MongoDB.
+   - If an already-rotated or revoked token is presented, the server detects
+     token reuse and immediately invalidates all sessions in that user's
+     session lineage family.
+
+3. Role & Membership Decoupling:
+   - Platform roles (USER, PLATFORM_ADMIN) are strictly server-controlled.
+     Registration always defaults to USER regardless of input payload.
+   - Institution roles (STUDENT, TEACHER, INSTITUTION_ADMIN) are verified
+     against the MongoDB database for the specific institution in the URL,
+     never trusting client JWT claims.
+
+4. Account Preservation on Graduation:
+   - Institution membership status transitions (such as COMPLETED/graduation)
+     update only the membership record. The global User account remains intact
+     and active.
+
+--------------------------------------------------------------------------------
+5. API CONTRACT SUMMARY
+--------------------------------------------------------------------------------
+
+Authentication:
+- POST /api/auth/register       : Register new global account (Rate limited)
+- POST /api/auth/login          : Authenticate with email/password (Rate limited)
+- POST /api/auth/refresh        : Silent access token renewal via HttpOnly cookie
+- POST /api/auth/logout         : Revoke current session and clear cookie
+- POST /api/auth/logout-all     : Revoke all active sessions (Authenticated)
+- GET  /api/auth/me             : Retrieve authenticated user data
+- POST /api/auth/change-password: Change password with current password check
+
+User Profile:
+- GET   /api/users/me           : Get profile details
+- PATCH /api/users/me           : Update name, bio, avatarUrl (Mass-assignment safe)
+- GET   /api/users/me/memberships : View all enrolled institution memberships
+
+Institutions & Memberships:
+- POST  /api/institutions       : Create institution (PLATFORM_ADMIN only)
+- GET   /api/institutions/:id   : View institution details
+- GET   /api/institutions/:id/memberships/me : View current membership status
+- POST  /api/institutions/:id/memberships/invite : Invite user by email (Admin)
+- POST  /api/institutions/:id/memberships/accept : Accept pending invitation
+- PATCH /api/institutions/:id/memberships/:membershipId/status : Lifecycle update
+
+Health Endpoint (Preserved):
+- GET /api/health               : Returns { "success": true, "message": "SpaceOne API is running" }
+
+--------------------------------------------------------------------------------
+6. TEST VERIFICATION (16/16 PASSED)
+--------------------------------------------------------------------------------
+
+Command: npm test
+Harness: Node.js Built-in Test Runner + Supertest
+Test Database: mongodb://localhost:27017/spaceone_identity_test (Isolated)
+
+Test Results:
+  ✔ 1. should register a new user successfully with normalized email and default USER role
+  ✔ 2. should reject invalid registration data with appropriate 400 errors
+  ✔ 3. should reject duplicate email registration with 409 Conflict
+  ✔ 4. should log in successfully with valid credentials and return access token + cookie
+  ✔ 5. should reject login with incorrect password and prevent user enumeration
+  ✔ 6. should reject access to protected endpoints without authentication
+  ✔ 7. should reject access with an invalid token
+  ✔ 8. should retrieve and update user profile correctly
+  ✔ 9. should isolate user profiles and prevent editing another user's profile
+  ✔ 10. should prevent unauthorized privilege escalation and protect admin routes
+  ✔ 11. should rotate refresh tokens on refresh and detect token reuse
+  ✔ 12. should revoke sessions on logout and logout-all
+  ✔ 13. should enforce institution membership authorization
+  ✔ 14. should handle invitation and membership lifecycle transitions cleanly
+  ✔ 15. should transition membership to COMPLETED upon graduation without deleting global user account
+  ✔ 16. should handle database duplicate keys and validation errors cleanly
+
+Frontend Build Verification:
+Command: npm run build --prefix client
+Result: Vite production build succeeded in 204ms with zero errors.
+
+--------------------------------------------------------------------------------
+7. CURRENT GIT STATUS
+--------------------------------------------------------------------------------
+- Branch: feature/identity-module
+- Tracked & Untracked changes ready for review.
+- No commit or push has been performed, in accordance with collaboration rules.
+
+================================================================================
+END OF REPORT
+================================================================================

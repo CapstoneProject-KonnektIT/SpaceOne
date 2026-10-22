@@ -1,0 +1,67 @@
+const User = require('../models/User');
+const { verifyAccessToken } = require('../utils/tokenUtils');
+
+/**
+ * Authentication middleware to verify JWT access tokens
+ * Checks Authorization header Bearer token or cookies
+ */
+const authenticate = async (req, res, next) => {
+  try {
+    let token = null;
+
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      token = authHeader.split(' ')[1];
+    } else if (req.cookies && req.cookies.accessToken) {
+      token = req.cookies.accessToken;
+    }
+
+    if (!token) {
+      return res.status(401).json({
+        success: false,
+        message: 'Authentication required. No token provided.'
+      });
+    }
+
+    // Verify token
+    let decoded;
+    try {
+      decoded = verifyAccessToken(token);
+    } catch (err) {
+      if (err.name === 'TokenExpiredError') {
+        return res.status(401).json({
+          success: false,
+          message: 'Access token has expired'
+        });
+      }
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid access token'
+      });
+    }
+
+    // Check user existence and status
+    const user = await User.findById(decoded.userId);
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: 'User belonging to this token no longer exists'
+      });
+    }
+
+    if (user.status !== 'ACTIVE') {
+      return res.status(403).json({
+        success: false,
+        message: `Account is ${user.status.toLowerCase()}. Access denied.`
+      });
+    }
+
+    // Attach user to request
+    req.user = user;
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
+module.exports = authenticate;
