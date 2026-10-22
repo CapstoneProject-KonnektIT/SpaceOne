@@ -5,6 +5,7 @@ const cookieParser = require('cookie-parser');
 const authRoutes = require('./routes/authRoutes');
 const userRoutes = require('./routes/userRoutes');
 const institutionRoutes = require('./routes/institutionRoutes');
+const { institutionContext } = require('./middleware/institutionContext');
 
 const app = express();
 
@@ -19,6 +20,9 @@ app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+// Global Institution Context Resolver
+app.use(institutionContext);
+
 // Health Check Endpoint
 app.get('/api/health', (req, res) => {
   res.status(200).json({
@@ -27,7 +31,12 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// Module 1 Routes
+// v1 API Routes (Per SpaceOne Engineering Blueprint)
+app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/users', userRoutes);
+app.use('/api/v1/institutions', institutionRoutes);
+
+// Backward-compatible alias mounts
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/institutions', institutionRoutes);

@@ -14,6 +14,9 @@ const User = require('../src/models/User');
 const Institution = require('../src/models/Institution');
 const InstitutionMembership = require('../src/models/InstitutionMembership');
 const RefreshSession = require('../src/models/RefreshSession');
+const VerificationToken = require('../src/models/VerificationToken');
+const { onActivity } = require('../src/events');
+const identityFacade = require('../src/modules/identity');
 
 describe('Module 1: Identity, Authentication & User Management Tests', () => {
   before(async () => {
@@ -34,6 +37,7 @@ describe('Module 1: Identity, Authentication & User Management Tests', () => {
     await Institution.deleteMany({});
     await InstitutionMembership.deleteMany({});
     await RefreshSession.deleteMany({});
+    await VerificationToken.deleteMany({});
   });
 
   // 1. Successful registration
@@ -470,5 +474,85 @@ describe('Module 1: Identity, Authentication & User Management Tests', () => {
     assert.equal(healthRes.status, 200);
     assert.equal(healthRes.body.success, true);
     assert.equal(healthRes.body.message, 'SpaceOne API is running');
+  });
+
+  // 17. Forgot and reset password token flow
+  it('17. should execute secure forgot-password and reset-password flow', async () => {
+    await request(app).post('/api/auth/register').send({
+      name: 'Reset Test User',
+      email: 'resetuser@example.com',
+      password: 'OriginalPassword123!'
+    });
+
+    // Request reset token
+    const forgotRes = await request(app)
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: 'resetuser@example.com' });
+
+    assert.equal(forgotRes.status, 202);
+    assert.ok(forgotRes.body.testToken);
+
+    // Reset password with token
+    const resetRes = await request(app)
+      .post('/api/v1/auth/reset-password')
+      .send({
+        token: forgotRes.body.testToken,
+        newPassword: 'BrandNewSecurePassword456!'
+      });
+
+    assert.equal(resetRes.status, 200);
+    assert.equal(resetRes.body.success, true);
+
+    // Verify login with new password succeeds
+    const newLoginRes = await request(app).post('/api/v1/auth/login').send({
+      email: 'resetuser@example.com',
+      password: 'BrandNewSecurePassword456!'
+    });
+    assert.equal(newLoginRes.status, 200);
+
+    // Verify login with old password fails
+    const oldLoginRes = await request(app).post('/api/v1/auth/login').send({
+      email: 'resetuser@example.com',
+      password: 'OriginalPassword123!'
+    });
+    assert.equal(oldLoginRes.status, 401);
+  });
+
+  // 18. Module 1 Public Facade
+  it('18. should provide safe projections through the public facade API for Modules 2-6', async () => {
+    const user = await User.create({
+      name: 'Facade User',
+      email: 'facade@example.com',
+      passwordHash: await User.hashPassword('Password123!'),
+      platformRole: 'USER',
+      status: 'ACTIVE'
+    });
+
+    const summary = await identityFacade.getUserSummary(user._id);
+    assert.equal(summary.name, 'Facade User');
+    assert.equal(summary.passwordHash, undefined);
+
+    const summaries = await identityFacade.getUserSummaries([user._id]);
+    assert.equal(summaries.length, 1);
+    assert.equal(summaries[0].id, user._id.toString());
+  });
+
+  // 19. Shared Event Bus
+  it('19. should emit activity events onto the shared event bus upon registration and membership start', async () => {
+    let eventReceived = null;
+    onActivity('auth.user.registered', (event) => {
+      eventReceived = event;
+    });
+
+    await request(app).post('/api/v1/auth/register').send({
+      name: 'Event Bus User',
+      email: 'bususer@example.com',
+      password: 'Password123!'
+    });
+
+    assert.ok(eventReceived);
+    assert.equal(eventReceived.name, 'auth.user.registered');
+    assert.ok(eventReceived.eventId);
+    assert.ok(eventReceived.userId);
   });
 });

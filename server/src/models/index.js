@@ -2,6 +2,7 @@ const User = require('./User');
 const Institution = require('./Institution');
 const InstitutionMembership = require('./InstitutionMembership');
 const RefreshSession = require('./RefreshSession');
+const VerificationToken = require('./VerificationToken');
 
 // Tenant & Document Verification Models (from mydv)
 const Tenant = require('./tenantModel');
@@ -18,6 +19,7 @@ module.exports = {
   Institution,
   InstitutionMembership,
   RefreshSession,
+  VerificationToken,
 
   // Tenant & Document Verification Module
   Tenant,

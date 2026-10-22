@@ -1,6 +1,7 @@
 const Institution = require('../models/Institution');
 const InstitutionMembership = require('../models/InstitutionMembership');
 const User = require('../models/User');
+const { emitActivity } = require('../../../events');
 
 /**
  * Retrieve all memberships for a global user
@@ -140,6 +141,13 @@ const acceptInvitation = async ({ institutionId, userId }) => {
   membership.joinedAt = new Date();
   await membership.save();
 
+  // Emit event to inform other modules (e.g., M6 Leaderboards/Badges)
+  emitActivity('auth.membership.started', {
+    userId: membership.userId.toString(),
+    institutionId: membership.institutionId.toString(),
+    role: membership.role
+  });
+
   return membership;
 };
 
@@ -172,6 +180,16 @@ const updateMemberStatus = async ({ institutionId, membershipId, newStatus }) =>
   }
 
   await membership.save();
+
+  // If membership ended/graduated, emit event for leaderboard cleanups
+  if (['COMPLETED', 'WITHDRAWN', 'REMOVED'].includes(newStatus)) {
+    emitActivity('auth.membership.ended', {
+      userId: membership.userId.toString(),
+      institutionId: membership.institutionId.toString(),
+      reason: newStatus
+    });
+  }
+
   return membership;
 };
 

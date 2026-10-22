@@ -145,6 +145,51 @@ const changePassword = async (req, res, next) => {
   }
 };
 
+const forgotPassword = async (req, res, next) => {
+  try {
+    const { email } = req.body;
+    if (!email) {
+      return res.status(400).json({
+        success: false,
+        message: 'Email address is required'
+      });
+    }
+
+    const result = await authService.forgotPassword({ email });
+    return res.status(202).json({
+      success: true,
+      message: result.message,
+      ...(result.testToken && { testToken: result.testToken })
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const resetPassword = async (req, res, next) => {
+  try {
+    const { token, newPassword } = req.body;
+    if (!token || !newPassword) {
+      return res.status(400).json({
+        success: false,
+        message: 'Token and new password are required'
+      });
+    }
+
+    if (newPassword.length < 8) {
+      return res.status(400).json({
+        success: false,
+        message: 'New password must be at least 8 characters long'
+      });
+    }
+
+    const result = await authService.resetPassword({ token, newPassword });
+    return res.status(200).json(result);
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   register,
   login,
@@ -152,5 +197,7 @@ module.exports = {
   logout,
   logoutAll,
   getMe,
-  changePassword
+  changePassword,
+  forgotPassword,
+  resetPassword
 };

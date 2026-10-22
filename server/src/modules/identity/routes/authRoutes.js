@@ -14,6 +14,8 @@ router.post('/register', authRateLimiter, validateRegister, authController.regis
 router.post('/login', authRateLimiter, validateLogin, authController.login);
 router.post('/refresh', authController.refresh);
 router.post('/logout', authController.logout);
+router.post('/forgot-password', authRateLimiter, authController.forgotPassword);
+router.post('/reset-password', authRateLimiter, authController.resetPassword);
 
 // Protected endpoints
 router.get('/me', authenticate, authController.getMe);
