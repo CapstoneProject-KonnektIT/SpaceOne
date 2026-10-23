@@ -5,6 +5,16 @@ const path = require('path');
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 dotenv.config();
 
+// Validate critical environment variables in production
+if (process.env.NODE_ENV === 'production') {
+  const requiredEnv = ['JWT_ACCESS_SECRET', 'MONGODB_URI'];
+  const missing = requiredEnv.filter((key) => !process.env[key]);
+  if (missing.length > 0) {
+    console.error(`[SpaceOne Fatal Error] Missing required production environment variables: ${missing.join(', ')}`);
+    process.exit(1);
+  }
+}
+
 const app = require('./app');
 const connectDB = require('./config/database');
 
@@ -23,3 +33,5 @@ const server = app.listen(PORT, () => {
 process.on('unhandledRejection', (err) => {
   console.error('[SpaceOne Server] Unhandled Rejection:', err.message);
 });
+
+module.exports = server;
