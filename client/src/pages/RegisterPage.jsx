@@ -7,6 +7,7 @@ const RegisterPage = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -18,7 +19,7 @@ const RegisterPage = () => {
     setErrorMessage('');
 
     if (name.trim().length < 2) {
-      setErrorMessage('Name must be at least 2 characters.');
+      setErrorMessage('Full name must be at least 2 characters.');
       return;
     }
 
@@ -35,7 +36,7 @@ const RegisterPage = () => {
     setIsSubmitting(true);
     try {
       await register(name.trim(), email.trim(), password);
-      navigate('/profile');
+      navigate('/dashboard');
     } catch (err) {
       setErrorMessage(err.message || 'Registration failed.');
     } finally {
@@ -44,14 +45,17 @@ const RegisterPage = () => {
   };
 
   return (
-    <div className="auth-container">
-      <div className="card auth-card">
-        <h2>Join SpaceOne</h2>
-        <p className="auth-subtitle">Create your independent global account</p>
+    <div className="auth-page-wrapper">
+      <div className="auth-card-modern">
+        <div className="auth-card-header">
+          <div className="auth-logo-badge">SpaceOne</div>
+          <h2 className="auth-title">Create Account</h2>
+          <p className="auth-subtitle">Join the unified student & developer ecosystem</p>
+        </div>
 
-        {errorMessage && <div className="alert alert-error">{errorMessage}</div>}
+        {errorMessage && <div className="banner banner-error">{errorMessage}</div>}
 
-        <form onSubmit={handleSubmit} className="auth-form">
+        <form onSubmit={handleSubmit} className="auth-form-modern">
           <div className="form-group">
             <label htmlFor="reg-name">Full Name</label>
             <input
@@ -60,8 +64,9 @@ const RegisterPage = () => {
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Alex Smith"
+              placeholder="e.g., Alex Rivers"
               autoComplete="name"
+              className="input-field"
             />
           </div>
 
@@ -73,21 +78,33 @@ const RegisterPage = () => {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="alex@example.com"
+              placeholder="alex@university.edu"
               autoComplete="email"
+              className="input-field"
             />
           </div>
 
           <div className="form-group">
-            <label htmlFor="reg-password">Password (min 8 characters)</label>
+            <div className="label-row">
+              <label htmlFor="reg-password">Password (min 8 chars)</label>
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="btn-toggle-pwd"
+              >
+                {showPassword ? 'Hide' : 'Show'}
+              </button>
+            </div>
             <input
               id="reg-password"
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               required
+              minLength={8}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
+              placeholder="Create a strong password"
               autoComplete="new-password"
+              className="input-field"
             />
           </div>
 
@@ -95,23 +112,35 @@ const RegisterPage = () => {
             <label htmlFor="reg-confirm">Confirm Password</label>
             <input
               id="reg-confirm"
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               required
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="••••••••"
+              placeholder="Confirm your password"
               autoComplete="new-password"
+              className="input-field"
             />
           </div>
 
-          <button type="submit" className="btn btn-primary btn-block" disabled={isSubmitting}>
-            {isSubmitting ? 'Creating account...' : 'Create Account'}
+          <button type="submit" disabled={isSubmitting} className="btn-primary btn-auth-submit">
+            {isSubmitting ? (
+              <span className="btn-spinner-text">
+                <span className="spinner-sm"></span> Creating Account...
+              </span>
+            ) : (
+              'Create Account & Enter Platform →'
+            )}
           </button>
         </form>
 
-        <p className="auth-footer">
-          Already have an account? <Link to="/login">Sign in</Link>
-        </p>
+        <div className="auth-card-footer">
+          <p>
+            Already have an account?{' '}
+            <Link to="/login" className="auth-link">
+              Sign In
+            </Link>
+          </p>
+        </div>
       </div>
     </div>
   );

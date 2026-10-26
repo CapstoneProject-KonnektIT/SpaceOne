@@ -6,6 +6,7 @@ import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import ProfilePage from './pages/ProfilePage';
+import DashboardPage from './pages/DashboardPage';
 
 // Module 2: Learning & Assessment Pages
 import CoursesPage from './pages/learning/CoursesPage';
@@ -36,6 +37,7 @@ function App() {
 
               {/* Protected Learner & Instructor Routes */}
               <Route element={<ProtectedRoute />}>
+                <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/courses/:courseId/learn" element={<CoursePlayerPage />} />
                 <Route path="/courses/create" element={<CourseBuilderPage />} />

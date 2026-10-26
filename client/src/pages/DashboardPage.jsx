@@ -1,0 +1,339 @@
+import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import { learningAPI, userAPI } from '../services/api';
+
+const DashboardPage = () => {
+  const { user } = useAuth();
+
+  const [memberships, setMemberships] = useState([]);
+  const [courses, setCourses] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  // Time-based greeting
+  const getGreeting = () => {
+    const hour = new Date().getHours();
+    if (hour < 12) return 'Good morning';
+    if (hour < 18) return 'Good afternoon';
+    return 'Good evening';
+  };
+
+  useEffect(() => {
+    const fetchDashboardData = async () => {
+      try {
+        setLoading(true);
+
+        const [membershipsRes, coursesRes] = await Promise.allSettled([
+          userAPI.getMyMemberships(),
+          learningAPI.listCourses({ limit: 4 })
+        ]);
+
+        if (membershipsRes.status === 'fulfilled' && membershipsRes.value.success) {
+          setMemberships(membershipsRes.value.data || []);
+        }
+
+        if (coursesRes.status === 'fulfilled' && coursesRes.value.success) {
+          setCourses(coursesRes.value.data || []);
+        }
+      } catch (err) {
+        console.error('Failed to load dashboard data:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchDashboardData();
+  }, []);
+
+  const activeMembership = memberships.find((m) => m.status === 'ACTIVE');
+
+  return (
+    <div className="dashboard-root">
+      {/* 1. Header Profile Banner (Module 1: Identity & Multi-Tenancy) */}
+      <section className="dashboard-welcome-banner">
+        <div className="welcome-profile-info">
+          <div className="profile-avatar-large">
+            {user?.name ? user.name.charAt(0).toUpperCase() : 'U'}
+          </div>
+          <div>
+            <div className="greeting-row">
+              <span className="greeting-text">{getGreeting()},</span>
+              <h1 className="user-display-name">{user?.name}</h1>
+            </div>
+            <div className="user-badges-strip">
+              <span className="badge badge-role">{user?.platformRole || 'STUDENT'}</span>
+              <span className="badge badge-institution">
+                🏛 {activeMembership?.institution?.name || 'Global SpaceOne Member'}
+                {activeMembership?.role ? ` (${activeMembership.role})` : ''}
+              </span>
+              <span className="user-email-text">{user?.email}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="welcome-banner-actions">
+          <Link to="/profile" className="btn-secondary btn-sm">
+            ⚙ Profile Settings
+          </Link>
+          <Link to="/courses" className="btn-primary btn-sm">
+            + Explore Content
+          </Link>
+        </div>
+      </section>
+
+      {/* 2. Platform 6-Module Metrics Strip */}
+      <section className="dashboard-metrics-strip">
+        <div className="metric-box">
+          <div className="metric-icon">📚</div>
+          <div className="metric-details">
+            <span className="metric-value">{courses.length}</span>
+            <span className="metric-label">Courses Active</span>
+          </div>
+        </div>
+
+        <div className="metric-box">
+          <div className="metric-icon">⚡</div>
+          <div className="metric-details">
+            <span className="metric-value">18</span>
+            <span className="metric-label">Problems Solved</span>
+          </div>
+        </div>
+
+        <div className="metric-box">
+          <div className="metric-icon">🚀</div>
+          <div className="metric-details">
+            <span className="metric-value">1</span>
+            <span className="metric-label">Active Hackathon</span>
+          </div>
+        </div>
+
+        <div className="metric-box">
+          <div className="metric-icon">🏆</div>
+          <div className="metric-details">
+            <span className="metric-value">1,450</span>
+            <span className="metric-label">Platform XP</span>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Main Functional Modules Grid */}
+      <div className="dashboard-grid-layout">
+        {/* Module 2: Learning & Assessments */}
+        <div className="dashboard-card module-card-learning">
+          <div className="card-header-row">
+            <div className="card-title-group">
+              <span className="card-mod-badge badge-m2">Module 02</span>
+              <h3>Learning & Course Progress</h3>
+            </div>
+            <Link to="/courses" className="card-action-link">
+              View All Courses →
+            </Link>
+          </div>
+
+          <div className="card-body-content">
+            {courses.length === 0 ? (
+              <div className="empty-state-mini">
+                <p>No enrolled courses yet.</p>
+                <Link to="/courses" className="btn-primary btn-sm">
+                  Enroll in a Course
+                </Link>
+              </div>
+            ) : (
+              <div className="enrolled-courses-list">
+                {courses.slice(0, 3).map((course, idx) => {
+                  // Sample progression percentage for visual richness
+                  const progressPct = idx === 0 ? 65 : idx === 1 ? 40 : 10;
+                  return (
+                    <div key={course._id} className="dash-course-row">
+                      <div className="dash-course-info">
+                        <h4>{course.title}</h4>
+                        <span className="dash-course-category">
+                          {course.category} • {course.level}
+                        </span>
+                      </div>
+
+                      <div className="dash-progress-box">
+                        <div className="dash-bar-bg">
+                          <div
+                            className="dash-bar-fill"
+                            style={{ width: `${progressPct}%` }}
+                          ></div>
+                        </div>
+                        <span className="dash-progress-text">{progressPct}%</span>
+                      </div>
+
+                      <Link
+                        to={`/courses/${course._id}`}
+                        className="btn-outline-sm"
+                      >
+                        Resume →
+                      </Link>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="upcoming-exams-box">
+              <div className="exam-box-header">
+                <span>⏱ Upcoming Assessments:</span>
+                <Link to="/exams" className="link-text">
+                  Exam Arena →
+                </Link>
+              </div>
+              <p className="exam-hint">
+                Timed evaluations with automated grading and certificate eligibility.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Module 3: Coding & Competitive Programming */}
+        <div className="dashboard-card module-card-coding">
+          <div className="card-header-row">
+            <div className="card-title-group">
+              <span className="card-mod-badge badge-m3">Module 03</span>
+              <h3>Coding Gym & Online Judge</h3>
+            </div>
+            <span className="badge badge-live">Arena Live</span>
+          </div>
+
+          <div className="card-body-content">
+            <div className="daily-challenge-box">
+              <div className="challenge-tag">Daily Problem #42</div>
+              <h4 className="challenge-title">Valid Parentheses & Bracket Matching</h4>
+              <p className="challenge-desc">
+                Given a string s containing just characters '(', ')', '{', '}', determine if the input string is valid.
+              </p>
+              <div className="challenge-meta">
+                <span className="badge badge-level badge-easy">EASY</span>
+                <span className="meta-acceptance">Acceptance: 78.4%</span>
+              </div>
+            </div>
+
+            <div className="coding-stats-summary">
+              <div className="stat-pill">
+                <span className="dot dot-green"></span> Easy: <strong>10</strong>
+              </div>
+              <div className="stat-pill">
+                <span className="dot dot-amber"></span> Med: <strong>6</strong>
+              </div>
+              <div className="stat-pill">
+                <span className="dot dot-red"></span> Hard: <strong>2</strong>
+              </div>
+            </div>
+
+            <div className="contest-announcement-pill">
+              <span>🏆 SpaceOne Biweekly Contest #5 starts in <strong>2 days</strong></span>
+            </div>
+          </div>
+        </div>
+
+        {/* Module 4: Hackathons & Team Innovation */}
+        <div className="dashboard-card module-card-hackathons">
+          <div className="card-header-row">
+            <div className="card-title-group">
+              <span className="card-mod-badge badge-m4">Module 04</span>
+              <h3>Hackathons & Project Teams</h3>
+            </div>
+            <span className="badge badge-purple">Registered</span>
+          </div>
+
+          <div className="card-body-content">
+            <div className="hackathon-status-card">
+              <h4>SpaceOne Campus Innovation Sprint 2026</h4>
+              <p className="hackathon-sub">Theme: AI-Driven Campus Operating Systems</p>
+
+              <div className="team-info-box">
+                <span className="team-label">Team: <strong>CloudPioneers</strong></span>
+                <span className="team-size">3 of 4 Members</span>
+              </div>
+
+              <div className="milestone-status">
+                <span className="milestone-dot"></span>
+                <span>Milestone 2: Prototype Architecture (Due Friday)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Module 5: Events & Campus Social */}
+        <div className="dashboard-card module-card-social">
+          <div className="card-header-row">
+            <div className="card-title-group">
+              <span className="card-mod-badge badge-m5">Module 05</span>
+              <h3>Campus Discussions & Social Feed</h3>
+            </div>
+            <span className="badge badge-indigo">Community</span>
+          </div>
+
+          <div className="card-body-content">
+            <div className="discussions-list">
+              <div className="discussion-item">
+                <span className="discussion-avatar">💬</span>
+                <div className="discussion-details">
+                  <h5>Best practices for state management in React 19?</h5>
+                  <span className="discussion-author">Posted by @dev_sarah • 14 replies</span>
+                </div>
+              </div>
+
+              <div className="discussion-item">
+                <span className="discussion-avatar">📢</span>
+                <div className="discussion-details">
+                  <h5>Campus Career & Internship Fair this Wednesday</h5>
+                  <span className="discussion-author">Hogwarts Placement Cell • Pinned</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Module 6: Gamification, Recognition & XP */}
+        <div className="dashboard-card module-card-gamification full-width-card">
+          <div className="card-header-row">
+            <div className="card-title-group">
+              <span className="card-mod-badge badge-m6">Module 06</span>
+              <h3>Gamification, Badges & Verifiable Credentials</h3>
+            </div>
+            <span className="xp-tier-badge">Level 4 Innovator</span>
+          </div>
+
+          <div className="card-body-content">
+            {/* XP Progress Bar */}
+            <div className="xp-bar-container">
+              <div className="xp-labels">
+                <span>XP Progress to Level 5</span>
+                <strong>1,450 / 2,000 XP</strong>
+              </div>
+              <div className="xp-track">
+                <div className="xp-fill" style={{ width: '72.5%' }}></div>
+              </div>
+            </div>
+
+            {/* Badges showcase */}
+            <div className="badges-showcase-row">
+              <div className="badge-showcase-item">
+                <span className="badge-emoji">🎯</span>
+                <span className="badge-name">First Lesson Completed</span>
+              </div>
+              <div className="badge-showcase-item">
+                <span className="badge-emoji">⚡</span>
+                <span className="badge-name">Rapid Solver</span>
+              </div>
+              <div className="badge-showcase-item">
+                <span className="badge-emoji">🛡️</span>
+                <span className="badge-name">Identity Verified</span>
+              </div>
+              <div className="badge-showcase-item">
+                <span className="badge-emoji">🏅</span>
+                <span className="badge-name">Defense O.W.L. Honor</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default DashboardPage;

@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 const LoginPage = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -23,7 +24,7 @@ const LoginPage = () => {
     setIsSubmitting(true);
     try {
       await login(email, password);
-      navigate('/profile');
+      navigate('/dashboard');
     } catch (err) {
       setErrorMessage(err.message || 'Login failed. Please check your credentials.');
     } finally {
@@ -32,14 +33,17 @@ const LoginPage = () => {
   };
 
   return (
-    <div className="auth-container">
-      <div className="card auth-card">
-        <h2>Sign In to SpaceOne</h2>
-        <p className="auth-subtitle">Access your global student & developer profile</p>
+    <div className="auth-page-wrapper">
+      <div className="auth-card-modern">
+        <div className="auth-card-header">
+          <div className="auth-logo-badge">SpaceOne</div>
+          <h2 className="auth-title">Welcome Back</h2>
+          <p className="auth-subtitle">Sign in to access your courses, judge arena, and campus dashboard</p>
+        </div>
 
-        {errorMessage && <div className="alert alert-error">{errorMessage}</div>}
+        {errorMessage && <div className="banner banner-error">{errorMessage}</div>}
 
-        <form onSubmit={handleSubmit} className="auth-form">
+        <form onSubmit={handleSubmit} className="auth-form-modern">
           <div className="form-group">
             <label htmlFor="login-email">Email Address</label>
             <input
@@ -50,30 +54,52 @@ const LoginPage = () => {
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@institution.edu"
               autoComplete="email"
+              className="input-field"
             />
           </div>
 
           <div className="form-group">
-            <label htmlFor="login-password">Password</label>
+            <div className="label-row">
+              <label htmlFor="login-password">Password</label>
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="btn-toggle-pwd"
+              >
+                {showPassword ? 'Hide' : 'Show'}
+              </button>
+            </div>
             <input
               id="login-password"
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
+              placeholder="Enter your password"
               autoComplete="current-password"
+              className="input-field"
             />
           </div>
 
-          <button type="submit" className="btn btn-primary btn-block" disabled={isSubmitting}>
-            {isSubmitting ? 'Signing in...' : 'Sign In'}
+          <button type="submit" disabled={isSubmitting} className="btn-primary btn-auth-submit">
+            {isSubmitting ? (
+              <span className="btn-spinner-text">
+                <span className="spinner-sm"></span> Signing In...
+              </span>
+            ) : (
+              'Sign In to SpaceOne →'
+            )}
           </button>
         </form>
 
-        <p className="auth-footer">
-          Don't have an account yet? <Link to="/register">Create an account</Link>
-        </p>
+        <div className="auth-card-footer">
+          <p>
+            Don't have an account yet?{' '}
+            <Link to="/register" className="auth-link">
+              Create a free account
+            </Link>
+          </p>
+        </div>
       </div>
     </div>
   );

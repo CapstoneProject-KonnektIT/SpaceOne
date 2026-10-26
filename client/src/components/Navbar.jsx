@@ -13,15 +13,15 @@ const Navbar = () => {
   return (
     <nav className="spaceone-nav">
       <div className="nav-brand">
-        <Link to="/" className="brand-logo">SpaceOne</Link>
+        <Link to={user ? "/dashboard" : "/"} className="brand-logo">SpaceOne</Link>
         <span className="brand-tagline">All In One</span>
       </div>
       <div className="nav-links">
-        <Link to="/" className="nav-link">Home</Link>
-        <Link to="/courses" className="nav-link">Courses</Link>
-        <Link to="/exams" className="nav-link">Exams</Link>
         {user ? (
           <>
+            <Link to="/dashboard" className="nav-link nav-link-highlight">Dashboard</Link>
+            <Link to="/courses" className="nav-link">Courses</Link>
+            <Link to="/exams" className="nav-link">Exams</Link>
             <Link to="/profile" className="nav-link">Profile</Link>
             <span className="user-badge">{user.name} ({user.platformRole})</span>
             <button type="button" onClick={handleLogout} className="btn-logout">
@@ -30,6 +30,9 @@ const Navbar = () => {
           </>
         ) : (
           <>
+            <Link to="/" className="nav-link">Home</Link>
+            <Link to="/courses" className="nav-link">Courses</Link>
+            <Link to="/exams" className="nav-link">Exams</Link>
             <Link to="/login" className="nav-link">Log In</Link>
             <Link to="/register" className="nav-link btn-primary-link">Sign Up</Link>
           </>
