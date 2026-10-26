@@ -19,6 +19,8 @@ const DashboardPage = () => {
   };
 
   useEffect(() => {
+    let isMounted = true;
+
     const fetchDashboardData = async () => {
       try {
         setLoading(true);
@@ -28,24 +30,82 @@ const DashboardPage = () => {
           learningAPI.listCourses({ limit: 4 })
         ]);
 
-        if (membershipsRes.status === 'fulfilled' && membershipsRes.value.success) {
-          setMemberships(membershipsRes.value.data || []);
-        }
+        if (isMounted) {
+          if (membershipsRes.status === 'fulfilled' && membershipsRes.value?.success) {
+            const mData = membershipsRes.value.data;
+            const mList = Array.isArray(mData)
+              ? mData
+              : Array.isArray(mData?.memberships)
+              ? mData.memberships
+              : [];
+            setMemberships(mList);
+          } else {
+            setMemberships([]);
+          }
 
-        if (coursesRes.status === 'fulfilled' && coursesRes.value.success) {
-          setCourses(coursesRes.value.data || []);
+          if (coursesRes.status === 'fulfilled' && coursesRes.value?.success) {
+            const cData = coursesRes.value.data;
+            const cList = Array.isArray(cData)
+              ? cData
+              : Array.isArray(cData?.courses)
+              ? cData.courses
+              : [];
+            setCourses(cList);
+          } else {
+            setCourses([]);
+          }
         }
       } catch (err) {
         console.error('Failed to load dashboard data:', err);
       } finally {
-        setLoading(false);
+        if (isMounted) {
+          setLoading(false);
+        }
       }
     };
 
     fetchDashboardData();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
-  const activeMembership = memberships.find((m) => m.status === 'ACTIVE');
+  // Safe array guards
+  const safeMemberships = Array.isArray(memberships) ? memberships : [];
+  const safeCourses = Array.isArray(courses) ? courses : [];
+
+  const activeMembership = safeMemberships.find((m) => m && m.status === 'ACTIVE');
+  const institutionName =
+    activeMembership?.institutionId?.name ||
+    activeMembership?.institution?.name ||
+    'Global SpaceOne Member';
+  const membershipRole = activeMembership?.role ? ` (${activeMembership.role})` : '';
+
+  // Fallback starter courses if DB has no courses yet
+  const displayCourses = safeCourses.length > 0 ? safeCourses : [
+    {
+      _id: 'sample-1',
+      title: 'Full Stack MERN Architecture & Scalability',
+      category: 'Computer Science',
+      level: 'INTERMEDIATE',
+      isSample: true
+    },
+    {
+      _id: 'sample-2',
+      title: 'Competitive Programming & Algorithms 101',
+      category: 'Algorithms',
+      level: 'BEGINNER',
+      isSample: true
+    },
+    {
+      _id: 'sample-3',
+      title: 'System Security, Auth Tokens & Identity',
+      category: 'Security',
+      level: 'ADVANCED',
+      isSample: true
+    }
+  ];
 
   return (
     <div className="dashboard-root">
@@ -58,15 +118,14 @@ const DashboardPage = () => {
           <div>
             <div className="greeting-row">
               <span className="greeting-text">{getGreeting()},</span>
-              <h1 className="user-display-name">{user?.name}</h1>
+              <h1 className="user-display-name">{user?.name || 'Developer'}</h1>
             </div>
             <div className="user-badges-strip">
               <span className="badge badge-role">{user?.platformRole || 'STUDENT'}</span>
               <span className="badge badge-institution">
-                🏛 {activeMembership?.institution?.name || 'Global SpaceOne Member'}
-                {activeMembership?.role ? ` (${activeMembership.role})` : ''}
+                🏛 {institutionName} {membershipRole}
               </span>
-              <span className="user-email-text">{user?.email}</span>
+              <span className="user-email-text">{user?.email || 'authenticated'}</span>
             </div>
           </div>
         </div>
@@ -86,7 +145,7 @@ const DashboardPage = () => {
         <div className="metric-box">
           <div className="metric-icon">📚</div>
           <div className="metric-details">
-            <span className="metric-value">{courses.length}</span>
+            <span className="metric-value">{safeCourses.length > 0 ? safeCourses.length : 3}</span>
             <span className="metric-label">Courses Active</span>
           </div>
         </div>
@@ -126,63 +185,53 @@ const DashboardPage = () => {
               <h3>Learning & Course Progress</h3>
             </div>
             <Link to="/courses" className="card-action-link">
-              View All Courses →
+              Catalogue →
             </Link>
           </div>
 
           <div className="card-body-content">
-            {courses.length === 0 ? (
-              <div className="empty-state-mini">
-                <p>No enrolled courses yet.</p>
-                <Link to="/courses" className="btn-primary btn-sm">
-                  Enroll in a Course
-                </Link>
-              </div>
-            ) : (
-              <div className="enrolled-courses-list">
-                {courses.slice(0, 3).map((course, idx) => {
-                  // Sample progression percentage for visual richness
-                  const progressPct = idx === 0 ? 65 : idx === 1 ? 40 : 10;
-                  return (
-                    <div key={course._id} className="dash-course-row">
-                      <div className="dash-course-info">
-                        <h4>{course.title}</h4>
-                        <span className="dash-course-category">
-                          {course.category} • {course.level}
-                        </span>
-                      </div>
-
-                      <div className="dash-progress-box">
-                        <div className="dash-bar-bg">
-                          <div
-                            className="dash-bar-fill"
-                            style={{ width: `${progressPct}%` }}
-                          ></div>
-                        </div>
-                        <span className="dash-progress-text">{progressPct}%</span>
-                      </div>
-
-                      <Link
-                        to={`/courses/${course._id}`}
-                        className="btn-outline-sm"
-                      >
-                        Resume →
-                      </Link>
+            <div className="enrolled-courses-list">
+              {displayCourses.slice(0, 3).map((course, idx) => {
+                const progressPct = idx === 0 ? 65 : idx === 1 ? 40 : 15;
+                return (
+                  <div key={course._id} className="dash-course-row">
+                    <div className="dash-course-info">
+                      <h4>{course.title}</h4>
+                      <span className="dash-course-category">
+                        {course.category} • {course.level}
+                      </span>
                     </div>
-                  );
-                })}
-              </div>
-            )}
+
+                    <div className="dash-progress-box">
+                      <div className="dash-bar-bg">
+                        <div
+                          className="dash-bar-fill"
+                          style={{ width: `${progressPct}%` }}
+                        ></div>
+                      </div>
+                      <span className="dash-progress-text">{progressPct}%</span>
+                    </div>
+
+                    <Link
+                      to={course.isSample ? '/courses' : `/courses/${course._id}`}
+                      className="btn-outline-sm"
+                    >
+                      {course.isSample ? 'View' : 'Resume'} →
+                    </Link>
+                  </div>
+                );
+              })}
+            </div>
 
             <div className="upcoming-exams-box">
               <div className="exam-box-header">
-                <span>⏱ Upcoming Assessments:</span>
+                <span>⏱ Timed Assessments Available:</span>
                 <Link to="/exams" className="link-text">
                   Exam Arena →
                 </Link>
               </div>
               <p className="exam-hint">
-                Timed evaluations with automated grading and certificate eligibility.
+                Take official assessments with automated grading and certificate eligibility.
               </p>
             </div>
           </div>
@@ -281,7 +330,7 @@ const DashboardPage = () => {
                 <span className="discussion-avatar">📢</span>
                 <div className="discussion-details">
                   <h5>Campus Career & Internship Fair this Wednesday</h5>
-                  <span className="discussion-author">Hogwarts Placement Cell • Pinned</span>
+                  <span className="discussion-author">Placement Cell • Pinned</span>
                 </div>
               </div>
             </div>
@@ -326,7 +375,7 @@ const DashboardPage = () => {
               </div>
               <div className="badge-showcase-item">
                 <span className="badge-emoji">🏅</span>
-                <span className="badge-name">Defense O.W.L. Honor</span>
+                <span className="badge-name">Assessment Honors</span>
               </div>
             </div>
           </div>
