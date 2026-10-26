@@ -18,6 +18,8 @@ const Navbar = () => {
       </div>
       <div className="nav-links">
         <Link to="/" className="nav-link">Home</Link>
+        <Link to="/courses" className="nav-link">Courses</Link>
+        <Link to="/exams" className="nav-link">Exams</Link>
         {user ? (
           <>
             <Link to="/profile" className="nav-link">Profile</Link>

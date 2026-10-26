@@ -33,12 +33,14 @@ const HomePage = () => {
         </p>
 
         <div className="actions-row">
+          <Link to="/courses" className="btn btn-primary">Browse Courses</Link>
+          <Link to="/exams" className="btn btn-outline">Assessments & Exams</Link>
           {user ? (
-            <Link to="/profile" className="btn btn-primary">Go to My Profile</Link>
+            <Link to="/profile" className="btn btn-outline">My Profile</Link>
           ) : (
             <>
               <Link to="/login" className="btn btn-outline">Log In</Link>
-              <Link to="/register" className="btn btn-primary">Create Account</Link>
+              <Link to="/register" className="btn btn-outline">Create Account</Link>
             </>
           )}
         </div>

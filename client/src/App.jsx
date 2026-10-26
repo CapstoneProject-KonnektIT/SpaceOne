@@ -6,6 +6,16 @@ import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import ProfilePage from './pages/ProfilePage';
+
+// Module 2: Learning & Assessment Pages
+import CoursesPage from './pages/learning/CoursesPage';
+import CourseDetailPage from './pages/learning/CourseDetailPage';
+import CoursePlayerPage from './pages/learning/CoursePlayerPage';
+import CourseBuilderPage from './pages/learning/CourseBuilderPage';
+import AssignmentDetailPage from './pages/learning/AssignmentDetailPage';
+import ExamsListPage from './pages/learning/ExamsListPage';
+import ExamPlayerPage from './pages/learning/ExamPlayerPage';
+
 import './App.css';
 
 function App() {
@@ -16,13 +26,22 @@ function App() {
           <Navbar />
           <main className="main-content">
             <Routes>
+              {/* Public Routes */}
               <Route path="/" element={<HomePage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
+              <Route path="/courses" element={<CoursesPage />} />
+              <Route path="/courses/:courseId" element={<CourseDetailPage />} />
+              <Route path="/exams" element={<ExamsListPage />} />
 
-              {/* Protected Routes */}
+              {/* Protected Learner & Instructor Routes */}
               <Route element={<ProtectedRoute />}>
                 <Route path="/profile" element={<ProfilePage />} />
+                <Route path="/courses/:courseId/learn" element={<CoursePlayerPage />} />
+                <Route path="/courses/create" element={<CourseBuilderPage />} />
+                <Route path="/courses/:courseId/manage" element={<CourseBuilderPage />} />
+                <Route path="/assignments/:assignmentId" element={<AssignmentDetailPage />} />
+                <Route path="/exams/:examId/take" element={<ExamPlayerPage />} />
               </Route>
 
               {/* Fallback */}
