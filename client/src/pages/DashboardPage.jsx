@@ -1,14 +1,16 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { learningAPI, userAPI } from '../services/api';
+import { learningAPI, userAPI, codingAPI } from '../services/api';
 
 const DashboardPage = () => {
   const { user } = useAuth();
 
   const [memberships, setMemberships] = useState([]);
   const [courses, setCourses] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [codingProgress, setCodingProgress] = useState(null);
+  const [featuredProblem, setFeaturedProblem] = useState(null);
+  const [, setLoading] = useState(true);
 
   // Time-based greeting
   const getGreeting = () => {
@@ -25,9 +27,11 @@ const DashboardPage = () => {
       try {
         setLoading(true);
 
-        const [membershipsRes, coursesRes] = await Promise.allSettled([
+        const [membershipsRes, coursesRes, codingProgRes, problemsRes] = await Promise.allSettled([
           userAPI.getMyMemberships(),
-          learningAPI.listCourses({ limit: 4 })
+          learningAPI.listCourses({ limit: 4 }),
+          codingAPI.getMyProgress(),
+          codingAPI.listProblems({ limit: 1 })
         ]);
 
         if (isMounted) {
@@ -53,6 +57,17 @@ const DashboardPage = () => {
             setCourses(cList);
           } else {
             setCourses([]);
+          }
+
+          if (codingProgRes.status === 'fulfilled' && codingProgRes.value?.success) {
+            setCodingProgress(codingProgRes.value.data || null);
+          }
+
+          if (problemsRes.status === 'fulfilled' && problemsRes.value?.success) {
+            const pList = problemsRes.value.data?.problems;
+            if (Array.isArray(pList) && pList.length > 0) {
+              setFeaturedProblem(pList[0]);
+            }
           }
         }
       } catch (err) {
@@ -153,7 +168,9 @@ const DashboardPage = () => {
         <div className="metric-box">
           <div className="metric-icon">⚡</div>
           <div className="metric-details">
-            <span className="metric-value">18</span>
+            <span className="metric-value">
+              {codingProgress ? codingProgress.totalSolved : 0}
+            </span>
             <span className="metric-label">Problems Solved</span>
           </div>
         </div>
@@ -244,36 +261,67 @@ const DashboardPage = () => {
               <span className="card-mod-badge badge-m3">Module 03</span>
               <h3>Coding Gym & Online Judge</h3>
             </div>
-            <span className="badge badge-live">Arena Live</span>
+            <Link to="/coding" className="card-action-link">
+              Problem Set →
+            </Link>
           </div>
 
           <div className="card-body-content">
             <div className="daily-challenge-box">
-              <div className="challenge-tag">Daily Problem #42</div>
-              <h4 className="challenge-title">Valid Parentheses & Bracket Matching</h4>
+              <div className="challenge-tag">
+                {featuredProblem ? 'Featured Challenge' : 'Starter Challenge'}
+              </div>
+              <h4 className="challenge-title">
+                {featuredProblem
+                  ? featuredProblem.title
+                  : 'Valid Parentheses & Bracket Matching'}
+              </h4>
               <p className="challenge-desc">
-                Given a string s containing just characters '(', ')', '{', '}', determine if the input string is valid.
+                {featuredProblem?.description
+                  ? `${featuredProblem.description.slice(0, 120)}${
+                      featuredProblem.description.length > 120 ? '...' : ''
+                    }`
+                  : "Given a string s containing just characters '(', ')', '{', '}', '[' and ']', determine if the input string is valid."}
               </p>
               <div className="challenge-meta">
-                <span className="badge badge-level badge-easy">EASY</span>
-                <span className="meta-acceptance">Acceptance: 78.4%</span>
+                <span className="badge badge-level badge-easy">
+                  {featuredProblem?.difficulty || 'EASY'}
+                </span>
+                <span className="meta-acceptance">
+                  Acceptance: {featuredProblem?.stats?.acceptanceRate ?? 0}%
+                </span>
+                <Link
+                  to={
+                    featuredProblem?.slug
+                      ? `/coding/problems/${featuredProblem.slug}`
+                      : '/coding'
+                  }
+                  className="btn-outline-sm"
+                >
+                  Solve →
+                </Link>
               </div>
             </div>
 
             <div className="coding-stats-summary">
               <div className="stat-pill">
-                <span className="dot dot-green"></span> Easy: <strong>10</strong>
+                <span className="dot dot-green"></span> Easy:{' '}
+                <strong>{codingProgress?.solvedByDifficulty?.EASY ?? 0}</strong>
               </div>
               <div className="stat-pill">
-                <span className="dot dot-amber"></span> Med: <strong>6</strong>
+                <span className="dot dot-amber"></span> Med:{' '}
+                <strong>{codingProgress?.solvedByDifficulty?.MEDIUM ?? 0}</strong>
               </div>
               <div className="stat-pill">
-                <span className="dot dot-red"></span> Hard: <strong>2</strong>
+                <span className="dot dot-red"></span> Hard:{' '}
+                <strong>{codingProgress?.solvedByDifficulty?.HARD ?? 0}</strong>
               </div>
             </div>
 
             <div className="contest-announcement-pill">
-              <span>🏆 SpaceOne Biweekly Contest #5 starts in <strong>2 days</strong></span>
+              <Link to="/coding/progress" className="link-text">
+                📊 View My Coding Submissions & Mastery Analytics →
+              </Link>
             </div>
           </div>
         </div>

@@ -17,6 +17,12 @@ import AssignmentDetailPage from './pages/learning/AssignmentDetailPage';
 import ExamsListPage from './pages/learning/ExamsListPage';
 import ExamPlayerPage from './pages/learning/ExamPlayerPage';
 
+// Module 3: Coding & Competitive Programming Pages
+import ProblemsPage from './pages/coding/ProblemsPage';
+import ProblemWorkspacePage from './pages/coding/ProblemWorkspacePage';
+import ProblemBuilderPage from './pages/coding/ProblemBuilderPage';
+import CodingProgressPage from './pages/coding/CodingProgressPage';
+
 import './App.css';
 
 function App() {
@@ -34,6 +40,8 @@ function App() {
               <Route path="/courses" element={<CoursesPage />} />
               <Route path="/courses/:courseId" element={<CourseDetailPage />} />
               <Route path="/exams" element={<ExamsListPage />} />
+              <Route path="/coding" element={<ProblemsPage />} />
+              <Route path="/coding/problems/:idOrSlug" element={<ProblemWorkspacePage />} />
 
               {/* Protected Learner & Instructor Routes */}
               <Route element={<ProtectedRoute />}>
@@ -44,6 +52,9 @@ function App() {
                 <Route path="/courses/:courseId/manage" element={<CourseBuilderPage />} />
                 <Route path="/assignments/:assignmentId" element={<AssignmentDetailPage />} />
                 <Route path="/exams/:examId/take" element={<ExamPlayerPage />} />
+                <Route path="/coding/problems/new" element={<ProblemBuilderPage />} />
+                <Route path="/coding/problems/:problemId/edit" element={<ProblemBuilderPage />} />
+                <Route path="/coding/progress" element={<CodingProgressPage />} />
               </Route>
 
               {/* Fallback */}

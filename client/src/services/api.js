@@ -160,3 +160,84 @@ export const learningAPI = {
   getAttemptResult: (attemptId) =>
     apiRequest(`/api/v1/exams/attempts/${attemptId}/result`, { method: 'GET' })
 };
+
+export const codingAPI = {
+  getLanguages: () => apiRequest('/api/v1/coding/languages', { method: 'GET' }),
+  listProblems: (params = {}, headers = {}) => {
+    const qs = new URLSearchParams(params).toString();
+    return apiRequest(`/api/v1/coding/problems${qs ? `?${qs}` : ''}`, {
+      method: 'GET',
+      headers
+    });
+  },
+  getProblem: (idOrSlug, headers = {}) =>
+    apiRequest(`/api/v1/coding/problems/${idOrSlug}`, { method: 'GET', headers }),
+  getProblemManage: (idOrSlug, headers = {}) =>
+    apiRequest(`/api/v1/coding/problems/${idOrSlug}/manage`, { method: 'GET', headers }),
+  createProblem: (body, headers = {}) =>
+    apiRequest('/api/v1/coding/problems', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body)
+    }),
+  updateProblem: (idOrSlug, body, headers = {}) =>
+    apiRequest(`/api/v1/coding/problems/${idOrSlug}`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify(body)
+    }),
+  publishProblem: (idOrSlug, headers = {}) =>
+    apiRequest(`/api/v1/coding/problems/${idOrSlug}/publish`, {
+      method: 'POST',
+      headers
+    }),
+  archiveProblem: (idOrSlug, headers = {}) =>
+    apiRequest(`/api/v1/coding/problems/${idOrSlug}/archive`, {
+      method: 'POST',
+      headers
+    }),
+  runCode: (body) =>
+    apiRequest('/api/v1/coding/run', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  submitSolution: (body) =>
+    apiRequest('/api/v1/coding/submissions', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  listMySubmissions: (params = {}) => {
+    const qs = new URLSearchParams(params).toString();
+    return apiRequest(`/api/v1/coding/submissions/me${qs ? `?${qs}` : ''}`, {
+      method: 'GET'
+    });
+  },
+  getSubmission: (submissionId) =>
+    apiRequest(`/api/v1/coding/submissions/${submissionId}`, { method: 'GET' }),
+  getMyProgress: () => apiRequest('/api/v1/coding/progress/me', { method: 'GET' }),
+
+  // PLATFORM_ADMIN Quota & Discrepancy Management
+  getAdminQuota: () => apiRequest('/api/v1/coding/admin/quota', { method: 'GET' }),
+  listAdminReservations: (params = {}) => {
+    const qs = new URLSearchParams(params).toString();
+    return apiRequest(`/api/v1/coding/admin/reservations${qs ? `?${qs}` : ''}`, {
+      method: 'GET'
+    });
+  },
+  adminSettleReservation: (reservationId, body) =>
+    apiRequest(`/api/v1/coding/admin/reservations/${reservationId}/settle`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  triggerQuotaSweep: (body = {}) =>
+    apiRequest('/api/v1/coding/admin/quota/sweep', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  listAdminDiscrepancies: (params = {}) => {
+    const qs = new URLSearchParams(params).toString();
+    return apiRequest(`/api/v1/coding/admin/discrepancies${qs ? `?${qs}` : ''}`, {
+      method: 'GET'
+    });
+  }
+};
