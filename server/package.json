@@ -9,7 +9,9 @@
     "seed": "node src/scripts/seedDevData.js",
     "test": "node --test tests/*.test.js",
     "test:identity": "node --test tests/identity.test.js",
-    "test:learning": "node --test tests/learning.test.js"
+    "test:learning": "node --test tests/learning.test.js",
+    "test:quota": "node --test tests/codingQuota.test.js",
+    "test:coding": "node --test tests/coding.test.js"
   },
   "keywords": [],
   "author": "",

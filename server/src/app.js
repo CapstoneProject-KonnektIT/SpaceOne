@@ -7,6 +7,7 @@ const userRoutes = require('./routes/userRoutes');
 const institutionRoutes = require('./routes/institutionRoutes');
 const { institutionContext } = require('./middleware/institutionContext');
 const { router: learningRouter } = require('./modules/learning');
+const { router: codingRouter } = require('./modules/coding');
 
 const app = express();
 
@@ -36,12 +37,14 @@ app.get('/api/health', (req, res) => {
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/institutions', institutionRoutes);
+app.use('/api/v1/coding', codingRouter);
 app.use('/api/v1', learningRouter);
 
 // Backward-compatible alias mounts
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/institutions', institutionRoutes);
+app.use('/api/coding', codingRouter);
 app.use('/api', learningRouter);
 
 // 404 Handler
@@ -87,6 +90,7 @@ app.use((err, req, res, next) => {
 
   res.status(statusCode).json({
     success: false,
+    ...(err.code ? { code: err.code } : {}),
     message: err.message || 'Internal Server Error'
   });
 });

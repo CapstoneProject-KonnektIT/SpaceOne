@@ -15,23 +15,46 @@ if (process.env.NODE_ENV === 'production') {
   }
 }
 
+const mongoose = require('mongoose');
 const app = require('./app');
 const connectDB = require('./config/database');
+const { initializeCodingModule } = require('./modules/coding');
 
 const PORT = process.env.PORT || 5000;
 
-// Connect to Database
-connectDB();
+let serverInstance = null;
 
-// Start Server
-const server = app.listen(PORT, () => {
-  console.log(`[SpaceOne Server] Running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
-  console.log(`[SpaceOne Server] Health check available at http://localhost:${PORT}/api/health`);
-});
+const bootstrapServer = async () => {
+  await connectDB();
+
+  if (mongoose.connection.readyState === 1) {
+    try {
+      const readiness = await initializeCodingModule();
+      console.log(
+        `[SpaceOne Coding] Initialized (topology=${readiness.topology}, executionReady=${readiness.executionReady})`
+      );
+    } catch (err) {
+      console.error(`[SpaceOne Coding Fatal Error] ${err.message}`);
+      process.exit(1);
+    }
+  } else if (process.env.NODE_ENV === 'production') {
+    console.error('[SpaceOne Fatal Error] MongoDB connection required in production');
+    process.exit(1);
+  }
+
+  serverInstance = app.listen(PORT, () => {
+    console.log(`[SpaceOne Server] Running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
+    console.log(`[SpaceOne Server] Health check available at http://localhost:${PORT}/api/health`);
+  });
+
+  return serverInstance;
+};
+
+bootstrapServer();
 
 // Handle unhandled promise rejections
 process.on('unhandledRejection', (err) => {
   console.error('[SpaceOne Server] Unhandled Rejection:', err.message);
 });
 
-module.exports = server;
+module.exports = app;
