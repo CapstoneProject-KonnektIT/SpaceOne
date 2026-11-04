@@ -172,7 +172,8 @@ const submitSolution = async ({ user, problemId, language, code }) => {
       const evaluated = evaluateSubmissionOutcome(
         raw,
         classification,
-        problem.testCases.length
+        problem.testCases.length,
+        problem.testCases
       );
       return createSubmissionWithHook(
         {

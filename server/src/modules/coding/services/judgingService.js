@@ -19,7 +19,12 @@ const mapTestVerdict = (providerVerdict) =>
  * - 'incomplete' or 'skipped' tests are NEVER treated as ACCEPTED.
  * - Hidden test cases NEVER retain or expose output, stderr, timing, input, or expectedOutput.
  */
-const evaluateSubmissionOutcome = (raw, classification, expectedTestCount) => {
+const evaluateSubmissionOutcome = (
+  raw,
+  classification,
+  expectedTestCount,
+  authoritativeTests = null
+) => {
   if (!classification || !classification.judgeable || !raw || !raw.body) {
     return {
       verdict: 'EXECUTION_UNCERTAIN',
@@ -44,7 +49,8 @@ const evaluateSubmissionOutcome = (raw, classification, expectedTestCount) => {
 
   const sanitizedResults = rawTests.map((t, idx) => {
     const mappedVerdict = mapTestVerdict(t.verdict);
-    const isHidden = Boolean(t.hidden);
+    const dbHidden = Array.isArray(authoritativeTests) ? authoritativeTests[idx]?.hidden : undefined;
+    const isHidden = Boolean(dbHidden || t.hidden);
 
     if (t.verdict === 'accepted') {
       passedCount += 1;
@@ -233,6 +239,11 @@ const formatAuthorProblemDTO = (problem) => {
   if (!base) return null;
   return {
     ...base,
+    sourceAttribution: problem.sourceAttribution || '',
+    referenceSolutions:
+      problem.referenceSolutions && typeof problem.referenceSolutions === 'object'
+        ? { ...problem.referenceSolutions }
+        : {},
     testCases: Array.isArray(problem.testCases)
       ? problem.testCases.map((tc) => ({
           input: tc.input || '',

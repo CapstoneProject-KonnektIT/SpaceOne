@@ -1,77 +1,112 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { learningAPI, userAPI, codingAPI } from '../services/api';
 
 const DashboardPage = () => {
   const { user } = useAuth();
+  const [today] = useState(() => new Date());
 
   const [memberships, setMemberships] = useState([]);
-  const [courses, setCourses] = useState([]);
+  const [enrolledCourses, setEnrolledCourses] = useState([]);
   const [codingProgress, setCodingProgress] = useState(null);
-  const [featuredProblem, setFeaturedProblem] = useState(null);
-  const [, setLoading] = useState(true);
+  const [exams, setExams] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-  // Time-based greeting
-  const getGreeting = () => {
-    const hour = new Date().getHours();
-    if (hour < 12) return 'Good morning';
-    if (hour < 18) return 'Good afternoon';
-    return 'Good evening';
-  };
+  // Dynamic formatted date e.g. "Wed, Jan 29, 2025"
+  const formattedDate = useMemo(() => {
+    return new Intl.DateTimeFormat('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric'
+    }).format(today);
+  }, [today]);
 
   useEffect(() => {
     let isMounted = true;
 
-    const fetchDashboardData = async () => {
+    const fetchDashboardRealData = async () => {
       try {
         setLoading(true);
+        setError(null);
 
-        const [membershipsRes, coursesRes, codingProgRes, problemsRes] = await Promise.allSettled([
+        // Fetch user memberships, published courses, coding progress, and exams in parallel
+        const [membershipsRes, coursesRes, codingProgRes, examsRes] = await Promise.allSettled([
           userAPI.getMyMemberships(),
-          learningAPI.listCourses({ limit: 4 }),
+          learningAPI.listCourses({ limit: 8 }),
           codingAPI.getMyProgress(),
-          codingAPI.listProblems({ limit: 1 })
+          learningAPI.listExams({ limit: 10 })
         ]);
 
-        if (isMounted) {
-          if (membershipsRes.status === 'fulfilled' && membershipsRes.value?.success) {
-            const mData = membershipsRes.value.data;
-            const mList = Array.isArray(mData)
-              ? mData
-              : Array.isArray(mData?.memberships)
-              ? mData.memberships
-              : [];
-            setMemberships(mList);
+        if (!isMounted) return;
+
+        // 1. Real Memberships
+        if (membershipsRes.status === 'fulfilled' && membershipsRes.value?.success) {
+          const mData = membershipsRes.value.data;
+          const mList = Array.isArray(mData)
+            ? mData
+            : Array.isArray(mData?.memberships)
+            ? mData.memberships
+            : [];
+          setMemberships(mList);
+        }
+
+        // 2. Real Coding Progress
+        if (codingProgRes.status === 'fulfilled' && codingProgRes.value?.success) {
+          setCodingProgress(codingProgRes.value.data || null);
+        }
+
+        // 3. Real Assessments
+        if (examsRes.status === 'fulfilled' && examsRes.value?.success) {
+          const eData = examsRes.value.data;
+          const eList = Array.isArray(eData)
+            ? eData
+            : Array.isArray(eData?.exams)
+            ? eData.exams
+            : [];
+          setExams(eList);
+        }
+
+        // 4. Real Enrolled Courses & Real Progress Percentages
+        if (coursesRes.status === 'fulfilled' && coursesRes.value?.success) {
+          const rawCourses = Array.isArray(coursesRes.value.data)
+            ? coursesRes.value.data
+            : Array.isArray(coursesRes.value.data?.courses)
+            ? coursesRes.value.data.courses
+            : [];
+
+          if (rawCourses.length > 0) {
+            // Check real enrollment & progress for each course
+            const progressChecks = await Promise.allSettled(
+              rawCourses.map((c) => learningAPI.getMyProgress(c._id))
+            );
+
+            if (!isMounted) return;
+
+            const enrolledList = [];
+            progressChecks.forEach((res, idx) => {
+              if (res.status === 'fulfilled' && res.value?.success && res.value.data) {
+                const prog = res.value.data.progress;
+                enrolledList.push({
+                  ...rawCourses[idx],
+                  progressPercent: Number(prog?.percent) || 0,
+                  completedCount: prog?.completedLessonIds?.length || 0,
+                  enrolledAt: res.value.data.enrollment?.enrolledAt
+                });
+              }
+            });
+
+            setEnrolledCourses(enrolledList);
           } else {
-            setMemberships([]);
-          }
-
-          if (coursesRes.status === 'fulfilled' && coursesRes.value?.success) {
-            const cData = coursesRes.value.data;
-            const cList = Array.isArray(cData)
-              ? cData
-              : Array.isArray(cData?.courses)
-              ? cData.courses
-              : [];
-            setCourses(cList);
-          } else {
-            setCourses([]);
-          }
-
-          if (codingProgRes.status === 'fulfilled' && codingProgRes.value?.success) {
-            setCodingProgress(codingProgRes.value.data || null);
-          }
-
-          if (problemsRes.status === 'fulfilled' && problemsRes.value?.success) {
-            const pList = problemsRes.value.data?.problems;
-            if (Array.isArray(pList) && pList.length > 0) {
-              setFeaturedProblem(pList[0]);
-            }
+            setEnrolledCourses([]);
           }
         }
       } catch (err) {
-        console.error('Failed to load dashboard data:', err);
+        if (isMounted) {
+          setError(err.message || 'Failed to load dashboard data');
+        }
       } finally {
         if (isMounted) {
           setLoading(false);
@@ -79,356 +114,347 @@ const DashboardPage = () => {
       }
     };
 
-    fetchDashboardData();
+    fetchDashboardRealData();
 
     return () => {
       isMounted = false;
     };
   }, []);
 
-  // Safe array guards
-  const safeMemberships = Array.isArray(memberships) ? memberships : [];
-  const safeCourses = Array.isArray(courses) ? courses : [];
+  // Compute strictly REAL progress metrics based on database records
+  const stats = useMemo(() => {
+    const totalSolved = codingProgress?.totalSolved || 0;
+    // 20 problems in official bank
+    const codingPct = Math.min(100, Math.round((totalSolved / 20) * 100));
 
-  const activeMembership = safeMemberships.find((m) => m && m.status === 'ACTIVE');
+    // Real enrolled courses count and average progress
+    const totalEnrolled = enrolledCourses.length;
+    let learningPct = 0;
+    if (totalEnrolled > 0) {
+      const sumPercent = enrolledCourses.reduce(
+        (acc, c) => acc + (Number(c.progressPercent) || 0),
+        0
+      );
+      learningPct = Math.round(sumPercent / totalEnrolled);
+    }
+
+    // Assessments available
+    const totalExams = exams.length;
+    const assessmentPct = 0; // Completed exams calculation when attempts API returns results
+
+    // Real participation based on verified activity submissions
+    const totalSubmissions = codingProgress?.totalSubmissions || 0;
+    const participationPct = totalSubmissions > 0
+      ? Math.min(100, Math.round((totalSubmissions * 10) + (totalEnrolled * 15)))
+      : 0;
+
+    // Overall weighted calculation based strictly on real activity
+    const components = [];
+    if (totalSolved > 0) components.push({ val: codingPct, w: 0.5 });
+    if (totalEnrolled > 0) components.push({ val: learningPct, w: 0.5 });
+
+    let overallPct = 0;
+    if (components.length > 0) {
+      const totalWeight = components.reduce((sum, c) => sum + c.w, 0);
+      overallPct = Math.round(
+        components.reduce((sum, c) => sum + c.val * c.w, 0) / totalWeight
+      );
+    }
+
+    return {
+      totalSolved,
+      totalEnrolled,
+      totalExams,
+      totalSubmissions,
+      codingPct,
+      learningPct,
+      assessmentPct,
+      participationPct,
+      overallPct: Math.max(overallPct, 0)
+    };
+  }, [codingProgress, enrolledCourses, exams]);
+
+  const activeMembership = memberships.find((m) => m && m.status === 'ACTIVE');
   const institutionName =
     activeMembership?.institutionId?.name ||
     activeMembership?.institution?.name ||
-    'Global SpaceOne Member';
-  const membershipRole = activeMembership?.role ? ` (${activeMembership.role})` : '';
+    '';
 
-  // Fallback starter courses if DB has no courses yet
-  const displayCourses = safeCourses.length > 0 ? safeCourses : [
-    {
-      _id: 'sample-1',
-      title: 'Full Stack MERN Architecture & Scalability',
-      category: 'Computer Science',
-      level: 'INTERMEDIATE',
-      isSample: true
-    },
-    {
-      _id: 'sample-2',
-      title: 'Competitive Programming & Algorithms 101',
-      category: 'Algorithms',
-      level: 'BEGINNER',
-      isSample: true
-    },
-    {
-      _id: 'sample-3',
-      title: 'System Security, Auth Tokens & Identity',
-      category: 'Security',
-      level: 'ADVANCED',
-      isSample: true
-    }
-  ];
+  // SVG Circular progress math
+  const radius = 54;
+  const circumference = 2 * Math.PI * radius;
+  const strokeDashoffset = circumference - (stats.overallPct / 100) * circumference;
 
   return (
-    <div className="dashboard-root">
-      {/* 1. Header Profile Banner (Module 1: Identity & Multi-Tenancy) */}
-      <section className="dashboard-welcome-banner">
-        <div className="welcome-profile-info">
-          <div className="profile-avatar-large">
-            {user?.name ? user.name.charAt(0).toUpperCase() : 'U'}
-          </div>
-          <div>
-            <div className="greeting-row">
-              <span className="greeting-text">{getGreeting()},</span>
-              <h1 className="user-display-name">{user?.name || 'Developer'}</h1>
-            </div>
-            <div className="user-badges-strip">
-              <span className="badge badge-role">{user?.platformRole || 'STUDENT'}</span>
-              <span className="badge badge-institution">
-                🏛 {institutionName} {membershipRole}
+    <div className="dash-container">
+      {/* 1. Header Welcome Strip */}
+      <section className="dash-header-strip">
+        <div className="dash-welcome-meta">
+          <h1 className="dash-welcome-title">
+            Welcome back, {user?.name || 'Developer'} 👋
+          </h1>
+          <p className="dash-welcome-subtitle">
+            Continue learning, practice coding, take assessments and build your career.
+            {institutionName && (
+              <span className="dash-institution-pill">
+                🏛 {institutionName}
               </span>
-              <span className="user-email-text">{user?.email || 'authenticated'}</span>
-            </div>
-          </div>
+            )}
+          </p>
         </div>
 
-        <div className="welcome-banner-actions">
-          <Link to="/profile" className="btn-secondary btn-sm">
-            ⚙ Profile Settings
-          </Link>
-          <Link to="/courses" className="btn-primary btn-sm">
-            + Explore Content
-          </Link>
-        </div>
-      </section>
-
-      {/* 2. Platform 6-Module Metrics Strip */}
-      <section className="dashboard-metrics-strip">
-        <div className="metric-box">
-          <div className="metric-icon">📚</div>
-          <div className="metric-details">
-            <span className="metric-value">{safeCourses.length > 0 ? safeCourses.length : 3}</span>
-            <span className="metric-label">Courses Active</span>
-          </div>
-        </div>
-
-        <div className="metric-box">
-          <div className="metric-icon">⚡</div>
-          <div className="metric-details">
-            <span className="metric-value">
-              {codingProgress ? codingProgress.totalSolved : 0}
-            </span>
-            <span className="metric-label">Problems Solved</span>
-          </div>
-        </div>
-
-        <div className="metric-box">
-          <div className="metric-icon">🚀</div>
-          <div className="metric-details">
-            <span className="metric-value">1</span>
-            <span className="metric-label">Active Hackathon</span>
-          </div>
-        </div>
-
-        <div className="metric-box">
-          <div className="metric-icon">🏆</div>
-          <div className="metric-details">
-            <span className="metric-value">1,450</span>
-            <span className="metric-label">Platform XP</span>
-          </div>
+        <div className="dash-header-date-badge">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+            <line x1="16" y1="2" x2="16" y2="6" />
+            <line x1="8" y1="2" x2="8" y2="6" />
+            <line x1="3" y1="10" x2="21" y2="10" />
+          </svg>
+          <span>{formattedDate}</span>
         </div>
       </section>
 
-      {/* 3. Main Functional Modules Grid */}
-      <div className="dashboard-grid-layout">
-        {/* Module 2: Learning & Assessments */}
-        <div className="dashboard-card module-card-learning">
-          <div className="card-header-row">
-            <div className="card-title-group">
-              <span className="card-mod-badge badge-m2">Module 02</span>
-              <h3>Learning & Course Progress</h3>
+      {error && (
+        <div className="dash-alert-error">
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* 2. Four Stat Cards Strip */}
+      <section className="dash-stat-cards-grid">
+        {/* Card 1: Courses in Progress */}
+        <div className="dash-stat-card">
+          <div className="dash-stat-icon-box stat-icon-blue">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+            </svg>
+          </div>
+          <div className="dash-stat-info">
+            <span className="dash-stat-number">{stats.totalEnrolled}</span>
+            <span className="dash-stat-label">Courses In Progress</span>
+          </div>
+        </div>
+
+        {/* Card 2: Problems Solved */}
+        <div className="dash-stat-card">
+          <div className="dash-stat-icon-box stat-icon-mint">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+              <polyline points="22 4 12 14.01 9 11.01" />
+            </svg>
+          </div>
+          <div className="dash-stat-info">
+            <div className="dash-stat-num-row">
+              <span className="dash-stat-number">{stats.totalSolved}</span>
+              {stats.totalSolved > 0 && (
+                <span className="dash-stat-sub-pill">
+                  ▲ {stats.totalSolved} solved
+                </span>
+              )}
             </div>
-            <Link to="/courses" className="card-action-link">
-              Catalogue →
+            <span className="dash-stat-label">Problems Solved</span>
+          </div>
+        </div>
+
+        {/* Card 3: Assessments Available */}
+        <div className="dash-stat-card">
+          <div className="dash-stat-icon-box stat-icon-purple">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+              <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
+              <polyline points="9 13 11 15 15 10" />
+            </svg>
+          </div>
+          <div className="dash-stat-info">
+            <span className="dash-stat-number">{stats.totalExams}</span>
+            <span className="dash-stat-label">Assessments Available</span>
+          </div>
+        </div>
+
+        {/* Card 4: Events / Hackathons (Module 5 - Verified Coming Soon) */}
+        <div className="dash-stat-card">
+          <div className="dash-stat-icon-box stat-icon-pink">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+              <line x1="16" y1="2" x2="16" y2="6" />
+              <line x1="8" y1="2" x2="8" y2="6" />
+              <line x1="3" y1="10" x2="21" y2="10" />
+            </svg>
+          </div>
+          <div className="dash-stat-info">
+            <div className="dash-stat-num-row">
+              <span className="dash-stat-number">—</span>
+              <span className="dash-soon-pill">Coming Soon</span>
+            </div>
+            <span className="dash-stat-label">Hackathons & Events</span>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Main Two-Column Layout */}
+      <section className="dash-two-col-layout">
+        {/* Left Column: Continue Learning */}
+        <div className="dash-card-panel dash-col-learning">
+          <div className="dash-panel-header">
+            <h2 className="dash-panel-title">Continue Learning</h2>
+            <Link to="/courses" className="dash-view-all-link">
+              View All →
             </Link>
           </div>
 
-          <div className="card-body-content">
-            <div className="enrolled-courses-list">
-              {displayCourses.slice(0, 3).map((course, idx) => {
-                const progressPct = idx === 0 ? 65 : idx === 1 ? 40 : 15;
-                return (
-                  <div key={course._id} className="dash-course-row">
-                    <div className="dash-course-info">
-                      <h4>{course.title}</h4>
-                      <span className="dash-course-category">
-                        {course.category} • {course.level}
-                      </span>
-                    </div>
+          <div className="dash-panel-body">
+            {loading ? (
+              <div className="dash-loading-placeholder">
+                <span className="dash-spinner" />
+                <p>Loading course enrollments...</p>
+              </div>
+            ) : enrolledCourses.length === 0 ? (
+              <div className="dash-empty-learning">
+                <div className="dash-empty-icon">📖</div>
+                <h4>No courses enrolled yet</h4>
+                <p>Browse the course catalogue to enroll in Computer Science, Full Stack, and Algorithm tracks.</p>
+                <Link to="/courses" className="dash-primary-btn">
+                  Explore Course Catalogue
+                </Link>
+              </div>
+            ) : (
+              <div className="dash-courses-list">
+                {enrolledCourses.slice(0, 3).map((course, idx) => {
+                  const moduleLabel =
+                    course.modules?.[0]?.title ||
+                    `${course.category || 'Computer Science'} • ${course.level || 'BEGINNER'}`;
 
-                    <div className="dash-progress-box">
-                      <div className="dash-bar-bg">
-                        <div
-                          className="dash-bar-fill"
-                          style={{ width: `${progressPct}%` }}
-                        ></div>
+                  return (
+                    <div key={course._id} className="dash-course-item">
+                      {/* Gradient Course Icon / Thumbnail */}
+                      <div className={`dash-course-thumb thumb-grad-${(idx % 3) + 1}`}>
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2">
+                          <polygon points="12 2 2 7 12 12 22 7 12 2" />
+                          <polyline points="2 17 12 22 22 17" />
+                          <polyline points="2 12 12 17 22 12" />
+                        </svg>
                       </div>
-                      <span className="dash-progress-text">{progressPct}%</span>
+
+                      {/* Course Details & Progress */}
+                      <div className="dash-course-details">
+                        <div className="dash-course-meta-top">
+                          <h4 className="dash-course-name">{course.title}</h4>
+                          <span className="dash-course-pct">{course.progressPercent}%</span>
+                        </div>
+                        <p className="dash-course-sub">{moduleLabel}</p>
+
+                        <div className="dash-progress-track">
+                          <div
+                            className="dash-progress-fill"
+                            style={{ width: `${course.progressPercent}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Resume / Play Button */}
+                      <Link
+                        to={`/courses/${course._id}/learn`}
+                        className="dash-course-play-btn"
+                        title={`Resume ${course.title}`}
+                        aria-label={`Resume ${course.title}`}
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                          <polygon points="5 3 19 12 5 21 5 3" />
+                        </svg>
+                      </Link>
                     </div>
-
-                    <Link
-                      to={course.isSample ? '/courses' : `/courses/${course._id}`}
-                      className="btn-outline-sm"
-                    >
-                      {course.isSample ? 'View' : 'Resume'} →
-                    </Link>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="upcoming-exams-box">
-              <div className="exam-box-header">
-                <span>⏱ Timed Assessments Available:</span>
-                <Link to="/exams" className="link-text">
-                  Exam Arena →
-                </Link>
+                  );
+                })}
               </div>
-              <p className="exam-hint">
-                Take official assessments with automated grading and certificate eligibility.
-              </p>
-            </div>
+            )}
           </div>
         </div>
 
-        {/* Module 3: Coding & Competitive Programming */}
-        <div className="dashboard-card module-card-coding">
-          <div className="card-header-row">
-            <div className="card-title-group">
-              <span className="card-mod-badge badge-m3">Module 03</span>
-              <h3>Coding Gym & Online Judge</h3>
-            </div>
-            <Link to="/coding" className="card-action-link">
-              Problem Set →
-            </Link>
+        {/* Right Column: Your Progress (Real-time SVG Doughnut & Breakdown) */}
+        <div className="dash-card-panel dash-col-progress">
+          <div className="dash-panel-header">
+            <h2 className="dash-panel-title">Your Progress</h2>
           </div>
 
-          <div className="card-body-content">
-            <div className="daily-challenge-box">
-              <div className="challenge-tag">
-                {featuredProblem ? 'Featured Challenge' : 'Starter Challenge'}
-              </div>
-              <h4 className="challenge-title">
-                {featuredProblem
-                  ? featuredProblem.title
-                  : 'Valid Parentheses & Bracket Matching'}
-              </h4>
-              <p className="challenge-desc">
-                {featuredProblem?.description
-                  ? `${featuredProblem.description.slice(0, 120)}${
-                      featuredProblem.description.length > 120 ? '...' : ''
-                    }`
-                  : "Given a string s containing just characters '(', ')', '{', '}', '[' and ']', determine if the input string is valid."}
-              </p>
-              <div className="challenge-meta">
-                <span className="badge badge-level badge-easy">
-                  {featuredProblem?.difficulty || 'EASY'}
-                </span>
-                <span className="meta-acceptance">
-                  Acceptance: {featuredProblem?.stats?.acceptanceRate ?? 0}%
-                </span>
-                <Link
-                  to={
-                    featuredProblem?.slug
-                      ? `/coding/problems/${featuredProblem.slug}`
-                      : '/coding'
-                  }
-                  className="btn-outline-sm"
-                >
-                  Solve →
-                </Link>
-              </div>
-            </div>
+          <div className="dash-panel-body dash-progress-panel-body">
+            {/* Circular Progress Ring */}
+            <div className="dash-doughnut-wrapper">
+              <svg className="dash-doughnut-svg" width="130" height="130" viewBox="0 0 130 130">
+                {/* Background Ring */}
+                <circle
+                  cx="65"
+                  cy="65"
+                  r={radius}
+                  fill="transparent"
+                  stroke="#EAEAFF"
+                  strokeWidth="11"
+                />
+                {/* Active Progress Ring */}
+                <circle
+                  cx="65"
+                  cy="65"
+                  r={radius}
+                  fill="transparent"
+                  stroke="url(#dashDoughnutGradient)"
+                  strokeWidth="11"
+                  strokeDasharray={circumference}
+                  strokeDashoffset={strokeDashoffset}
+                  strokeLinecap="round"
+                  transform="rotate(-90 65 65)"
+                  style={{ transition: 'strokeDashoffset 0.8s cubic-bezier(0.16, 1, 0.3, 1)' }}
+                />
+                <defs>
+                  <linearGradient id="dashDoughnutGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#815CF4" />
+                    <stop offset="100%" stopColor="#6338E8" />
+                  </linearGradient>
+                </defs>
+              </svg>
 
-            <div className="coding-stats-summary">
-              <div className="stat-pill">
-                <span className="dot dot-green"></span> Easy:{' '}
-                <strong>{codingProgress?.solvedByDifficulty?.EASY ?? 0}</strong>
-              </div>
-              <div className="stat-pill">
-                <span className="dot dot-amber"></span> Med:{' '}
-                <strong>{codingProgress?.solvedByDifficulty?.MEDIUM ?? 0}</strong>
-              </div>
-              <div className="stat-pill">
-                <span className="dot dot-red"></span> Hard:{' '}
-                <strong>{codingProgress?.solvedByDifficulty?.HARD ?? 0}</strong>
+              <div className="dash-doughnut-center">
+                <span className="dash-center-number">{stats.overallPct}%</span>
+                <span className="dash-center-label">Overall</span>
               </div>
             </div>
 
-            <div className="contest-announcement-pill">
-              <Link to="/coding/progress" className="link-text">
-                📊 View My Coding Submissions & Mastery Analytics →
-              </Link>
-            </div>
-          </div>
-        </div>
-
-        {/* Module 4: Hackathons & Team Innovation */}
-        <div className="dashboard-card module-card-hackathons">
-          <div className="card-header-row">
-            <div className="card-title-group">
-              <span className="card-mod-badge badge-m4">Module 04</span>
-              <h3>Hackathons & Project Teams</h3>
-            </div>
-            <span className="badge badge-purple">Registered</span>
-          </div>
-
-          <div className="card-body-content">
-            <div className="hackathon-status-card">
-              <h4>SpaceOne Campus Innovation Sprint 2026</h4>
-              <p className="hackathon-sub">Theme: AI-Driven Campus Operating Systems</p>
-
-              <div className="team-info-box">
-                <span className="team-label">Team: <strong>CloudPioneers</strong></span>
-                <span className="team-size">3 of 4 Members</span>
-              </div>
-
-              <div className="milestone-status">
-                <span className="milestone-dot"></span>
-                <span>Milestone 2: Prototype Architecture (Due Friday)</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Module 5: Events & Campus Social */}
-        <div className="dashboard-card module-card-social">
-          <div className="card-header-row">
-            <div className="card-title-group">
-              <span className="card-mod-badge badge-m5">Module 05</span>
-              <h3>Campus Discussions & Social Feed</h3>
-            </div>
-            <span className="badge badge-indigo">Community</span>
-          </div>
-
-          <div className="card-body-content">
-            <div className="discussions-list">
-              <div className="discussion-item">
-                <span className="discussion-avatar">💬</span>
-                <div className="discussion-details">
-                  <h5>Best practices for state management in React 19?</h5>
-                  <span className="discussion-author">Posted by @dev_sarah • 14 replies</span>
+            {/* Breakdown Legend */}
+            <div className="dash-legend-list">
+              <div className="dash-legend-row">
+                <div className="dash-legend-label">
+                  <span className="dash-legend-dot dot-purple" />
+                  <span>Learning</span>
                 </div>
+                <span className="dash-legend-value">{stats.learningPct}%</span>
               </div>
 
-              <div className="discussion-item">
-                <span className="discussion-avatar">📢</span>
-                <div className="discussion-details">
-                  <h5>Campus Career & Internship Fair this Wednesday</h5>
-                  <span className="discussion-author">Placement Cell • Pinned</span>
+              <div className="dash-legend-row">
+                <div className="dash-legend-label">
+                  <span className="dash-legend-dot dot-mint" />
+                  <span>Coding</span>
                 </div>
+                <span className="dash-legend-value">{stats.codingPct}%</span>
+              </div>
+
+              <div className="dash-legend-row">
+                <div className="dash-legend-label">
+                  <span className="dash-legend-dot dot-amber" />
+                  <span>Assessments</span>
+                </div>
+                <span className="dash-legend-value">{stats.assessmentPct}%</span>
+              </div>
+
+              <div className="dash-legend-row">
+                <div className="dash-legend-label">
+                  <span className="dash-legend-dot dot-blue" />
+                  <span>Participation</span>
+                </div>
+                <span className="dash-legend-value">{stats.participationPct}%</span>
               </div>
             </div>
           </div>
         </div>
-
-        {/* Module 6: Gamification, Recognition & XP */}
-        <div className="dashboard-card module-card-gamification full-width-card">
-          <div className="card-header-row">
-            <div className="card-title-group">
-              <span className="card-mod-badge badge-m6">Module 06</span>
-              <h3>Gamification, Badges & Verifiable Credentials</h3>
-            </div>
-            <span className="xp-tier-badge">Level 4 Innovator</span>
-          </div>
-
-          <div className="card-body-content">
-            {/* XP Progress Bar */}
-            <div className="xp-bar-container">
-              <div className="xp-labels">
-                <span>XP Progress to Level 5</span>
-                <strong>1,450 / 2,000 XP</strong>
-              </div>
-              <div className="xp-track">
-                <div className="xp-fill" style={{ width: '72.5%' }}></div>
-              </div>
-            </div>
-
-            {/* Badges showcase */}
-            <div className="badges-showcase-row">
-              <div className="badge-showcase-item">
-                <span className="badge-emoji">🎯</span>
-                <span className="badge-name">First Lesson Completed</span>
-              </div>
-              <div className="badge-showcase-item">
-                <span className="badge-emoji">⚡</span>
-                <span className="badge-name">Rapid Solver</span>
-              </div>
-              <div className="badge-showcase-item">
-                <span className="badge-emoji">🛡️</span>
-                <span className="badge-name">Identity Verified</span>
-              </div>
-              <div className="badge-showcase-item">
-                <span className="badge-emoji">🏅</span>
-                <span className="badge-name">Assessment Honors</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      </section>
     </div>
   );
 };

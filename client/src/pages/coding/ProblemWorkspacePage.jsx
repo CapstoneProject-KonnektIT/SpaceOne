@@ -1,7 +1,17 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
+import CodeMirror from '@uiw/react-codemirror';
+import { oneDark } from '@codemirror/theme-one-dark';
+import { keymap } from '@codemirror/view';
+import { python } from '@codemirror/lang-python';
+import { javascript } from '@codemirror/lang-javascript';
+import { cpp } from '@codemirror/lang-cpp';
+import { java } from '@codemirror/lang-java';
+import { rust } from '@codemirror/lang-rust';
+import { go } from '@codemirror/lang-go';
 import { codingAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { getLanguageTheme } from './codingThemes';
 
 const VERDICT_STYLE = {
   ACCEPTED: 'verdict-accepted',
@@ -14,6 +24,31 @@ const VERDICT_STYLE = {
   EXECUTION_INCOMPLETE: 'verdict-tle',
   EXECUTION_UNCERTAIN: 'verdict-tle',
   INTERNAL_ERROR: 'verdict-error'
+};
+
+const getLanguageExtension = (langKey) => {
+  switch (langKey) {
+    case 'python':
+      return [python()];
+    case 'javascript':
+      return [javascript()];
+    case 'cpp':
+    case 'c':
+      return [cpp()];
+    case 'java':
+      return [java()];
+    case 'rust':
+      return [rust()];
+    case 'go':
+      return [go()];
+    default:
+      return [python()];
+  }
+};
+
+const normalizeStarterCode = (raw) => {
+  if (!raw || typeof raw !== 'string') return '';
+  return raw.replace(/\r\n/g, '\n').trimStart();
 };
 
 const ProblemWorkspacePage = () => {
@@ -39,6 +74,28 @@ const ProblemWorkspacePage = () => {
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState(null);
+
+  const [fontSize, setFontSize] = useState(14);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const editorExtensions = useMemo(() => {
+    return [
+      keymap.of([
+        {
+          key: 'Mod-Enter',
+          run: () => {
+            const btn = document.getElementById('coding-run-code-btn');
+            if (btn && !btn.disabled) {
+              btn.click();
+            }
+            return true;
+          }
+        }
+      ]),
+      ...getLanguageExtension(selectedLang)
+    ];
+  }, [selectedLang]);
 
   useEffect(() => {
     let mounted = true;
@@ -66,7 +123,8 @@ const ProblemWorkspacePage = () => {
           const initialCodeMap = {};
           for (const lk of allowed) {
             const meta = allLangs.find((l) => l.key === lk);
-            initialCodeMap[lk] = prob.starterCode?.[lk] || meta?.defaultStarter || '';
+            const raw = prob.starterCode?.[lk] || meta?.defaultStarter || '';
+            initialCodeMap[lk] = normalizeStarterCode(raw);
           }
           setCodeByLang(initialCodeMap);
 
@@ -120,25 +178,8 @@ const ProblemWorkspacePage = () => {
   const handleResetStarter = () => {
     if (!problem) return;
     const meta = languages.find((l) => l.key === selectedLang);
-    updateCurrentCode(problem.starterCode?.[selectedLang] || meta?.defaultStarter || '');
-  };
-
-  const handleEditorKeyDown = (e) => {
-    if (e.key === 'Tab') {
-      e.preventDefault();
-      const target = e.target;
-      const start = target.selectionStart;
-      const end = target.selectionEnd;
-      const updated = `${currentCode.slice(0, start)}    ${currentCode.slice(end)}`;
-      updateCurrentCode(updated);
-      requestAnimationFrame(() => {
-        target.selectionStart = start + 4;
-        target.selectionEnd = start + 4;
-      });
-    } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-      e.preventDefault();
-      handleRunCode();
-    }
+    const raw = problem.starterCode?.[selectedLang] || meta?.defaultStarter || '';
+    updateCurrentCode(normalizeStarterCode(raw));
   };
 
   const handleRunCode = async () => {
@@ -193,6 +234,17 @@ const ProblemWorkspacePage = () => {
     }
   };
 
+  const handleCopyOutput = async () => {
+    if (!runResult?.output) return;
+    try {
+      await navigator.clipboard.writeText(runResult.output);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Ignore clipboard write failures gracefully
+    }
+  };
+
   if (loading) {
     return <div className="coding-page-shell"><div className="coding-empty-card">Loading workspace...</div></div>;
   }
@@ -206,10 +258,12 @@ const ProblemWorkspacePage = () => {
     );
   }
 
-  const lineCount = Math.max(currentCode.split('\n').length, 16);
   const availableLanguages = languages.filter((l) =>
     problem.supportedLanguages?.includes(l.key)
   );
+  const currentTheme = getLanguageTheme(selectedLang);
+  const activeMeta = languages.find((l) => l.key === selectedLang);
+  const activeCompilerLabel = activeMeta?.label || currentTheme.compiler || selectedLang;
 
   return (
     <div className="coding-workspace-root">
@@ -359,88 +413,201 @@ const ProblemWorkspacePage = () => {
         <section className="coding-editor-pane">
           <div className="coding-editor-toolbar">
             <div className="coding-toolbar-left">
-              <label htmlFor="coding-lang-select" className="coding-io-label">Language:</label>
-              <select
-                id="coding-lang-select"
-                value={selectedLang}
-                onChange={(e) => setSelectedLang(e.target.value)}
-                className="filter-select"
+              <div className="coding-lang-select-group">
+                <span
+                  className="coding-lang-badge-icon"
+                  style={{
+                    backgroundColor: currentTheme.bg,
+                    color: currentTheme.color,
+                    borderColor: currentTheme.border
+                  }}
+                >
+                  {currentTheme.badge}
+                </span>
+                <select
+                  id="coding-lang-select"
+                  value={selectedLang}
+                  onChange={(e) => setSelectedLang(e.target.value)}
+                  className="coding-lang-select"
+                  aria-label="Select programming language"
+                >
+                  {availableLanguages.map((lang) => (
+                    <option key={lang.key} value={lang.key}>
+                      {lang.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <span
+                className="coding-runtime-chip"
+                style={{
+                  borderColor: currentTheme.border,
+                  color: currentTheme.color
+                }}
+                title={`Active compiler runtime: ${activeCompilerLabel}`}
               >
-                {availableLanguages.map((lang) => (
-                  <option key={lang.key} value={lang.key}>
-                    {lang.label}
-                  </option>
-                ))}
-              </select>
+                <span
+                  className="coding-runtime-dot"
+                  style={{ backgroundColor: currentTheme.color }}
+                />
+                <span>{activeCompilerLabel}</span>
+              </span>
             </div>
 
             <div className="coding-toolbar-right">
+              {/* Font Size Adjusters */}
+              <div className="coding-font-controls" title="Adjust code editor font size">
+                <button
+                  type="button"
+                  className="coding-font-btn"
+                  onClick={() => setFontSize((s) => Math.max(12, s - 1))}
+                  disabled={fontSize <= 12}
+                  aria-label="Decrease font size"
+                >
+                  A-
+                </button>
+                <span className="coding-font-label">{fontSize}px</span>
+                <button
+                  type="button"
+                  className="coding-font-btn"
+                  onClick={() => setFontSize((s) => Math.min(20, s + 1))}
+                  disabled={fontSize >= 20}
+                  aria-label="Increase font size"
+                >
+                  A+
+                </button>
+              </div>
+
+              {/* Expand / Minimize View Toggle */}
               <button
                 type="button"
-                className="btn-outline-sm"
-                onClick={handleResetStarter}
+                className="coding-tb-btn coding-tb-secondary"
+                onClick={() => setIsExpanded((prev) => !prev)}
+                title={isExpanded ? 'Restore standard editor height' : 'Expand editor surface'}
               >
-                Reset Template
+                {isExpanded ? '⤡ Standard' : '⤢ Expand'}
+              </button>
+
+              <button
+                type="button"
+                className="coding-tb-btn coding-tb-secondary"
+                onClick={handleResetStarter}
+                title="Reset code to default template"
+              >
+                ↺ Reset
               </button>
               <button
+                id="coding-run-code-btn"
                 type="button"
-                className="btn-secondary btn-sm"
+                className="coding-tb-btn coding-tb-run"
                 disabled={running || submitting}
                 onClick={handleRunCode}
+                title="Run code against custom input (Ctrl+Enter)"
               >
                 {running ? 'Running...' : '▶ Run Code'}
               </button>
               <button
                 type="button"
-                className="btn-primary btn-sm"
+                className="coding-tb-btn coding-tb-submit"
                 disabled={running || submitting}
                 onClick={handleSubmitSolution}
+                title="Submit solution for official evaluation"
               >
-                {submitting ? 'Judging...' : '✓ Submit Solution'}
+                {submitting ? 'Judging...' : '✓ Submit'}
               </button>
             </div>
           </div>
 
           <div className="coding-editor-surface">
-            <div className="coding-gutter" aria-hidden="true">
-              {Array.from({ length: lineCount }, (_, idx) => (
-                <div key={`ln-${idx + 1}`}>{idx + 1}</div>
-              ))}
-            </div>
-            <textarea
+            <CodeMirror
               value={currentCode}
-              onChange={(e) => updateCurrentCode(e.target.value)}
-              onKeyDown={handleEditorKeyDown}
-              spellCheck={false}
-              className="coding-code-textarea"
-              aria-label="Source code editor"
+              height="100%"
+              theme={oneDark}
+              extensions={editorExtensions}
+              onChange={(val) => updateCurrentCode(val)}
+              style={{
+                fontSize: `${fontSize}px`,
+                width: '100%',
+                height: '100%'
+              }}
+              basicSetup={{
+                lineNumbers: true,
+                highlightActiveLineGutter: true,
+                bracketMatching: true,
+                closeBrackets: true,
+                autocompletion: true,
+                highlightActiveLine: true,
+                foldGutter: true,
+                history: true
+              }}
             />
           </div>
 
+          {/* Status Bar Footer */}
+          <div className="coding-editor-statusbar">
+            <div className="coding-statusbar-left">
+              <span>Ln {currentCode.split('\n').length}, Col {currentCode.length}</span>
+              <span>{currentCode.length} chars</span>
+              <span className="coding-statusbar-shortcut">Tab: 4 spaces</span>
+              <span className="coding-statusbar-shortcut">Ctrl+Enter: Run</span>
+            </div>
+            <div className="coding-statusbar-right">
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                <span
+                  style={{
+                    width: '6px',
+                    height: '6px',
+                    borderRadius: '50%',
+                    backgroundColor: currentTheme.color,
+                    display: 'inline-block'
+                  }}
+                />
+                <strong style={{ color: currentTheme.color }}>{currentTheme.label}</strong>
+              </span>
+              <span>UTF-8</span>
+            </div>
+          </div>
+
           {/* Execution & Verdict Console */}
-          <div className="coding-console-box">
-            <div className="coding-pane-tabs">
-              <button
-                type="button"
-                className={`coding-tab-btn ${consoleTab === 'input' ? 'active' : ''}`}
-                onClick={() => setConsoleTab('input')}
-              >
-                Custom Input (stdin)
-              </button>
-              <button
-                type="button"
-                className={`coding-tab-btn ${consoleTab === 'output' ? 'active' : ''}`}
-                onClick={() => setConsoleTab('output')}
-              >
-                Run Output
-              </button>
-              <button
-                type="button"
-                className={`coding-tab-btn ${consoleTab === 'verdict' ? 'active' : ''}`}
-                onClick={() => setConsoleTab('verdict')}
-              >
-                Submission Verdict
-              </button>
+          <div className={`coding-console-box ${isExpanded ? 'collapsed' : ''}`}>
+            <div className="coding-console-tab-header">
+              <div className="coding-pane-tabs" style={{ borderBottom: 'none' }}>
+                <button
+                  type="button"
+                  className={`coding-tab-btn ${consoleTab === 'input' ? 'active' : ''}`}
+                  onClick={() => setConsoleTab('input')}
+                >
+                  Custom Input (stdin)
+                </button>
+                <button
+                  type="button"
+                  className={`coding-tab-btn ${consoleTab === 'output' ? 'active' : ''}`}
+                  onClick={() => setConsoleTab('output')}
+                >
+                  Run Output
+                </button>
+                <button
+                  type="button"
+                  className={`coding-tab-btn ${consoleTab === 'verdict' ? 'active' : ''}`}
+                  onClick={() => setConsoleTab('verdict')}
+                >
+                  Submission Verdict
+                </button>
+              </div>
+
+              <div className="coding-console-actions">
+                {consoleTab === 'output' && runResult?.output && (
+                  <button
+                    type="button"
+                    className="coding-mini-btn"
+                    onClick={handleCopyOutput}
+                    title="Copy stdout to clipboard"
+                  >
+                    {copied ? '✓ Copied' : '📋 Copy Output'}
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="coding-console-body">
@@ -475,7 +642,7 @@ const ProblemWorkspacePage = () => {
                       {runResult.output && (
                         <div>
                           <span className="coding-io-label">Standard Output</span>
-                          <pre className="coding-spec-pre">{runResult.output}</pre>
+                          <pre className="coding-spec-pre coding-stdout-pre">{runResult.output}</pre>
                         </div>
                       )}
                       {runResult.error && (

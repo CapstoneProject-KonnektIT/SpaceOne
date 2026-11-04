@@ -111,6 +111,19 @@ const codingProblemSchema = new mongoose.Schema(
       default: [],
       select: false
     },
+    // Server-side trusted reference solutions keyed by canonical language ID.
+    // Excluded by default from queries and never returned in public DTOs.
+    referenceSolutions: {
+      type: mongoose.Schema.Types.Mixed,
+      default: () => ({}),
+      select: false
+    },
+    sourceAttribution: {
+      type: String,
+      trim: true,
+      maxlength: 300,
+      default: ''
+    },
     stats: {
       totalSubmissions: { type: Number, default: 0, min: 0 },
       acceptedSubmissions: { type: Number, default: 0, min: 0 }

@@ -1,0 +1,69 @@
+/* SpaceOne SaaS Design System Tokens
+   Matching SPACEONE_UI_REFERENCE.png
+*/
+:root {
+  /* Brand Identity */
+  --color-primary: #6338E8;
+  --color-primary-hover: #5125D8;
+  --color-primary-light: #F0ECFD;
+  --color-secondary: #815CF4;
+  --color-secondary-hover: #6D44EB;
+  --color-secondary-light: #F4F1FE;
+
+  /* Layout & Shell */
+  --color-sidebar: #17172D;
+  --color-sidebar-hover: #23233E;
+  --color-sidebar-active: #6338E8;
+  --color-sidebar-border: rgba(255, 255, 255, 0.08);
+  --color-sidebar-text: #9493A8;
+  --color-sidebar-text-active: #FFFFFF;
+
+  --color-bg: #F7F6FC;
+  --color-card: #FFFFFF;
+  --color-card-border: #EAEAFF;
+  --color-border: #E8E7F3;
+  --color-border-subtle: #F0EFF8;
+
+  /* Typography */
+  --color-text-primary: #17152A;
+  --color-text-secondary: #77748B;
+  --color-text-muted: #A3A1B5;
+
+  /* Semantic Feedback */
+  --color-success: #22A06B;
+  --color-success-bg: #EAF8F1;
+  --color-success-border: #C8EEDB;
+
+  --color-warning: #E5A43A;
+  --color-warning-bg: #FEF6EB;
+  --color-warning-border: #FBE6C2;
+
+  --color-error: #D9534F;
+  --color-error-bg: #FDECEC;
+  --color-error-border: #F7C8C7;
+
+  --color-info: #3B82F6;
+  --color-info-bg: #EFF6FF;
+  --color-info-border: #BFDBFE;
+
+  /* Dimensions */
+  --sidebar-width: 250px;
+  --topbar-height: 72px;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 3px rgba(23, 23, 45, 0.04), 0 1px 2px rgba(23, 23, 45, 0.02);
+  --shadow-card: 0 4px 20px rgba(23, 23, 45, 0.04), 0 1px 3px rgba(23, 23, 45, 0.02);
+  --shadow-card-hover: 0 10px 28px rgba(99, 56, 232, 0.08), 0 2px 6px rgba(23, 23, 45, 0.04);
+  --shadow-dropdown: 0 16px 36px rgba(23, 23, 45, 0.12), 0 2px 8px rgba(23, 23, 45, 0.06);
+
+  /* Radius */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-full: 9999px;
+
+  /* Transitions */
+  --transition-fast: 0.15s ease;
+  --transition-normal: 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}

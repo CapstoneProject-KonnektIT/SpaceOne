@@ -20,11 +20,18 @@ const {
   Question,
   Exam
 } = require('../modules/learning/models');
-const { Problem: CodingProblem } = require('../modules/coding/models');
+const {
+  assertSafeSeedEnvironment,
+  seedCodingProblems
+} = require('./seedCodingProblems');
 
 const seedData = async () => {
+  const allowProduction = process.argv.includes('--allow-production');
+  let exitCode = 0;
+
   try {
-    console.log(`[Seed] Connecting to MongoDB at ${MONGODB_URI}...`);
+    const nodeEnv = assertSafeSeedEnvironment(process.env, { allowProduction });
+    console.log(`[Seed] Environment="${nodeEnv}". Connecting to MongoDB at ${MONGODB_URI}...`);
     await mongoose.connect(MONGODB_URI);
     console.log('[Seed] Connected.');
 
@@ -276,103 +283,36 @@ const seedData = async () => {
       console.log('[Seed] Created Question Bank and Assessment Exam');
     }
 
-    // 9. Seed Module 3 Coding Problems (Idempotent)
-    let prob1 = await CodingProblem.findOne({ slug: 'two-sum-indices' });
-    if (!prob1) {
-      await CodingProblem.create({
-        title: 'Two Sum Indices',
-        slug: 'two-sum-indices',
-        description:
-          'Given an array of integers and a target integer, print the 0-based indices of the two elements whose sum equals the target in ascending order.',
-        inputFormat:
-          'First line: two integers n and target.\nSecond line: n space-separated integers.',
-        outputFormat: 'Two space-separated 0-based indices i and j (i < j).',
-        constraints: '2 <= n <= 10^5\n-10^9 <= nums[i], target <= 10^9\nExactly one valid pair exists.',
-        difficulty: 'EASY',
-        tags: ['arrays', 'hash-map'],
-        scope: 'GLOBAL',
-        status: 'PUBLISHED',
-        checker: 'trim',
-        timeLimitSeconds: 2,
-        memoryLimitMb: 256,
-        supportedLanguages: ['python', 'javascript', 'cpp', 'java'],
-        starterCode: {
-          python:
-            'import sys\n\ndef solve():\n    tokens = sys.stdin.read().split()\n    if not tokens:\n        return\n    n, target = int(tokens[0]), int(tokens[1])\n    nums = list(map(int, tokens[2:2 + n]))\n    seen = {}\n    for idx, val in enumerate(nums):\n        need = target - val\n        if need in seen:\n            print(f"{seen[need]} {idx}")\n            return\n        seen[val] = idx\n\nif __name__ == "__main__":\n    solve()\n',
-          javascript:
-            'const fs = require("fs");\nconst tokens = fs.readFileSync(0, "utf8").trim().split(/\\s+/);\nconst n = Number(tokens[0]);\nconst target = Number(tokens[1]);\nconst seen = new Map();\nfor (let i = 0; i < n; i++) {\n  const val = Number(tokens[2 + i]);\n  if (seen.has(target - val)) {\n    console.log(`${seen.get(target - val)} ${i}`);\n    break;\n  }\n  seen.set(val, i);\n}\n',
-          cpp:
-            '#include <bits/stdc++.h>\nusing namespace std;\nint main() {\n    int n; long long target;\n    if (!(cin >> n >> target)) return 0;\n    unordered_map<long long, int> seen;\n    for (int i = 0; i < n; ++i) {\n        long long x; cin >> x;\n        if (seen.count(target - x)) {\n            cout << seen[target - x] << " " << i << "\\n";\n            return 0;\n        }\n        seen[x] = i;\n    }\n    return 0;\n}\n',
-          java:
-            'import java.io.*;\nimport java.util.*;\npublic class Main {\n    public static void main(String[] args) throws Exception {\n        Scanner sc = new Scanner(System.in);\n        int n = sc.nextInt();\n        long target = sc.nextLong();\n        Map<Long, Integer> seen = new HashMap<>();\n        for (int i = 0; i < n; i++) {\n            long val = sc.nextLong();\n            if (seen.containsKey(target - val)) {\n                System.out.println(seen.get(target - val) + " " + i);\n                return;\n            }\n            seen.put(val, i);\n        }\n    }\n}\n'
-        },
-        sampleCases: [
-          {
-            input: '4 9\n2 7 11 15\n',
-            expectedOutput: '0 1',
-            explanation: 'nums[0] + nums[1] = 2 + 7 = 9.'
-          }
-        ],
-        testCases: [
-          { input: '4 9\n2 7 11 15\n', expectedOutput: '0 1\n', hidden: false, weight: 1 },
-          { input: '3 6\n3 2 4\n', expectedOutput: '1 2\n', hidden: true, weight: 1 },
-          { input: '2 6\n3 3\n', expectedOutput: '0 1\n', hidden: true, weight: 1 },
-          { input: '5 -3\n-5 4 2 -8 5\n', expectedOutput: '2 3\n', hidden: true, weight: 1 }
-        ],
-        createdBy: instructor._id,
-        publishedBy: instructor._id,
-        publishedAt: new Date()
+    // 9. Seed Module 3 20-Problem Coding Bank (Idempotent; zero fake submissions)
+    let platformAdmin = await User.findOne({ email: 'admin@spaceone.edu' });
+    if (!platformAdmin) {
+      platformAdmin = await User.create({
+        name: 'SpaceOne Platform Admin',
+        email: 'admin@spaceone.edu',
+        passwordHash: await User.hashPassword('Password123!'),
+        platformRole: 'PLATFORM_ADMIN',
+        status: 'ACTIVE',
+        bio: 'Platform administrator & global coding bank curator'
       });
-      console.log('[Seed] Created Global Coding Problem: Two Sum Indices');
+      console.log('[Seed] Created demo platform admin: admin@spaceone.edu (Password123!)');
     }
 
-    let prob2 = await CodingProblem.findOne({ slug: 'valid-bracket-sequence' });
-    if (!prob2) {
-      await CodingProblem.create({
-        title: 'Valid Bracket Sequence',
-        slug: 'valid-bracket-sequence',
-        description:
-          'Given a string containing only parentheses (), curly braces {}, and square brackets [], print YES if the bracket sequence is balanced, otherwise print NO.',
-        inputFormat: 'A single non-empty string s of bracket characters.',
-        outputFormat: 'Print YES or NO.',
-        constraints: '1 <= |s| <= 10^5',
-        difficulty: 'MEDIUM',
-        tags: ['stack', 'strings'],
-        scope: 'GLOBAL',
-        status: 'PUBLISHED',
-        checker: 'trim',
-        timeLimitSeconds: 2,
-        memoryLimitMb: 256,
-        supportedLanguages: ['python', 'javascript', 'cpp', 'java'],
-        starterCode: {
-          python: 'import sys\n\ndef solve():\n    s = sys.stdin.read().strip()\n    # Write your solution here\n    print("YES")\n\nif __name__ == "__main__":\n    solve()\n',
-          javascript: 'const fs = require("fs");\nconst s = fs.readFileSync(0, "utf8").trim();\nconsole.log("YES");\n',
-          cpp: '#include <bits/stdc++.h>\nusing namespace std;\nint main() {\n    string s; cin >> s;\n    cout << "YES\\n";\n    return 0;\n}\n',
-          java: 'import java.util.*;\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        String s = sc.next();\n        System.out.println("YES");\n    }\n}\n'
-        },
-        sampleCases: [
-          { input: '({[]})\n', expectedOutput: 'YES', explanation: 'Every opening bracket closes in order.' },
-          { input: '([)]\n', expectedOutput: 'NO', explanation: 'Interleaved brackets are invalid.' }
-        ],
-        testCases: [
-          { input: '({[]})\n', expectedOutput: 'YES\n', hidden: false, weight: 1 },
-          { input: '([)]\n', expectedOutput: 'NO\n', hidden: true, weight: 1 },
-          { input: '(((\n', expectedOutput: 'NO\n', hidden: true, weight: 1 },
-          { input: '()[]{}\n', expectedOutput: 'YES\n', hidden: true, weight: 1 }
-        ],
-        createdBy: instructor._id,
-        publishedBy: instructor._id,
-        publishedAt: new Date()
-      });
-      console.log('[Seed] Created Global Coding Problem: Valid Bracket Sequence');
-    }
+    await seedCodingProblems({
+      rawEnv: process.env,
+      allowProduction,
+      ownerUserId: platformAdmin._id,
+      logger: console
+    });
 
     console.log('[Seed] Seeding completed successfully!');
   } catch (err) {
-    console.error('[Seed Error]:', err);
+    exitCode = 1;
+    console.error('[Seed Error]:', err.message || err);
   } finally {
-    await mongoose.disconnect();
-    process.exit(0);
+    if (mongoose.connection.readyState !== 0) {
+      await mongoose.disconnect();
+    }
+    process.exit(exitCode);
   }
 };
 

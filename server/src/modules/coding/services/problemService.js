@@ -9,6 +9,7 @@ const {
 const {
   MIN_SUBMISSION_TESTS,
   MAX_SUBMISSION_TESTS,
+  MAX_CODE_BYTES,
   MAX_INPUT_BYTES
 } = require('./codeExecutionService');
 const {
@@ -134,6 +135,39 @@ const sanitizeTestCases = (testCases = []) => {
       weight: Number.isInteger(tc.weight) && tc.weight >= 1 ? tc.weight : 1
     };
   });
+};
+
+const sanitizeReferenceSolutions = (referenceSolutions = {}) => {
+  if (!referenceSolutions || typeof referenceSolutions !== 'object' || Array.isArray(referenceSolutions)) {
+    throw createHttpError(400, 'referenceSolutions must be a language map object', 'INVALID_REFERENCE_SOLUTIONS');
+  }
+  const normalized = {};
+  for (const [rawLang, rawCode] of Object.entries(referenceSolutions)) {
+    const resolved = resolveLanguage(rawLang);
+    if (!resolved) {
+      throw createHttpError(
+        400,
+        `Unsupported reference solution language "${rawLang}". Allowed: ${Object.keys(SUPPORTED_LANGUAGES).join(', ')}`,
+        'UNSUPPORTED_LANGUAGE'
+      );
+    }
+    if (typeof rawCode !== 'string' || rawCode.trim().length === 0) {
+      throw createHttpError(
+        400,
+        `referenceSolutions.${resolved.key} must be a non-empty string`,
+        'INVALID_REFERENCE_SOLUTIONS'
+      );
+    }
+    if (Buffer.byteLength(rawCode, 'utf8') > MAX_CODE_BYTES) {
+      throw createHttpError(
+        400,
+        `referenceSolutions.${resolved.key} exceeds 100 KB code size limit`,
+        'INVALID_REFERENCE_SOLUTIONS'
+      );
+    }
+    normalized[resolved.key] = rawCode;
+  }
+  return normalized;
 };
 
 const checkProblemManagePermission = async (problem, user, action = 'edit') => {
@@ -263,6 +297,11 @@ const createProblem = async (data, user, institutionHeaderId = null) => {
   );
   const sampleCases = data.sampleCases ? sanitizeSampleCases(data.sampleCases) : [];
   const testCases = data.testCases ? sanitizeTestCases(data.testCases) : [];
+  const referenceSolutions = data.referenceSolutions
+    ? sanitizeReferenceSolutions(data.referenceSolutions)
+    : {};
+  const sourceAttribution =
+    typeof data.sourceAttribution === 'string' ? data.sourceAttribution.trim().slice(0, 300) : '';
 
   const problem = await Problem.create({
     title: data.title.trim(),
@@ -285,10 +324,12 @@ const createProblem = async (data, user, institutionHeaderId = null) => {
     starterCode: normalizedStarter,
     sampleCases,
     testCases,
+    referenceSolutions,
+    sourceAttribution,
     createdBy: user._id
   });
 
-  const fullDoc = await Problem.findById(problem._id).select('+testCases');
+  const fullDoc = await Problem.findById(problem._id).select('+testCases +referenceSolutions');
   return formatAuthorProblemDTO(fullDoc);
 };
 
@@ -296,7 +337,9 @@ const createProblem = async (data, user, institutionHeaderId = null) => {
  * Updates an existing problem (excluding status transitions, which use publish/archive).
  */
 const updateProblem = async (idOrSlug, updates, user) => {
-  const problem = await Problem.findOne(findProblemQuery(idOrSlug)).select('+testCases');
+  const problem = await Problem.findOne(findProblemQuery(idOrSlug)).select(
+    '+testCases +referenceSolutions'
+  );
   if (!problem) {
     throw createHttpError(404, 'Coding problem not found', 'PROBLEM_NOT_FOUND');
   }
@@ -365,6 +408,15 @@ const updateProblem = async (idOrSlug, updates, user) => {
 
   if (updates.testCases !== undefined) {
     problem.testCases = sanitizeTestCases(updates.testCases);
+  }
+
+  if (updates.referenceSolutions !== undefined) {
+    problem.referenceSolutions = sanitizeReferenceSolutions(updates.referenceSolutions);
+    problem.markModified('referenceSolutions');
+  }
+
+  if (updates.sourceAttribution !== undefined) {
+    problem.sourceAttribution = String(updates.sourceAttribution).trim().slice(0, 300);
   }
 
   await problem.save();
@@ -674,7 +726,7 @@ const getProblemPublicDetail = async (idOrSlug, user = null) => {
 
 const getProblemAuthorDetail = async (idOrSlug, user) => {
   const problem = await Problem.findOne(findProblemQuery(idOrSlug))
-    .select('+testCases')
+    .select('+testCases +referenceSolutions')
     .populate('createdBy', 'name')
     .populate('institutionId', 'name slug')
     .lean();

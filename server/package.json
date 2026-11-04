@@ -7,11 +7,13 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "seed": "node src/scripts/seedDevData.js",
+    "seed:coding": "node src/scripts/seedCodingProblems.js",
     "test": "node --test tests/*.test.js",
     "test:identity": "node --test tests/identity.test.js",
     "test:learning": "node --test tests/learning.test.js",
     "test:quota": "node --test tests/codingQuota.test.js",
-    "test:coding": "node --test tests/coding.test.js"
+    "test:coding": "node --test tests/coding.test.js",
+    "test:coding-bank": "node --test tests/codingProblemBank.test.js"
   },
   "keywords": [],
   "author": "",

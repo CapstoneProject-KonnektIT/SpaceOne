@@ -10,6 +10,8 @@
     "start": "npm run start --prefix server",
     "install:all": "npm install && npm install --prefix client && npm install --prefix server",
     "build:client": "npm run build --prefix client",
+    "seed": "npm run seed --prefix server",
+    "seed:coding": "npm run seed:coding --prefix server",
     "test": "npm run test --prefix server"
   },
   "devDependencies": {

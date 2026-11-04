@@ -1,3 +1,5 @@
+@import './styles/tokens.css';
+
 :root {
   --text: #6b6375;
   --text-h: #08060d;
@@ -52,15 +54,20 @@
 
 body {
   margin: 0;
+  padding: 0;
+  background-color: var(--color-bg, #f7f6fc);
+  color: var(--color-text-primary, #17152a);
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 #root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
+  width: 100%;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+  text-align: left;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
