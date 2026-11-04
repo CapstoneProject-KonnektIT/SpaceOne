@@ -61,6 +61,13 @@ const userSchema = new mongoose.Schema(
             type: Date,
             default: null,
         },
+
+        // Platform-level super-admin flag.
+        // Set manually in the database; never exposed through public APIs.
+        isPlatformAdmin: {
+            type: Boolean,
+            default: false,
+        },
     },
     {
         timestamps: true,
