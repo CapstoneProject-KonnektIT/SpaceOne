@@ -316,7 +316,7 @@ const runCli = async () => {
     }
 
     console.log(`[CodingSeed] Environment="${nodeEnv}". Connecting to MongoDB...`);
-    await mongoose.connect(mongoUri);
+    await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 10000 });
     await seedCodingProblems({
       rawEnv: process.env,
       allowProduction,

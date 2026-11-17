@@ -31,8 +31,9 @@ const seedData = async () => {
 
   try {
     const nodeEnv = assertSafeSeedEnvironment(process.env, { allowProduction });
-    console.log(`[Seed] Environment="${nodeEnv}". Connecting to MongoDB at ${MONGODB_URI}...`);
-    await mongoose.connect(MONGODB_URI);
+    const maskedURI = MONGODB_URI.replace(/\/\/[^:]+:[^@]+@/, '//***:***@');
+    console.log(`[Seed] Environment="${nodeEnv}". Connecting to MongoDB at ${maskedURI}...`);
+    await mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
     console.log('[Seed] Connected.');
 
     // 1. Seed or find Demo User
