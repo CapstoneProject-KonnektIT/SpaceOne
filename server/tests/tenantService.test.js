@@ -1,9 +1,9 @@
 const { describe, it, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
+const { resolveTestDbUri } = require('./helpers/testDbUri');
 
-const TEST_DB_URI =
-  process.env.TEST_MONGODB_URI || 'mongodb://localhost:27017/spaceone_tenant_test';
+const TEST_DB_URI = resolveTestDbUri('tenant');
 process.env.NODE_ENV = 'test';
 
 const Tenant = require('../src/models/tenantModel');

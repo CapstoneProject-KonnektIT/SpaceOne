@@ -2,9 +2,10 @@ const { describe, it, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
 const mongoose = require('mongoose');
+const { resolveTestDbUri } = require('./helpers/testDbUri');
 
-// Point to dedicated test database
-const TEST_DB_URI = process.env.TEST_MONGODB_URI || 'mongodb://localhost:27017/spaceone_identity_test';
+// Point to dedicated isolated test database
+const TEST_DB_URI = resolveTestDbUri('identity');
 process.env.NODE_ENV = 'test';
 process.env.MONGODB_URI = TEST_DB_URI;
 process.env.JWT_ACCESS_SECRET = 'test-jwt-secret-min-32-chars-for-testing';
