@@ -9,6 +9,16 @@ const { institutionContext } = require('./middleware/institutionContext');
 const { router: learningRouter } = require('./modules/learning');
 const { router: codingRouter } = require('./modules/coding');
 
+// Tenant Document Verification & Custom Field Routes
+const tenantRoutes = require('./routes/tenantRoutes');
+const userTenantRoutes = require('./routes/userTenantRoutes');
+const documentTypeRoutes = require('./routes/documentTypeRoutes');
+const tenantDocumentRoutes = require('./routes/tenantDocumentRoutes');
+const documentVerificationHistoryRoutes = require('./routes/documentVerificationHistoryRoutes');
+const customFieldRoutes = require('./routes/customFieldRoutes');
+const customFieldValueRoutes = require('./routes/customFieldValueRoutes');
+const requestLogger = require('./middleware/requestLoggerMiddleware');
+
 const app = express();
 
 // Middleware
@@ -21,6 +31,10 @@ app.use(
 app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+if (process.env.NODE_ENV !== 'test') {
+  app.use(requestLogger);
+}
 
 // Global Institution Context Resolver
 app.use(institutionContext);
@@ -39,6 +53,13 @@ app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/institutions', institutionRoutes);
 app.use('/api/v1/coding', codingRouter);
 app.use('/api/v1', learningRouter);
+app.use('/api/v1/tenants', tenantRoutes);
+app.use('/api/v1/memberships', userTenantRoutes);
+app.use('/api/v1/document-types', documentTypeRoutes);
+app.use('/api/v1/tenant-documents', tenantDocumentRoutes);
+app.use('/api/v1/verification-history', documentVerificationHistoryRoutes);
+app.use('/api/v1/custom-fields', customFieldRoutes);
+app.use('/api/v1/custom-field-values', customFieldValueRoutes);
 
 // Backward-compatible alias mounts
 app.use('/api/auth', authRoutes);
@@ -46,6 +67,13 @@ app.use('/api/users', userRoutes);
 app.use('/api/institutions', institutionRoutes);
 app.use('/api/coding', codingRouter);
 app.use('/api', learningRouter);
+app.use('/api/tenants', tenantRoutes);
+app.use('/api/memberships', userTenantRoutes);
+app.use('/api/document-types', documentTypeRoutes);
+app.use('/api/tenant-documents', tenantDocumentRoutes);
+app.use('/api/verification-history', documentVerificationHistoryRoutes);
+app.use('/api/custom-fields', customFieldRoutes);
+app.use('/api/custom-field-values', customFieldValueRoutes);
 
 // 404 Handler
 app.use((req, res, next) => {

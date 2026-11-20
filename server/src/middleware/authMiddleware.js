@@ -40,8 +40,16 @@ const authenticate = async (req, res, next) => {
       });
     }
 
+    const userId = decoded.userId || decoded.sub;
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid access token'
+      });
+    }
+
     // Check user existence and status
-    const user = await User.findById(decoded.userId);
+    const user = await User.findById(userId);
     if (!user) {
       return res.status(401).json({
         success: false,
@@ -56,7 +64,8 @@ const authenticate = async (req, res, next) => {
       });
     }
 
-    // Attach user to request
+    // Attach user to request (preserve platform admin helper for tenant/document routes)
+    user.isPlatformAdmin = user.platformRole === 'PLATFORM_ADMIN';
     req.user = user;
     next();
   } catch (error) {
@@ -89,8 +98,14 @@ const optionalAuthenticate = async (req, res, next) => {
       return next();
     }
 
-    const user = await User.findById(decoded.userId);
+    const userId = decoded.userId || decoded.sub;
+    if (!userId) {
+      return next();
+    }
+
+    const user = await User.findById(userId);
     if (user && user.status === 'ACTIVE') {
+      user.isPlatformAdmin = user.platformRole === 'PLATFORM_ADMIN';
       req.user = user;
     }
     next();
@@ -99,7 +114,30 @@ const optionalAuthenticate = async (req, res, next) => {
   }
 };
 
+/**
+ * Permit only platform administrators.
+ */
+const requirePlatformAdmin = (req, res, next) => {
+  if (!req.user) {
+    return res.status(401).json({
+      success: false,
+      message: 'Authentication required'
+    });
+  }
+
+  if (req.user.platformRole !== 'PLATFORM_ADMIN' && !req.user.isPlatformAdmin) {
+    return res.status(403).json({
+      success: false,
+      message: 'Forbidden: platform admin access required'
+    });
+  }
+
+  return next();
+};
+
 authenticate.authenticate = authenticate;
 authenticate.optionalAuthenticate = optionalAuthenticate;
+authenticate.authenticateToken = authenticate;
+authenticate.requirePlatformAdmin = requirePlatformAdmin;
 
 module.exports = authenticate;
