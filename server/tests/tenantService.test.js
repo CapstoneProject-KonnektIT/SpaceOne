@@ -1,101 +1,83 @@
-
+const { describe, it, before, after, beforeEach } = require('node:test');
+const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
-const { MongoMemoryServer } = require('mongodb-memory-server');
+
+const TEST_DB_URI =
+  process.env.TEST_MONGODB_URI || 'mongodb://localhost:27017/spaceone_tenant_test';
+process.env.NODE_ENV = 'test';
 
 const Tenant = require('../src/models/tenantModel');
 const { createTenant } = require('../src/services/tenantService');
 
-let mongoServer;
-
-
-beforeAll(async () => {
-    try {
-        console.log('[TEST] Starting MongoDB Memory Server...');
-
-        mongoServer = await MongoMemoryServer.create();
-
-        console.log('[TEST] MongoDB URI:', mongoServer.getUri());
-        console.log('[TEST] Connecting Mongoose...');
-
-        await mongoose.connect(mongoServer.getUri(), {
-            runtimeAdapters: {
-                os: require('os'),
-            },
-        });
-
-        console.log('[TEST] Mongoose connected successfully.');
-    } catch (error) {
-        console.error('[TEST] Database setup failed:', error);
-        throw error;
+describe('Tenant Service Tests (mydv)', () => {
+  before(async () => {
+    if (mongoose.connection.readyState === 0) {
+      await mongoose.connect(TEST_DB_URI);
     }
-}, 60000);
+  });
 
-
-afterEach(async () => {
+  beforeEach(async () => {
     await Tenant.deleteMany({});
-});
+  });
 
-afterAll(async () => {
-    await mongoose.disconnect();
-
-    if (mongoServer) {
-        await mongoServer.stop();
+  after(async () => {
+    if (mongoose.connection.readyState !== 0) {
+      await mongoose.connection.dropDatabase();
+      await mongoose.connection.close();
     }
-});
+  });
 
-describe('createTenant', () => {
-    test('creates a tenant with valid data', async () => {
-        const tenant = await createTenant({
-            name: '  SpaceOne College  ',
-            slug: 'SPACEONE-COLLEGE',
-            tenantType: 'COLLEGE',
-            email: 'admin@example.com',
-            website: 'https://example.com'
-        });
-
-        expect(tenant.name).toBe('SpaceOne College');
-        expect(tenant.slug).toBe('spaceone-college');
-        expect(tenant.tenantType).toBe('college');
-        expect(tenant.email).toBe('admin@example.com');
-        expect(tenant.status).toBe('active');
-        expect(tenant.verificationStatus).toBe('unverified');
-
-        const savedTenant = await Tenant.findById(tenant._id);
-
-        expect(savedTenant).not.toBeNull();
+  it('creates a tenant with valid data', async () => {
+    const tenant = await createTenant({
+      name: '  SpaceOne College  ',
+      slug: 'SPACEONE-COLLEGE',
+      tenantType: 'COLLEGE',
+      email: 'admin@example.com',
+      website: 'https://example.com'
     });
 
-    test('rejects a tenant with a missing name', async () => {
-        await expect(
-            createTenant({
-                slug: 'missing-name',
-                tenantType: 'college'
-            })
-        ).rejects.toMatchObject({
-            statusCode: 400
-        });
+    assert.equal(tenant.name, 'SpaceOne College');
+    assert.equal(tenant.slug, 'spaceone-college');
+    assert.equal(tenant.tenantType, 'college');
+    assert.equal(tenant.email, 'admin@example.com');
+    assert.equal(tenant.status, 'active');
+    assert.equal(tenant.verificationStatus, 'unverified');
 
-        expect(await Tenant.countDocuments()).toBe(0);
-    });
+    const savedTenant = await Tenant.findById(tenant._id);
+    assert.notEqual(savedTenant, null);
+  });
 
-    test('rejects duplicate tenant slugs', async () => {
-        const tenantData = {
-            name: 'SpaceOne College',
-            slug: 'spaceone-college',
-            tenantType: 'college'
-        };
+  it('rejects a tenant with a missing name', async () => {
+    await assert.rejects(
+      () =>
+        createTenant({
+          slug: 'missing-name',
+          tenantType: 'college'
+        }),
+      (err) => err.statusCode === 400
+    );
 
-        await createTenant(tenantData);
+    assert.equal(await Tenant.countDocuments(), 0);
+  });
 
-        await expect(
-            createTenant({
-                ...tenantData,
-                name: 'Another College'
-            })
-        ).rejects.toMatchObject({
-            statusCode: 409
-        });
+  it('rejects duplicate tenant slugs', async () => {
+    const tenantData = {
+      name: 'SpaceOne College',
+      slug: 'spaceone-college',
+      tenantType: 'college'
+    };
 
-        expect(await Tenant.countDocuments()).toBe(1);
-    });
+    await createTenant(tenantData);
+
+    await assert.rejects(
+      () =>
+        createTenant({
+          ...tenantData,
+          name: 'Another College'
+        }),
+      (err) => err.statusCode === 409
+    );
+
+    assert.equal(await Tenant.countDocuments(), 1);
+  });
 });

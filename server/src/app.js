@@ -1,82 +1,122 @@
-
-/**
- * app.js
- *
- * Express application setup for SpaceOne.
- *
- * Layer order (top → bottom):
- *   1. Security / CORS
- *   2. Request parsing
- *   3. Request logger
- *   4. General rate limiter
- *   5. API routes
- *   6. 404 handler
- *   7. Global error handler
- */
-
 const express = require('express');
-const cors    = require('cors');
+const cors = require('cors');
+const cookieParser = require('cookie-parser');
 
-// ── Middleware ────────────────────────────────────────────────────────────────
-const requestLogger          = require('./middleware/requestLoggerMiddleware');
-const { generalLimiter }     = require('./middleware/rateLimitMiddleware');
-const { notFoundHandler, errorHandler } = require('./middleware/errorMiddleware');
+const authRoutes = require('./routes/authRoutes');
+const userRoutes = require('./routes/userRoutes');
+const institutionRoutes = require('./routes/institutionRoutes');
+const { institutionContext } = require('./middleware/institutionContext');
+const { router: learningRouter } = require('./modules/learning');
 
-// ── Routes ────────────────────────────────────────────────────────────────────
-const userRoutes                        = require('./routes/userRoutes');
-const tenantRoutes                      = require('./routes/tenantRoutes');
-const userTenantRoutes                  = require('./routes/userTenantRoutes');
-const documentTypeRoutes                = require('./routes/documentTypeRoutes');
-const tenantDocumentRoutes              = require('./routes/tenantDocumentRoutes');
+// Tenant Document Verification & Custom Field Routes
+const tenantRoutes = require('./routes/tenantRoutes');
+const userTenantRoutes = require('./routes/userTenantRoutes');
+const documentTypeRoutes = require('./routes/documentTypeRoutes');
+const tenantDocumentRoutes = require('./routes/tenantDocumentRoutes');
 const documentVerificationHistoryRoutes = require('./routes/documentVerificationHistoryRoutes');
-const customFieldRoutes                 = require('./routes/customFieldRoutes');
-const customFieldValueRoutes            = require('./routes/customFieldValueRoutes');
-
-// ─────────────────────────────────────────────────────────────────────────────
+const customFieldRoutes = require('./routes/customFieldRoutes');
+const customFieldValueRoutes = require('./routes/customFieldValueRoutes');
+const requestLogger = require('./middleware/requestLoggerMiddleware');
 
 const app = express();
 
-// 1. CORS – allow the configured frontend origin to send credentialed requests.
+// Middleware
 app.use(
-    cors({
-        origin: process.env.CLIENT_URL || 'http://localhost:5173',
-        credentials: true,
-    })
+  cors({
+    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    credentials: true
+  })
 );
-
-// 2. Body parsers.
+app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// 3. HTTP request logger.
-app.use(requestLogger);
+if (process.env.NODE_ENV !== 'test') {
+  app.use(requestLogger);
+}
 
-// 4. General rate limiter – 100 req / 15 min per IP across all API routes.
-app.use('/api', generalLimiter);
+// Global Institution Context Resolver
+app.use(institutionContext);
 
-// ── Health check (unauthenticated, not rate-limited) ─────────────────────────
+// Health Check Endpoint
 app.get('/api/health', (req, res) => {
-    res.status(200).json({
-        success: true,
-        message: 'SpaceOne API is running',
-        timestamp: new Date().toISOString(),
-    });
+  res.status(200).json({
+    success: true,
+    message: 'SpaceOne API is running'
+  });
 });
 
-// 5. API routes.
-app.use('/api/users',                 userRoutes);
-app.use('/api/tenants',               tenantRoutes);
-app.use('/api/memberships',           userTenantRoutes);
-app.use('/api/document-types',        documentTypeRoutes);
-app.use('/api/tenant-documents',      tenantDocumentRoutes);
-app.use('/api/verification-history',  documentVerificationHistoryRoutes);
-app.use('/api/custom-fields',         customFieldRoutes);
-app.use('/api/custom-field-values',   customFieldValueRoutes);
+// v1 API Routes (Per SpaceOne Engineering Blueprint)
+app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/users', userRoutes);
+app.use('/api/v1/institutions', institutionRoutes);
+app.use('/api/v1', learningRouter);
+app.use('/api/v1/tenants', tenantRoutes);
+app.use('/api/v1/memberships', userTenantRoutes);
+app.use('/api/v1/document-types', documentTypeRoutes);
+app.use('/api/v1/tenant-documents', tenantDocumentRoutes);
+app.use('/api/v1/verification-history', documentVerificationHistoryRoutes);
+app.use('/api/v1/custom-fields', customFieldRoutes);
+app.use('/api/v1/custom-field-values', customFieldValueRoutes);
 
-// 6. 404 – must come after all valid routes.
-app.use(notFoundHandler);
+// Backward-compatible alias mounts
+app.use('/api/auth', authRoutes);
+app.use('/api/users', userRoutes);
+app.use('/api/institutions', institutionRoutes);
+app.use('/api', learningRouter);
+app.use('/api/tenants', tenantRoutes);
+app.use('/api/memberships', userTenantRoutes);
+app.use('/api/document-types', documentTypeRoutes);
+app.use('/api/tenant-documents', tenantDocumentRoutes);
+app.use('/api/verification-history', documentVerificationHistoryRoutes);
+app.use('/api/custom-fields', customFieldRoutes);
+app.use('/api/custom-field-values', customFieldValueRoutes);
 
-// 7. Global error handler – must be last (four-argument signature).
-app.use(errorHandler);
+// 404 Handler
+app.use((req, res, next) => {
+  res.status(404).json({
+    success: false,
+    message: `Route ${req.originalUrl} not found`
+  });
+});
+
+// Global Error Handler
+app.use((err, req, res, next) => {
+  // Handle Mongoose duplicate key error (11000)
+  if (err.code === 11000) {
+    const field = Object.keys(err.keyValue || {})[0] || 'field';
+    return res.status(409).json({
+      success: false,
+      message: `A record with this ${field} already exists.`
+    });
+  }
+
+  // Handle Mongoose ValidationError
+  if (err.name === 'ValidationError') {
+    const messages = Object.values(err.errors).map((e) => e.message);
+    return res.status(400).json({
+      success: false,
+      message: messages.join('. ')
+    });
+  }
+
+  // Handle CastError (invalid ObjectId)
+  if (err.name === 'CastError') {
+    return res.status(400).json({
+      success: false,
+      message: `Invalid ID format: ${err.value}`
+    });
+  }
+
+  const statusCode = err.statusCode || err.status || 500;
+  if (statusCode === 500 && process.env.NODE_ENV !== 'test') {
+    console.error('[SpaceOne Server Error]', err.stack || err.message);
+  }
+
+  res.status(statusCode).json({
+    success: false,
+    message: err.message || 'Internal Server Error'
+  });
+});
 
 module.exports = app;

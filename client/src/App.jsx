@@ -1,39 +1,38 @@
-import { useState, useEffect } from 'react'
-import './App.css'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext';
+import Navbar from './components/Navbar';
+import ProtectedRoute from './components/ProtectedRoute';
+import HomePage from './pages/HomePage';
+import LoginPage from './pages/LoginPage';
+import RegisterPage from './pages/RegisterPage';
+import ProfilePage from './pages/ProfilePage';
+import './App.css';
 
 function App() {
-  const [apiStatus, setApiStatus] = useState('Checking...')
-
-  useEffect(() => {
-    fetch('/api/health')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data && data.message) {
-          setApiStatus(data.message)
-        } else {
-          setApiStatus('API is running')
-        }
-      })
-      .catch(() => {
-        setApiStatus('Backend server offline or not connected')
-      })
-  }, [])
-
   return (
-    <div className="spaceone-container">
-      <header className="spaceone-header">
-        <h1>SpaceOne</h1>
-        <p className="subtitle">Initial Development Foundation</p>
-      </header>
-      <main className="spaceone-card">
-        <h2>System Status</h2>
-        <div className="status-badge">
-          <span className="status-label">API Health:</span>
-          <span className="status-value">{apiStatus}</span>
+    <BrowserRouter>
+      <AuthProvider>
+        <div className="spaceone-app">
+          <Navbar />
+          <main className="main-content">
+            <Routes>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
+
+              {/* Protected Routes */}
+              <Route element={<ProtectedRoute />}>
+                <Route path="/profile" element={<ProfilePage />} />
+              </Route>
+
+              {/* Fallback */}
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </main>
         </div>
-      </main>
-    </div>
-  )
+      </AuthProvider>
+    </BrowserRouter>
+  );
 }
 
-export default App
+export default App;
