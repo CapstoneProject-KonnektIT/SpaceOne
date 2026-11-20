@@ -2,10 +2,9 @@ const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
 const supertest = require('supertest');
+const { resolveTestDbUri } = require('./helpers/testDbUri');
 
-const TEST_DB_URI = process.env.TEST_MONGODB_URI
-  ? `${process.env.TEST_MONGODB_URI}_coding_bank`
-  : 'mongodb://localhost:27017/spaceone_coding_bank_test';
+const TEST_DB_URI = resolveTestDbUri('coding_bank');
 
 process.env.JWT_ACCESS_SECRET = 'test-jwt-secret-min-32-chars-for-testing';
 process.env.NODE_ENV = 'test';
