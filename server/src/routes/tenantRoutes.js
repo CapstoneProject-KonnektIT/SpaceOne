@@ -19,11 +19,20 @@
 
 const express = require('express');
 
-const tenantController      = require('../controllers/tenantController');
+const tenantController = require('../controllers/tenantController');
 const { authenticateToken, requirePlatformAdmin } = require('../middleware/authMiddleware');
-const { validateObjectId }  = require('../middleware/validateObjectId');
+const { validateObjectId } = require('../middleware/validateObjectId');
+
+// Sub‑routers
+const tenantDocumentRoutes = require('../routes/tenantDocumentRoutes');
+const verificationHistoryRoutes = require('../routes/documentVerificationHistoryRoutes');
+const customFieldRoutes = require('../routes/customFieldRoutes');
+const customFieldValueRoutes = require('../routes/customFieldValueRoutes');
+const membershipRoutes = require('../routes/userTenantRoutes');
 
 const router = express.Router();
+
+
 
 // ---------------------------------------------------------------------------
 // Public routes
@@ -74,6 +83,38 @@ router.post(
     requirePlatformAdmin,
     validateObjectId('id'),
     tenantController.rejectTenant
+);
+// ---------------------------------------------------------------------------
+// Sub‑router mounts – scoped to a specific tenant ID
+// ---------------------------------------------------------------------------
+router.use(
+  '/:tenantId/documents',
+  validateObjectId('tenantId'),
+  tenantDocumentRoutes
+);
+
+router.use(
+  '/:tenantId/verification-history',
+  validateObjectId('tenantId'),
+  verificationHistoryRoutes
+);
+
+router.use(
+  '/:tenantId/custom-fields',
+  validateObjectId('tenantId'),
+  customFieldRoutes
+);
+
+router.use(
+  '/:tenantId/custom-field-values',
+  validateObjectId('tenantId'),
+  customFieldValueRoutes
+);
+
+router.use(
+  '/:tenantId/members',
+  validateObjectId('tenantId'),
+  membershipRoutes
 );
 
 module.exports = router;
