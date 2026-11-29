@@ -1,11 +1,14 @@
 const courseService = require('../services/courseService');
 
+const resolveInstHeaderId = (req) =>
+  (req.institution && req.institution.id) || req.headers['x-institution-id'] || null;
+
 const createCourse = async (req, res, next) => {
   try {
     const course = await courseService.createCourse(
       req.body,
       req.user,
-      req.institution ? req.institution.id : null
+      resolveInstHeaderId(req)
     );
     res.status(201).json({
       success: true,
@@ -21,7 +24,7 @@ const listCourses = async (req, res, next) => {
     const result = await courseService.listCourses(
       req.query,
       req.user,
-      req.institution ? req.institution.id : null
+      resolveInstHeaderId(req)
     );
     res.status(200).json({
       success: true,

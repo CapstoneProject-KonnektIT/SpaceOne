@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import RoleGuard from './RoleGuard';
 
 const NAV_ITEMS = [
   {
@@ -188,8 +189,48 @@ const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
           })}
         </nav>
 
-        {/* Bottom Section (Settings / Profile) */}
+        {/* Bottom Section (Admin Console + Settings / Profile) */}
         <div className="sidebar-bottom-section">
+          <RoleGuard
+            roles={[
+              'PLATFORM_SUPER_ADMIN',
+              'PLATFORM_ADMIN',
+              'PLATFORM_SUPPORT'
+            ]}
+          >
+            <Link
+              to="/admin"
+              onClick={onClose}
+              className={`sidebar-nav-link ${location.pathname.startsWith('/admin') ? 'active' : ''}`}
+              aria-current={location.pathname.startsWith('/admin') ? 'page' : undefined}
+            >
+              <span className="sidebar-nav-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                </svg>
+              </span>
+              <span className="sidebar-nav-label">Admin Center</span>
+            </Link>
+          </RoleGuard>
+
+          <RoleGuard roles={['INSTITUTION_ADMIN']}>
+            <Link
+              to="/institution-admin"
+              onClick={onClose}
+              className={`sidebar-nav-link ${location.pathname.startsWith('/institution-admin') ? 'active' : ''}`}
+              aria-current={location.pathname.startsWith('/institution-admin') ? 'page' : undefined}
+            >
+              <span className="sidebar-nav-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 21h18" />
+                  <path d="M5 21V7l8-4v18" />
+                  <path d="M19 21V11l-6-4" />
+                </svg>
+              </span>
+              <span className="sidebar-nav-label">Institution Admin</span>
+            </Link>
+          </RoleGuard>
+
           <Link
             to="/profile"
             onClick={onClose}

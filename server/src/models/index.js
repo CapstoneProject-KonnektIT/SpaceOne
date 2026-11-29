@@ -3,6 +3,9 @@ const Institution = require('./Institution');
 const InstitutionMembership = require('./InstitutionMembership');
 const RefreshSession = require('./RefreshSession');
 const VerificationToken = require('./VerificationToken');
+const AuditLog = require('../modules/rbac/models/AuditLog');
+const PlatformSetting = require('../modules/rbac/models/PlatformSetting');
+const Notification = require('../modules/notifications/models/Notification');
 
 // Tenant & Document Verification Models (from mydv)
 const Tenant = require('./tenantModel');
@@ -20,6 +23,9 @@ module.exports = {
   InstitutionMembership,
   RefreshSession,
   VerificationToken,
+  AuditLog,
+  PlatformSetting,
+  Notification,
 
   // Tenant & Document Verification Module
   Tenant,

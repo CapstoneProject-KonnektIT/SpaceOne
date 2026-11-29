@@ -3,15 +3,23 @@ const router = express.Router();
 const institutionController = require('../controllers/institutionController');
 const membershipController = require('../controllers/membershipController');
 const authenticate = require('../../../middleware/authMiddleware');
-const { authorizePlatformRole } = require('../../../middleware/roleMiddleware');
 const { authorizeInstitution } = require('../../../middleware/institutionAuthMiddleware');
+const {
+  requirePlatformRole,
+  requireInstitutionAccess
+} = require('../../../middleware/rbacMiddleware');
 const { validateInvite, validateStatusUpdate } = require('../validators/authValidators');
 
-// Platform-level institution creation (restricted to PLATFORM_ADMIN)
-router.post('/', authenticate, authorizePlatformRole('PLATFORM_ADMIN'), institutionController.createInstitution);
+// Platform-level institution creation (restricted to PLATFORM_ADMIN / PLATFORM_SUPER_ADMIN)
+router.post('/', authenticate, requirePlatformRole('PLATFORM_ADMIN'), institutionController.createInstitution);
 
-// Public / Authenticated institution profile inspection
-router.get('/:institutionId', authenticate, institutionController.getInstitution);
+// Scoped institution profile inspection (active members or platform support/admin only)
+router.get(
+  '/:institutionId',
+  authenticate,
+  requireInstitutionAccess({ allowPlatformSupport: true }),
+  institutionController.getInstitution
+);
 
 // Current user's membership in institution
 router.get('/:institutionId/memberships/me', authenticate, membershipController.getMyInstitutionMembership);

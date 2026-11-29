@@ -1,4 +1,6 @@
 const InstitutionMembership = require('../models/InstitutionMembership');
+const { isPlatformAdminRole } = require('../modules/rbac/roles');
+const { satisfiesInstitutionRole } = require('../modules/rbac/rbacService');
 
 /**
  * Middleware to check membership and role within a specific institution
@@ -15,7 +17,7 @@ const authorizeInstitution = (allowedRoles = []) => {
       }
 
       // Platform administrators have global privileges
-      if (req.user.platformRole === 'PLATFORM_ADMIN') {
+      if (isPlatformAdminRole(req.user.platformRole)) {
         return next();
       }
 
@@ -40,7 +42,7 @@ const authorizeInstitution = (allowedRoles = []) => {
         });
       }
 
-      if (allowedRoles.length > 0 && !allowedRoles.includes(membership.role)) {
+      if (allowedRoles.length > 0 && !satisfiesInstitutionRole(membership.role, allowedRoles)) {
         return res.status(403).json({
           success: false,
           message: `Forbidden: requires institution role [${allowedRoles.join(', ')}]`

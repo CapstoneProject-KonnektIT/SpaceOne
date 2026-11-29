@@ -1,5 +1,51 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
+const {
+  USER_MODEL_ROLE_VALUES,
+  normalizePlatformRole,
+  isPlatformAdminRole,
+  isPlatformPrivilegedRole
+} = require('../../rbac/roles');
+
+const authProviderSchema = new mongoose.Schema(
+  {
+    provider: {
+      type: String,
+      enum: ['google', 'github'],
+      required: true
+    },
+    providerUserId: {
+      type: String,
+      required: true,
+      trim: true
+    },
+    providerEmail: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      default: ''
+    },
+    emailVerified: {
+      type: Boolean,
+      default: false
+    },
+    displayName: {
+      type: String,
+      trim: true,
+      default: ''
+    },
+    avatarUrl: {
+      type: String,
+      trim: true,
+      default: ''
+    },
+    linkedAt: {
+      type: Date,
+      default: Date.now
+    }
+  },
+  { _id: false }
+);
 
 const userSchema = new mongoose.Schema(
   {
@@ -23,7 +69,13 @@ const userSchema = new mongoose.Schema(
     },
     passwordHash: {
       type: String,
-      required: [true, 'Password hash is required'],
+      required: [
+        function isPasswordRequired() {
+          return !Array.isArray(this.authProviders) || this.authProviders.length === 0;
+        },
+        'Password hash is required'
+      ],
+      default: null,
       select: false
     },
     avatarUrl: {
@@ -40,10 +92,14 @@ const userSchema = new mongoose.Schema(
     platformRole: {
       type: String,
       enum: {
-        values: ['USER', 'PLATFORM_ADMIN'],
+        values: USER_MODEL_ROLE_VALUES,
         message: 'Invalid platform role: {VALUE}'
       },
       default: 'USER'
+    },
+    grantedPermissions: {
+      type: [String],
+      default: []
     },
     status: {
       type: String,
@@ -53,6 +109,15 @@ const userSchema = new mongoose.Schema(
       },
       default: 'ACTIVE'
     },
+    tokenVersion: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+    isEmailVerified: {
+      type: Boolean,
+      default: false
+    },
     emailVerifiedAt: {
       type: Date,
       default: null
@@ -60,6 +125,10 @@ const userSchema = new mongoose.Schema(
     lastLoginAt: {
       type: Date,
       default: null
+    },
+    authProviders: {
+      type: [authProviderSchema],
+      default: []
     }
   },
   {
@@ -115,10 +184,33 @@ userSchema.virtual('accountStatus').get(function () {
   if (s) this.status = s.toUpperCase();
 });
 
+// Canonical normalized role & admin helper virtuals
+userSchema.index({ 'authProviders.provider': 1, 'authProviders.providerUserId': 1 });
+
+userSchema.virtual('canonicalPlatformRole').get(function () {
+  return normalizePlatformRole(this.platformRole) || 'INDIVIDUAL_USER';
+});
+
+userSchema.virtual('accountType').get(function () {
+  return isPlatformPrivilegedRole(this.platformRole)
+    ? normalizePlatformRole(this.platformRole)
+    : 'INDIVIDUAL_USER';
+});
+
+userSchema.virtual('isPlatformAdmin').get(function () {
+  return isPlatformAdminRole(this.platformRole);
+});
+
+userSchema.pre('save', function syncEmailVerificationFlag() {
+  if (this.emailVerifiedAt && !this.isEmailVerified) {
+    this.isEmailVerified = true;
+  }
+});
+
 // Compare password helper
 userSchema.methods.comparePassword = async function (candidatePassword) {
-  if (!this.passwordHash) {
-    throw new Error('Password hash not loaded on user model');
+  if (!this.passwordHash || !candidatePassword) {
+    return false;
   }
   return bcrypt.compare(candidatePassword, this.passwordHash);
 };

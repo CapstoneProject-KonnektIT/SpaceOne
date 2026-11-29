@@ -1,5 +1,6 @@
 
 const userTenantService = require('../services/userTenantService');
+const { assertMembershipRecordAccess } = require('../modules/rbac/tenantAuthorization');
 
 // Create an application error with an HTTP status code.
 const createError = (message, statusCode) => {
@@ -47,9 +48,14 @@ const createMembership = async (req, res, next) => {
             memberCode
         } = req.body;
 
+        const scopedTenantId = req.scopedTenantId || req.params?.tenantId || null;
+        if (scopedTenantId && tenantId && String(tenantId) !== String(scopedTenantId)) {
+            throw createError('Forbidden: tenant ID mismatch with route scope', 403);
+        }
+
         const membership = await userTenantService.createMembership({
             userId,
-            tenantId,
+            tenantId: tenantId || scopedTenantId,
             role,
             membershipStatus,
             memberCode
@@ -70,9 +76,13 @@ const createMembership = async (req, res, next) => {
 const getMembershipById = async (req, res, next) => {
     try {
         const { id } = req.params;
+        const scopedTenantId = req.scopedTenantId || req.params?.tenantId || null;
 
-        const membership =
-            await userTenantService.getMembershipById(id);
+        const membership = await assertMembershipRecordAccess({
+            user: req.user,
+            membershipId: id,
+            scopedTenantId
+        });
 
         return res.status(200).json({
             success: true,
@@ -117,6 +127,16 @@ const getUserMemberships = async (req, res, next) => {
     }
 };
 
+const assertMembershipMatchesScopedTenant = async (req, membershipId) => {
+    const scopedTenantId = req.scopedTenantId || req.params?.tenantId || null;
+    if (!scopedTenantId) return;
+
+    const existing = await userTenantService.getMembershipById(membershipId);
+    if (String(existing.tenantId) !== String(scopedTenantId)) {
+        throw createError('Forbidden: membership does not belong to scoped tenant', 403);
+    }
+};
+
 // Update membership status.
 // Requires an appropriate authorization policy before route exposure.
 const updateMembershipStatus = async (req, res, next) => {
@@ -125,6 +145,7 @@ const updateMembershipStatus = async (req, res, next) => {
 
         const { id } = req.params;
         const { membershipStatus } = req.body;
+        await assertMembershipMatchesScopedTenant(req, id);
 
         const membership =
             await userTenantService.updateMembershipStatus(
@@ -151,6 +172,7 @@ const updateMembershipRole = async (req, res, next) => {
 
         const { id } = req.params;
         const { role } = req.body;
+        await assertMembershipMatchesScopedTenant(req, id);
 
         const membership =
             await userTenantService.updateMembershipRole(id, role);
@@ -173,6 +195,7 @@ const updateMemberCode = async (req, res, next) => {
 
         const { id } = req.params;
         const { memberCode } = req.body;
+        await assertMembershipMatchesScopedTenant(req, id);
 
         const membership =
             await userTenantService.updateMemberCode(
@@ -195,6 +218,7 @@ const updateMemberCode = async (req, res, next) => {
 const deleteMembership = async (req, res, next) => {
     try {
         const { id } = req.params;
+        await assertMembershipMatchesScopedTenant(req, id);
 
         const result =
             await userTenantService.deleteMembership(id);

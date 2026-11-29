@@ -1,19 +1,18 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { codingAPI, userAPI } from '../../services/api';
-import { useAuth } from '../../context/AuthContext';
+import { useRole } from '../../hooks/useRole';
+import { INSTITUTION_ROLES, normalizeInstitutionRole } from '../../constants/rbac';
 
 const ProblemBuilderPage = () => {
   const { problemId } = useParams();
   const isEditing = Boolean(problemId);
-  const { user } = useAuth();
+  const { isPlatformAdmin } = useRole();
   const navigate = useNavigate();
 
   const [memberships, setMemberships] = useState([]);
   const [title, setTitle] = useState('');
-  const [scope, setScope] = useState(
-    user?.platformRole === 'PLATFORM_ADMIN' ? 'GLOBAL' : 'INSTITUTION'
-  );
+  const [scope, setScope] = useState(isPlatformAdmin ? 'GLOBAL' : 'INSTITUTION');
   const [institutionId, setInstitutionId] = useState('');
   const [difficulty, setDifficulty] = useState('EASY');
   const [checker, setChecker] = useState('trim');
@@ -48,7 +47,11 @@ const ProblemBuilderPage = () => {
             ? memRes.data
             : memRes.data?.memberships || [];
           const activeAuthor = list.filter(
-            (m) => m.status === 'ACTIVE' && ['TEACHER', 'INSTITUTION_ADMIN'].includes(m.role)
+            (m) =>
+              m.status === 'ACTIVE' &&
+              [INSTITUTION_ROLES.INSTITUTION_TEACHER, INSTITUTION_ROLES.INSTITUTION_ADMIN].includes(
+                normalizeInstitutionRole(m.role)
+              )
           );
           setMemberships(activeAuthor);
           if (activeAuthor.length > 0) {
@@ -241,7 +244,7 @@ const ProblemBuilderPage = () => {
                 onChange={(e) => setScope(e.target.value)}
                 className="form-input"
               >
-                {user?.platformRole === 'PLATFORM_ADMIN' && (
+                {isPlatformAdmin && (
                   <option value="GLOBAL">Global SpaceOne</option>
                 )}
                 <option value="INSTITUTION">Institution Only</option>

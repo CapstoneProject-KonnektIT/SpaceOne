@@ -1,27 +1,14 @@
 const Lesson = require('../models/Lesson');
 const CourseModule = require('../models/CourseModule');
 const Course = require('../models/Course');
-const identityFacade = require('../../identity');
+const {
+  assertCanReadLearningResource,
+  assertCourseWritePermission
+} = require('../utils/learningAuth');
 
 const checkInstructorPermission = async (courseId, user) => {
   const course = await Course.findById(courseId);
-  if (!course) {
-    const error = new Error('Course not found');
-    error.statusCode = 404;
-    throw error;
-  }
-
-  const isOwner = course.ownerId.toString() === user._id.toString();
-  const isInstructor = course.instructors.some((inst) => inst.toString() === user._id.toString());
-  const isPlatformAdmin = user.platformRole === 'PLATFORM_ADMIN';
-
-  if (!isOwner && !isInstructor && !isPlatformAdmin) {
-    const error = new Error('Not authorized to modify course lessons');
-    error.statusCode = 403;
-    throw error;
-  }
-
-  return course;
+  return assertCourseWritePermission(course, user, 'Not authorized to modify course lessons');
 };
 
 /**
@@ -69,19 +56,7 @@ const getLessonById = async (lessonId, user = null) => {
   }
 
   const course = await Course.findById(lesson.courseId);
-  if (course && course.scope === 'institution' && course.institutionId) {
-    if (!user) {
-      const error = new Error('Authentication required');
-      error.statusCode = 401;
-      throw error;
-    }
-    const membership = await identityFacade.getActiveMembership(user._id, course.institutionId);
-    if (!membership && user.platformRole !== 'PLATFORM_ADMIN') {
-      const error = new Error('Access forbidden: you must belong to this institution');
-      error.statusCode = 403;
-      throw error;
-    }
-  }
+  await assertCanReadLearningResource(course, user, 'course lesson');
 
   return lesson;
 };

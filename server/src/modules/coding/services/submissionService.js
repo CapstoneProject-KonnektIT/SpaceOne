@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 const { Problem, Submission } = require('../models');
+const { isPlatformAdminRole } = require('../../rbac/roles');
 const { emitActivity } = require('../../../events');
 const {
   resolveLanguage,
@@ -303,7 +304,7 @@ const getSubmissionById = async ({ submissionId, user }) => {
   }
 
   const isOwner = String(submission.userId) === String(user._id);
-  const isPlatformAdmin = user.platformRole === 'PLATFORM_ADMIN';
+  const isPlatformAdmin = isPlatformAdminRole(user.platformRole);
   if (!isOwner && !isPlatformAdmin) {
     throw createHttpError(403, 'Not authorized to view this submission', 'FORBIDDEN');
   }

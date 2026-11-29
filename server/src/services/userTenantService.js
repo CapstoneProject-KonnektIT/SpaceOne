@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const UserTenant = require('../models/userTenantModel');
+const { invalidateUserAuthorization } = require('../modules/rbac/sessionSecurity');
 
 const ALLOWED_ROLES = [
     'student',
@@ -145,7 +146,14 @@ const updateMembershipStatus = async (membershipId, membershipStatus) => {
 
     membership.membershipStatus = membershipStatus;
 
-    return membership.save();
+    const saved = await membership.save();
+    if (membershipStatus !== 'active') {
+        await invalidateUserAuthorization(
+            membership.userId,
+            `Tenant membership status changed to ${membershipStatus}`
+        );
+    }
+    return saved;
 };
 
 const updateMembershipRole = async (membershipId, role) => {
@@ -171,7 +179,12 @@ const updateMembershipRole = async (membershipId, role) => {
 
     membership.role = role;
 
-    return membership.save();
+    const saved = await membership.save();
+    await invalidateUserAuthorization(
+        membership.userId,
+        `Tenant membership role changed to ${role}`
+    );
+    return saved;
 };
 
 
@@ -222,7 +235,9 @@ const deleteMembership = async (membershipId) => {
         throw createError('Membership not found', 404);
     }
 
+    const userId = membership.userId;
     await membership.deleteOne();
+    await invalidateUserAuthorization(userId, 'Tenant membership deleted');
 
     return {
         success: true,

@@ -1,8 +1,10 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useRole } from '../hooks/useRole';
 
 const Navbar = () => {
   const { user, logout } = useAuth();
+  const { canonicalPlatformRole, accountType } = useRole();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
@@ -24,7 +26,7 @@ const Navbar = () => {
             <Link to="/exams" className="nav-link">Exams</Link>
             <Link to="/coding" className="nav-link">Coding</Link>
             <Link to="/profile" className="nav-link">Profile</Link>
-            <span className="user-badge">{user.name} ({user.platformRole})</span>
+            <span className="user-badge">{user.name} ({canonicalPlatformRole || accountType})</span>
             <button type="button" onClick={handleLogout} className="btn-logout">
               Log Out
             </button>

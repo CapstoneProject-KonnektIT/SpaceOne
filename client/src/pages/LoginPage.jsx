@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import SocialAuthButtons from '../components/SocialAuthButtons';
 
 const LoginPage = () => {
   const [email, setEmail] = useState('');
@@ -91,6 +92,8 @@ const LoginPage = () => {
             )}
           </button>
         </form>
+
+        <SocialAuthButtons onError={setErrorMessage} labelPrefix="Sign in with" />
 
         <div className="auth-card-footer">
           <p>

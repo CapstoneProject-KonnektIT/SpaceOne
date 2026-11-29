@@ -1,5 +1,10 @@
 const mongoose = require('mongoose');
 const identityFacade = require('../../identity');
+const {
+  INSTITUTION_ROLES,
+  normalizeInstitutionRole,
+  isPlatformAdminRole
+} = require('../../rbac/roles');
 const { Problem, Submission } = require('../models');
 const {
   SUPPORTED_LANGUAGES,
@@ -174,7 +179,7 @@ const checkProblemManagePermission = async (problem, user, action = 'edit') => {
   if (!user) {
     throw createHttpError(401, 'Authentication required', 'AUTH_REQUIRED');
   }
-  if (user.platformRole === 'PLATFORM_ADMIN') {
+  if (isPlatformAdminRole(user.platformRole)) {
     return true;
   }
 
@@ -196,7 +201,8 @@ const checkProblemManagePermission = async (problem, user, action = 'edit') => {
     );
   }
 
-  if (membership.role === 'INSTITUTION_ADMIN') {
+  const canonicalMemberRole = normalizeInstitutionRole(membership.role);
+  if (canonicalMemberRole === INSTITUTION_ROLES.INSTITUTION_ADMIN) {
     return true;
   }
 
@@ -210,7 +216,7 @@ const checkProblemManagePermission = async (problem, user, action = 'edit') => {
 
   // action === 'edit' or 'view_author'
   const isCreator = String(problem.createdBy?._id || problem.createdBy) === String(user._id);
-  if (membership.role === 'TEACHER' && isCreator) {
+  if (canonicalMemberRole === INSTITUTION_ROLES.INSTITUTION_TEACHER && isCreator) {
     if (action === 'edit' && problem.status !== 'DRAFT') {
       throw createHttpError(
         403,
@@ -239,7 +245,7 @@ const createProblem = async (data, user, institutionHeaderId = null) => {
 
   let targetInstitutionId = null;
   if (scope === 'GLOBAL') {
-    if (user.platformRole !== 'PLATFORM_ADMIN') {
+    if (!isPlatformAdminRole(user.platformRole)) {
       throw createHttpError(
         403,
         'Only PLATFORM_ADMIN can create global coding problems',
@@ -255,9 +261,15 @@ const createProblem = async (data, user, institutionHeaderId = null) => {
         'MISSING_INSTITUTION_ID'
       );
     }
-    if (user.platformRole !== 'PLATFORM_ADMIN') {
+    if (!isPlatformAdminRole(user.platformRole)) {
       const membership = await identityFacade.getActiveMembership(user._id, targetInstitutionId);
-      if (!membership || !['TEACHER', 'INSTITUTION_ADMIN'].includes(membership.role)) {
+      const memberRole = membership ? normalizeInstitutionRole(membership.role) : null;
+      if (
+        !membership ||
+        ![INSTITUTION_ROLES.INSTITUTION_TEACHER, INSTITUTION_ROLES.INSTITUTION_ADMIN].includes(
+          memberRole
+        )
+      ) {
         throw createHttpError(
           403,
           'Only active TEACHER or INSTITUTION_ADMIN members can create institution problems',
@@ -535,7 +547,7 @@ const archiveProblem = async (idOrSlug, user) => {
  */
 const listProblems = async (query = {}, user = null, institutionHeaderId = null) => {
   const filter = {};
-  const isPlatformAdmin = Boolean(user && user.platformRole === 'PLATFORM_ADMIN');
+  const isPlatformAdmin = Boolean(user && isPlatformAdminRole(user.platformRole));
 
   if (query.difficulty) {
     const diff = String(query.difficulty).trim().toUpperCase();
@@ -668,7 +680,7 @@ const listProblems = async (query = {}, user = null, institutionHeaderId = null)
 };
 
 const verifyProblemReadAccess = async (problem, user) => {
-  const isPlatformAdmin = Boolean(user && user.platformRole === 'PLATFORM_ADMIN');
+  const isPlatformAdmin = Boolean(user && isPlatformAdminRole(user.platformRole));
 
   if (problem.scope === 'INSTITUTION') {
     if (!user) {

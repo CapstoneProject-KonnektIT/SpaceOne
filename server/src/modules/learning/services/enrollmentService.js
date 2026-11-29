@@ -2,6 +2,7 @@ const Course = require('../models/Course');
 const Enrollment = require('../models/Enrollment');
 const LearningProgress = require('../models/LearningProgress');
 const identityFacade = require('../../identity');
+const { isPlatformAdminRole } = require('../../rbac/roles');
 const { emitActivity } = require('../../../events');
 
 /**
@@ -24,7 +25,7 @@ const enrollUser = async (courseId, user) => {
   // Tenancy verification: if institution-scoped, user must be an active member
   if (course.scope === 'institution' && course.institutionId) {
     const membership = await identityFacade.getActiveMembership(user._id, course.institutionId);
-    if (!membership && user.platformRole !== 'PLATFORM_ADMIN') {
+    if (!membership && !isPlatformAdminRole(user.platformRole)) {
       const error = new Error('You must be an active member of this institution to enroll in this course');
       error.statusCode = 403;
       throw error;

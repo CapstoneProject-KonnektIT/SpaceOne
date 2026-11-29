@@ -21,7 +21,7 @@ const customFieldController  = require('../controllers/customFieldController');
 const { authenticateToken, requirePlatformAdmin } = require('../middleware/authMiddleware');
 const { validateObjectId }   = require('../middleware/validateObjectId');
 
-const router = express.Router();
+const router = express.Router({ mergeParams: true });
 
 // ---------------------------------------------------------------------------
 // Public reads

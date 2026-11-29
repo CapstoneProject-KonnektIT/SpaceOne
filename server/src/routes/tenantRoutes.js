@@ -21,7 +21,13 @@ const express = require('express');
 
 const tenantController = require('../controllers/tenantController');
 const { authenticateToken, requirePlatformAdmin } = require('../middleware/authMiddleware');
+const { requireInstitutionAccess } = require('../middleware/rbacMiddleware');
 const { validateObjectId } = require('../middleware/validateObjectId');
+
+const bindScopedTenant = (req, res, next) => {
+  req.scopedTenantId = req.params.tenantId;
+  next();
+};
 
 // Sub‑routers
 const tenantDocumentRoutes = require('../routes/tenantDocumentRoutes');
@@ -90,30 +96,41 @@ router.post(
 router.use(
   '/:tenantId/documents',
   validateObjectId('tenantId'),
+  authenticateToken,
+  bindScopedTenant,
+  requireInstitutionAccess({ scopeType: 'tenant' }),
   tenantDocumentRoutes
 );
 
 router.use(
   '/:tenantId/verification-history',
   validateObjectId('tenantId'),
+  bindScopedTenant,
   verificationHistoryRoutes
 );
 
 router.use(
   '/:tenantId/custom-fields',
   validateObjectId('tenantId'),
+  bindScopedTenant,
   customFieldRoutes
 );
 
 router.use(
   '/:tenantId/custom-field-values',
   validateObjectId('tenantId'),
+  authenticateToken,
+  bindScopedTenant,
+  requireInstitutionAccess({ scopeType: 'tenant' }),
   customFieldValueRoutes
 );
 
 router.use(
   '/:tenantId/members',
   validateObjectId('tenantId'),
+  authenticateToken,
+  bindScopedTenant,
+  requireInstitutionAccess({ scopeType: 'tenant' }),
   membershipRoutes
 );
 

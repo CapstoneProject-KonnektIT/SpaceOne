@@ -1,11 +1,14 @@
 const examService = require('../services/examService');
 
+const resolveInstHeaderId = (req) =>
+  (req.institution && req.institution.id) || req.headers['x-institution-id'] || null;
+
 const createExam = async (req, res, next) => {
   try {
     const exam = await examService.createExam(
       req.body,
       req.user,
-      req.institution ? req.institution.id : null
+      resolveInstHeaderId(req)
     );
     res.status(201).json({
       success: true,
@@ -21,7 +24,7 @@ const listExams = async (req, res, next) => {
     const exams = await examService.listExams(
       req.query,
       req.user,
-      req.institution ? req.institution.id : null
+      resolveInstHeaderId(req)
     );
     res.status(200).json({
       success: true,

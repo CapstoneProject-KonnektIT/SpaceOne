@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import SocialAuthButtons from '../components/SocialAuthButtons';
 
 const RegisterPage = () => {
   const [name, setName] = useState('');
@@ -35,8 +36,26 @@ const RegisterPage = () => {
 
     setIsSubmitting(true);
     try {
-      await register(name.trim(), email.trim(), password);
-      navigate('/dashboard');
+      const normalizedEmail = email.trim().toLowerCase();
+      const regData = await register(name.trim(), normalizedEmail, password);
+      const cooldown = Number(regData?.resendCooldownSeconds) || 60;
+      if (typeof window !== 'undefined' && normalizedEmail) {
+        try {
+          window.sessionStorage.setItem(
+            `spaceone_otp_cooldown_${normalizedEmail}`,
+            String(Date.now() + cooldown * 1000)
+          );
+        } catch {
+          // Ignore storage restrictions
+        }
+      }
+      navigate(`/verify-email?email=${encodeURIComponent(normalizedEmail)}`, {
+        state: {
+          email: normalizedEmail,
+          verificationEmailSent: Boolean(regData?.verificationEmailSent),
+          cooldownSeconds: cooldown
+        }
+      });
     } catch (err) {
       setErrorMessage(err.message || 'Registration failed.');
     } finally {
@@ -132,6 +151,8 @@ const RegisterPage = () => {
             )}
           </button>
         </form>
+
+        <SocialAuthButtons onError={setErrorMessage} labelPrefix="Continue with" />
 
         <div className="auth-card-footer">
           <p>

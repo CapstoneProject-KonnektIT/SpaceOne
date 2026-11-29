@@ -18,7 +18,7 @@ const documentVerificationHistoryController = require('../controllers/documentVe
 const { authenticateToken, requirePlatformAdmin } = require('../middleware/authMiddleware');
 const { validateObjectId } = require('../middleware/validateObjectId');
 
-const router = express.Router();
+const router = express.Router({ mergeParams: true });
 
 // All history routes require authentication + admin privileges.
 router.use(authenticateToken, requirePlatformAdmin);

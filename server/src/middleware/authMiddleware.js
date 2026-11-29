@@ -1,5 +1,12 @@
 const User = require('../models/User');
 const { verifyAccessToken } = require('../utils/tokenUtils');
+const { isPlatformAdminRole } = require('../modules/rbac/roles');
+
+const isTokenVersionValid = (decoded, user) => {
+  const tokenVer = typeof decoded.tokenVersion === 'number' ? decoded.tokenVersion : 0;
+  const currentVer = typeof user.tokenVersion === 'number' ? user.tokenVersion : 0;
+  return tokenVer === currentVer;
+};
 
 /**
  * Authentication middleware to verify JWT access tokens
@@ -64,8 +71,15 @@ const authenticate = async (req, res, next) => {
       });
     }
 
+    if (!isTokenVersionValid(decoded, user)) {
+      return res.status(401).json({
+        success: false,
+        message: 'Session invalidated. Please log in again.'
+      });
+    }
+
     // Attach user to request (preserve platform admin helper for tenant/document routes)
-    user.isPlatformAdmin = user.platformRole === 'PLATFORM_ADMIN';
+    user.isPlatformAdmin = isPlatformAdminRole(user.platformRole);
     req.user = user;
     next();
   } catch (error) {
@@ -104,8 +118,8 @@ const optionalAuthenticate = async (req, res, next) => {
     }
 
     const user = await User.findById(userId);
-    if (user && user.status === 'ACTIVE') {
-      user.isPlatformAdmin = user.platformRole === 'PLATFORM_ADMIN';
+    if (user && user.status === 'ACTIVE' && isTokenVersionValid(decoded, user)) {
+      user.isPlatformAdmin = isPlatformAdminRole(user.platformRole);
       req.user = user;
     }
     next();
@@ -125,7 +139,7 @@ const requirePlatformAdmin = (req, res, next) => {
     });
   }
 
-  if (req.user.platformRole !== 'PLATFORM_ADMIN' && !req.user.isPlatformAdmin) {
+  if (!isPlatformAdminRole(req.user.platformRole) && !req.user.isPlatformAdmin) {
     return res.status(403).json({
       success: false,
       message: 'Forbidden: platform admin access required'

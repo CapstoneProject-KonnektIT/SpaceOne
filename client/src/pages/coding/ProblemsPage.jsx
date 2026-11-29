@@ -2,9 +2,12 @@ import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { codingAPI, userAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { useRole } from '../../hooks/useRole';
+import { INSTITUTION_ROLES, normalizeInstitutionRole } from '../../constants/rbac';
 
 const ProblemsPage = () => {
   const { user } = useAuth();
+  const { isPlatformAdmin, isInstructorOrAdmin } = useRole();
 
   const [problems, setProblems] = useState([]);
   const [canAuthor, setCanAuthor] = useState(false);
@@ -54,7 +57,7 @@ const ProblemsPage = () => {
     if (!user) return undefined;
 
     const checkAuthorRole = async () => {
-      if (user.platformRole === 'PLATFORM_ADMIN') {
+      if (isPlatformAdmin || isInstructorOrAdmin()) {
         setCanAuthor(true);
         return;
       }
@@ -65,7 +68,11 @@ const ProblemsPage = () => {
             ? memRes.data
             : memRes.data?.memberships || [];
           const hasRole = list.some(
-            (m) => m.status === 'ACTIVE' && ['TEACHER', 'INSTITUTION_ADMIN'].includes(m.role)
+            (m) =>
+              m.status === 'ACTIVE' &&
+              [INSTITUTION_ROLES.INSTITUTION_TEACHER, INSTITUTION_ROLES.INSTITUTION_ADMIN].includes(
+                normalizeInstitutionRole(m.role)
+              )
           );
           setCanAuthor(hasRole);
         }
@@ -78,7 +85,7 @@ const ProblemsPage = () => {
     return () => {
       mounted = false;
     };
-  }, [user]);
+  }, [isInstructorOrAdmin, isPlatformAdmin, user]);
 
   // Extract all unique real tags across problems
   const allTopics = useMemo(() => {

@@ -1,14 +1,19 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { usePermission } from '../hooks/usePermission';
+import { PERMISSIONS } from '../constants/rbac';
 import { learningAPI, userAPI, codingAPI } from '../services/api';
 
 const DashboardPage = () => {
   const { user } = useAuth();
+  const { hasPermission } = usePermission();
+  const canCreateAssignment = hasPermission(PERMISSIONS.ASSIGNMENTS_CREATE);
   const [today] = useState(() => new Date());
 
   const [memberships, setMemberships] = useState([]);
   const [enrolledCourses, setEnrolledCourses] = useState([]);
+  const [myAssignments, setMyAssignments] = useState([]);
   const [codingProgress, setCodingProgress] = useState(null);
   const [exams, setExams] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -32,15 +37,20 @@ const DashboardPage = () => {
         setLoading(true);
         setError(null);
 
-        // Fetch user memberships, published courses, coding progress, and exams in parallel
-        const [membershipsRes, coursesRes, codingProgRes, examsRes] = await Promise.allSettled([
+        // Fetch user memberships, published courses, assignments, coding progress, and exams in parallel
+        const [membershipsRes, coursesRes, codingProgRes, examsRes, assignmentsRes] = await Promise.allSettled([
           userAPI.getMyMemberships(),
           learningAPI.listCourses({ limit: 8 }),
           codingAPI.getMyProgress(),
-          learningAPI.listExams({ limit: 10 })
+          learningAPI.listExams({ limit: 10 }),
+          learningAPI.getMyAssignments()
         ]);
 
         if (!isMounted) return;
+
+        if (assignmentsRes.status === 'fulfilled' && assignmentsRes.value?.success) {
+          setMyAssignments(Array.isArray(assignmentsRes.value.data) ? assignmentsRes.value.data : []);
+        }
 
         // 1. Real Memberships
         if (membershipsRes.status === 'fulfilled' && membershipsRes.value?.success) {
@@ -213,6 +223,35 @@ const DashboardPage = () => {
           <span>{formattedDate}</span>
         </div>
       </section>
+
+      {user && user.isEmailVerified === false && (
+        <div
+          className="banner"
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '1rem',
+            marginBottom: '1rem',
+            backgroundColor: '#FFFBEB',
+            border: '1px solid #FDE68A',
+            color: '#92400E',
+            padding: '0.85rem 1.15rem',
+            borderRadius: '12px'
+          }}
+        >
+          <span>
+            Please verify your email address (<strong>{user.email}</strong>) using the 6-digit OTP sent to your inbox.
+          </span>
+          <Link
+            to={`/verify-email?email=${encodeURIComponent(user.email || '')}`}
+            className="btn btn-primary"
+            style={{ whiteSpace: 'nowrap' }}
+          >
+            Verify Email →
+          </Link>
+        </div>
+      )}
 
       {error && (
         <div className="dash-alert-error">
@@ -453,6 +492,62 @@ const DashboardPage = () => {
               </div>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* 4. My Assignments Strip */}
+      <section className="dash-card-panel" style={{ marginTop: '1.25rem' }}>
+        <div className="dash-panel-header">
+          <h2 className="dash-panel-title">Assignments</h2>
+          <div style={{ display: 'flex', gap: '0.65rem', alignItems: 'center' }}>
+            {canCreateAssignment && (
+              <Link to="/assignments/create" className="btn-primary" style={{ padding: '0.4rem 0.85rem', fontSize: '0.82rem' }}>
+                + Create Assignment
+              </Link>
+            )}
+            <Link to="/courses" className="dash-view-all-link">
+              Courses →
+            </Link>
+          </div>
+        </div>
+        <div className="dash-panel-body">
+          {myAssignments.length === 0 ? (
+            <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+              No published assignments assigned to your enrolled courses right now.
+            </p>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.85rem' }}>
+              {myAssignments.slice(0, 6).map((ass) => (
+                <Link
+                  key={ass._id}
+                  to={`/assignments/${ass._id}`}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.35rem',
+                    padding: '0.9rem',
+                    borderRadius: '12px',
+                    border: '1px solid var(--border-color)',
+                    textDecoration: 'none',
+                    color: 'inherit'
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                    <strong style={{ fontSize: '0.92rem' }}>{ass.title}</strong>
+                    <span className="badge" style={{ fontSize: '0.7rem' }}>
+                      {ass.mySubmission ? 'Submitted' : ass.status === 'cancelled' ? 'Cancelled' : 'Pending'}
+                    </span>
+                  </div>
+                  <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                    {ass.courseId?.title || 'Course'} • Max {ass.maxScore} pts
+                  </span>
+                  <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                    Due: {new Date(ass.dueAt).toLocaleString()}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
       </section>
     </div>

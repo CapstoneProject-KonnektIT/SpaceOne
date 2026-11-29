@@ -1,5 +1,9 @@
 
 const tenantDocumentService = require('../services/tenantDocumentService');
+const {
+    assertTenantDocumentUploadAccess,
+    assertTenantDocumentReadAccess
+} = require('../modules/rbac/tenantAuthorization');
 
 // Create an application error with an HTTP status code.
 const createError = (message, statusCode) => {
@@ -47,9 +51,16 @@ const createTenantDocument = async (req, res, next) => {
             fileReference
         } = req.body;
 
+        const scopedTenantId = req.scopedTenantId || req.params?.tenantId || null;
+        const effectiveTenantId = await assertTenantDocumentUploadAccess({
+            user: req.user,
+            tenantId,
+            scopedTenantId
+        });
+
         const document =
             await tenantDocumentService.createTenantDocument({
-                tenantId,
+                tenantId: effectiveTenantId,
                 documentTypeId,
                 fileReference,
                 uploadedBy
@@ -70,9 +81,16 @@ const createTenantDocument = async (req, res, next) => {
 const getTenantDocumentById = async (req, res, next) => {
     try {
         const { id } = req.params;
+        const scopedTenantId = req.scopedTenantId || req.params?.tenantId || null;
 
         const document =
             await tenantDocumentService.getTenantDocumentById(id);
+
+        await assertTenantDocumentReadAccess({
+            user: req.user,
+            document,
+            scopedTenantId
+        });
 
         return res.status(200).json({
             success: true,
@@ -89,10 +107,15 @@ const getTenantDocumentById = async (req, res, next) => {
 const getTenantDocuments = async (req, res, next) => {
     try {
         const { tenantId, verificationStatus } = req.query;
+        const scopedTenantId = req.scopedTenantId || req.params?.tenantId || null;
+
+        if (scopedTenantId && tenantId && String(tenantId) !== String(scopedTenantId)) {
+            throw createError('Forbidden: tenant ID mismatch with route scope', 403);
+        }
 
         const documents =
             await tenantDocumentService.getTenantDocuments({
-                tenantId,
+                tenantId: scopedTenantId || tenantId,
                 verificationStatus
             });
 
@@ -106,12 +129,23 @@ const getTenantDocuments = async (req, res, next) => {
     }
 };
 
+const assertDocumentMatchesScopedTenant = async (req, documentId) => {
+    const scopedTenantId = req.scopedTenantId || req.params?.tenantId || null;
+    if (!scopedTenantId) return;
+
+    const existingDoc = await tenantDocumentService.getTenantDocumentById(documentId);
+    if (String(existingDoc.tenantId) !== String(scopedTenantId)) {
+        throw createError('Forbidden: document does not belong to scoped tenant', 403);
+    }
+};
+
 // Verify a pending document.
 // Admin/reviewer authorization must be enforced by the route.
 const verifyTenantDocument = async (req, res, next) => {
     try {
         const verifiedBy = getAuthenticatedUserId(req);
         const { id } = req.params;
+        await assertDocumentMatchesScopedTenant(req, id);
 
         const document =
             await tenantDocumentService.verifyTenantDocument({
@@ -138,6 +172,7 @@ const rejectTenantDocument = async (req, res, next) => {
         const verifiedBy = getAuthenticatedUserId(req);
         const { id } = req.params;
         const { rejectionReason } = req.body;
+        await assertDocumentMatchesScopedTenant(req, id);
 
         const document =
             await tenantDocumentService.rejectTenantDocument({
@@ -165,6 +200,7 @@ const updateTenantDocumentFile = async (req, res, next) => {
 
         const { id } = req.params;
         const { fileReference } = req.body;
+        await assertDocumentMatchesScopedTenant(req, id);
 
         const document =
             await tenantDocumentService.updateTenantDocumentFile({

@@ -36,6 +36,33 @@ const institutionSchema = new mongoose.Schema(
       },
       default: 'ACTIVE'
     },
+    verificationStatus: {
+      type: String,
+      enum: {
+        values: ['PENDING', 'VERIFIED', 'REJECTED'],
+        message: 'Invalid institution verification status: {VALUE}'
+      },
+      default: 'PENDING'
+    },
+    approvedAt: {
+      type: Date,
+      default: null
+    },
+    approvedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null
+    },
+    suspendedAt: {
+      type: Date,
+      default: null
+    },
+    suspensionReason: {
+      type: String,
+      trim: true,
+      maxlength: [500, 'Suspension reason cannot exceed 500 characters'],
+      default: ''
+    },
     description: {
       type: String,
       trim: true,
@@ -70,6 +97,9 @@ const institutionSchema = new mongoose.Schema(
   }
 );
 
-const Institution = mongoose.model('Institution', institutionSchema);
+institutionSchema.index({ status: 1, createdAt: -1 });
+institutionSchema.index({ verificationStatus: 1 });
+
+const Institution = mongoose.models.Institution || mongoose.model('Institution', institutionSchema);
 
 module.exports = Institution;

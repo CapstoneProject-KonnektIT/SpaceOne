@@ -4,6 +4,15 @@ const Lesson = require('../models/Lesson');
 const Enrollment = require('../models/Enrollment');
 const CourseReview = require('../models/CourseReview');
 const identityFacade = require('../../identity');
+const {
+  isPlatformAdmin,
+  assertCreatorPrivilege,
+  assertCourseWritePermission,
+  getUserActiveInstitutionIds,
+  resolveAuthorizedInstitutionListFilter,
+  resolveUnpublishedListFilter,
+  assertCanReadLearningResource
+} = require('../utils/learningAuth');
 
 const generateSlug = (title) => {
   const base = title
@@ -38,17 +47,9 @@ const createCourse = async (data, user, institutionHeaderId = null) => {
       error.statusCode = 400;
       throw error;
     }
-
-    // Verify creator has instructor or admin privilege in that institution
-    if (user.platformRole !== 'PLATFORM_ADMIN') {
-      const membership = await identityFacade.getActiveMembership(user._id, targetInstitutionId);
-      if (!membership || !['TEACHER', 'INSTITUTION_ADMIN'].includes(membership.role)) {
-        const error = new Error('Only teachers or institution admins can create institution-scoped courses');
-        error.statusCode = 403;
-        throw error;
-      }
-    }
   }
+
+  await assertCreatorPrivilege(user, scope, targetInstitutionId, 'courses');
 
   const slug = generateSlug(title);
 
@@ -75,11 +76,16 @@ const createCourse = async (data, user, institutionHeaderId = null) => {
  */
 const listCourses = async (query = {}, user = null, institutionHeaderId = null) => {
   const filter = {};
+  const andConditions = [];
 
-  // Status filter (learners only see published courses; owners/admins can see draft)
-  if (query.status) {
+  // Status filter (learners only see published courses; instructors/admins can view drafts they own/manage)
+  if (query.status !== undefined) {
+    const unpublishedCondition = await resolveUnpublishedListFilter(user, query.status);
     filter.status = query.status;
-  } else if (!user || user.platformRole !== 'PLATFORM_ADMIN') {
+    if (unpublishedCondition) {
+      andConditions.push(unpublishedCondition);
+    }
+  } else if (!isPlatformAdmin(user)) {
     filter.status = 'published';
   }
 
@@ -90,38 +96,36 @@ const listCourses = async (query = {}, user = null, institutionHeaderId = null) 
   // Search keyword
   if (query.q) {
     const searchRegex = new RegExp(query.q, 'i');
-    filter.$or = [{ title: searchRegex }, { description: searchRegex }, { tags: searchRegex }];
+    andConditions.push({ $or: [{ title: searchRegex }, { description: searchRegex }, { tags: searchRegex }] });
   }
 
   // Scope & Tenancy resolution
   if (query.scope === 'global') {
     filter.scope = 'global';
   } else if (query.scope === 'institution') {
-    const instId = query.institutionId || institutionHeaderId;
-    if (instId) {
-      filter.scope = 'institution';
-      filter.institutionId = instId;
-    } else {
-      filter.scope = 'institution';
+    filter.scope = 'institution';
+    const authorizedInst = await resolveAuthorizedInstitutionListFilter(
+      user,
+      query.institutionId || institutionHeaderId
+    );
+    if (Array.isArray(authorizedInst)) {
+      filter.institutionId = { $in: authorizedInst };
+    } else if (authorizedInst) {
+      filter.institutionId = authorizedInst;
     }
-  } else if (!query.scope) {
-    // Return global courses + courses belonging to user's institutions
-    let userInstitutionIds = [];
-    if (user && user._id) {
-      const memberships = await identityFacade.listMemberships(user._id);
-      userInstitutionIds = memberships
-        .filter((m) => m.status === 'ACTIVE' && m.institution)
-        .map((m) => m.institution.id);
-    }
+  } else if (!query.scope && !isPlatformAdmin(user)) {
+    // Return global courses + courses belonging to user's active institutions
+    const userInstitutionIds = await getUserActiveInstitutionIds(user);
+    andConditions.push({
+      $or: [
+        { scope: 'global' },
+        { scope: 'institution', institutionId: { $in: userInstitutionIds } }
+      ]
+    });
+  }
 
-    if (institutionHeaderId) {
-      userInstitutionIds.push(institutionHeaderId);
-    }
-
-    filter.$or = [
-      { scope: 'global' },
-      { scope: 'institution', institutionId: { $in: userInstitutionIds } }
-    ];
+  if (andConditions.length > 0) {
+    filter.$and = andConditions;
   }
 
   const page = parseInt(query.page, 10) || 1;
@@ -164,26 +168,7 @@ const getCourseById = async (courseId, user = null) => {
     throw error;
   }
 
-  // Institution scope check: learner must have active membership in this institution
-  if (course.scope === 'institution' && course.institutionId) {
-    const instId = course.institutionId._id || course.institutionId;
-    const isPlatformAdmin = user && user.platformRole === 'PLATFORM_ADMIN';
-    const isOwner = user && course.ownerId._id && course.ownerId._id.toString() === user._id.toString();
-
-    if (!isPlatformAdmin && !isOwner) {
-      if (!user) {
-        const error = new Error('Authentication required to view institution course');
-        error.statusCode = 401;
-        throw error;
-      }
-      const membership = await identityFacade.getActiveMembership(user._id, instId);
-      if (!membership) {
-        const error = new Error('You must be an active member of this institution to view this course');
-        error.statusCode = 403;
-        throw error;
-      }
-    }
-  }
+  await assertCanReadLearningResource(course, user, 'course');
 
   // Fetch modules and lessons
   const modules = await CourseModule.find({ courseId: course._id }).sort({ order: 1 });
@@ -208,21 +193,7 @@ const getCourseById = async (courseId, user = null) => {
  */
 const updateCourse = async (courseId, updates, user) => {
   const course = await Course.findById(courseId);
-  if (!course) {
-    const error = new Error('Course not found');
-    error.statusCode = 404;
-    throw error;
-  }
-
-  const isOwner = course.ownerId.toString() === user._id.toString();
-  const isInstructor = course.instructors.some((inst) => inst.toString() === user._id.toString());
-  const isPlatformAdmin = user.platformRole === 'PLATFORM_ADMIN';
-
-  if (!isOwner && !isInstructor && !isPlatformAdmin) {
-    const error = new Error('Not authorized to update this course');
-    error.statusCode = 403;
-    throw error;
-  }
+  await assertCourseWritePermission(course, user, 'Not authorized to update this course');
 
   const allowedFields = [
     'title',
@@ -249,21 +220,7 @@ const updateCourse = async (courseId, updates, user) => {
  */
 const addModule = async (courseId, moduleData, user) => {
   const course = await Course.findById(courseId);
-  if (!course) {
-    const error = new Error('Course not found');
-    error.statusCode = 404;
-    throw error;
-  }
-
-  const isOwner = course.ownerId.toString() === user._id.toString();
-  const isInstructor = course.instructors.some((inst) => inst.toString() === user._id.toString());
-  const isPlatformAdmin = user.platformRole === 'PLATFORM_ADMIN';
-
-  if (!isOwner && !isInstructor && !isPlatformAdmin) {
-    const error = new Error('Not authorized to add modules to this course');
-    error.statusCode = 403;
-    throw error;
-  }
+  await assertCourseWritePermission(course, user, 'Not authorized to add modules to this course');
 
   let order = moduleData.order;
   if (!order) {

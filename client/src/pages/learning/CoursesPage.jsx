@@ -2,9 +2,11 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { learningAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { useRole } from '../../hooks/useRole';
 
 const CoursesPage = () => {
   const { user } = useAuth();
+  const { isInstructorOrAdmin: checkInstructorOrAdmin } = useRole();
   const [courses, setCourses] = useState([]);
   const [progressMap, setProgressMap] = useState({});
   const [loading, setLoading] = useState(true);
@@ -77,8 +79,7 @@ const CoursesPage = () => {
     };
   }, [category, level, scope, search, user]);
 
-  const isInstructorOrAdmin =
-    user && (user.platformRole === 'PLATFORM_ADMIN' || user.platformRole === 'TEACHER');
+  const isInstructorOrAdmin = checkInstructorOrAdmin();
 
   return (
     <div className="courses-page-container">

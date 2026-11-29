@@ -2,11 +2,17 @@ import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { learningAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { useRole } from '../../hooks/useRole';
+import { usePermission } from '../../hooks/usePermission';
+import { PERMISSIONS } from '../../constants/rbac';
 
 const CourseDetailPage = () => {
   const { courseId } = useParams();
   const { user } = useAuth();
+  const { isPlatformAdmin } = useRole();
+  const { hasPermission } = usePermission();
   const navigate = useNavigate();
+  const canCreateAssignment = hasPermission(PERMISSIONS.ASSIGNMENTS_CREATE);
 
   const [course, setCourse] = useState(null);
   const [progress, setProgress] = useState(null);
@@ -135,7 +141,7 @@ const CourseDetailPage = () => {
     course &&
     (course.ownerId?._id === user.id ||
       course.instructors?.some((inst) => inst._id === user.id) ||
-      user.platformRole === 'PLATFORM_ADMIN');
+      isPlatformAdmin);
 
   const isEnrolled = !!progress;
 
@@ -277,6 +283,16 @@ const CourseDetailPage = () => {
       {/* Tab: Assignments */}
       {activeTab === 'assignments' && (
         <div className="tab-pane assignments-pane">
+          {(canCreateAssignment && (isOwnerOrInstructor || course.scope === 'institution')) && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '1rem' }}>
+              <Link
+                to={`/courses/${courseId}/assignments/create`}
+                className="btn-primary"
+              >
+                + Create Assignment
+              </Link>
+            </div>
+          )}
           {assignments.length === 0 ? (
             <div className="empty-state">
               <p>No assignments currently posted for this course.</p>
@@ -287,15 +303,20 @@ const CourseDetailPage = () => {
                 <div key={ass._id} className="assignment-card">
                   <div className="assignment-header">
                     <h4>{ass.title}</h4>
-                    <span className="badge badge-score">Max Score: {ass.maxScore}</span>
+                    <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
+                      {ass.status && ass.status !== 'published' && (
+                        <span className="badge">{String(ass.status).toUpperCase()}</span>
+                      )}
+                      <span className="badge badge-score">Max Score: {ass.maxScore}</span>
+                    </div>
                   </div>
-                  <p className="assignment-instructions">{ass.instructions}</p>
+                  <p className="assignment-instructions">{ass.description || ass.instructions}</p>
                   <div className="assignment-footer">
                     <span className="due-date">
-                      Due: {new Date(ass.dueAt).toLocaleDateString()}
+                      Due: {new Date(ass.dueAt).toLocaleString()}
                     </span>
                     <Link to={`/assignments/${ass._id}`} className="btn-outline-sm">
-                      {isOwnerOrInstructor ? 'View Submissions' : 'Submit Assignment →'}
+                      {isOwnerOrInstructor ? 'Manage / Submissions' : 'Open Assignment →'}
                     </Link>
                   </div>
                 </div>

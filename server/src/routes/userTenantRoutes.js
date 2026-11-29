@@ -28,7 +28,7 @@ const userTenantController  = require('../controllers/userTenantController');
 const { authenticateToken, requirePlatformAdmin } = require('../middleware/authMiddleware');
 const { validateObjectId }  = require('../middleware/validateObjectId');
 
-const router = express.Router();
+const router = express.Router({ mergeParams: true });
 
 // All membership routes require a valid JWT.
 router.use(authenticateToken);

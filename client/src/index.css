@@ -1,63 +1,58 @@
 @import './styles/tokens.css';
 
-:root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
+:root,
+:root[data-theme='light'] {
+  --text: #5b5870;
+  --text-h: #17152a;
+  --bg: #f7f6fc;
   --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
+  --code-bg: #f1f5f9;
+  --accent: #6338e8;
+  --accent-bg: rgba(99, 56, 232, 0.1);
+  --accent-border: rgba(99, 56, 232, 0.4);
   --social-bg: rgba(244, 243, 236, 0.5);
   --shadow:
     rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --sans: 'Inter', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --heading: 'Inter', system-ui, 'Segoe UI', Roboto, sans-serif;
   --mono: ui-monospace, Consolas, monospace;
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
+  font: 16px/145% var(--sans);
+  color-scheme: light;
+  color: var(--color-text-primary);
+  background: var(--color-bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
+:root[data-theme='dark'],
+html.dark {
+  --text: #cbd5e1;
+  --text-h: #f8fafc;
+  --bg: #0b1120;
+  --border: #1f2937;
+  --code-bg: #1e293b;
+  --accent: #818cf8;
+  --accent-bg: rgba(129, 140, 248, 0.15);
+  --accent-border: rgba(129, 140, 248, 0.45);
+  --social-bg: rgba(30, 41, 59, 0.7);
+  --shadow:
+    rgba(0, 0, 0, 0.45) 0 10px 15px -3px, rgba(0, 0, 0, 0.3) 0 4px 6px -2px;
+  color-scheme: dark;
+  color: var(--color-text-primary);
+  background: var(--color-bg);
 }
 
+html,
 body {
   margin: 0;
   padding: 0;
-  background-color: var(--color-bg, #f7f6fc);
-  color: var(--color-text-primary, #17152a);
-  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: var(--color-bg);
+  color: var(--color-text-primary);
+  font-family: var(--sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -71,48 +66,91 @@ body {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
+  background-color: var(--color-bg);
+  color: var(--color-text-primary);
 }
 
 h1,
 h2 {
   font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
+  font-weight: 600;
+  color: var(--color-text-primary);
 }
 
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
 p {
   margin: 0;
 }
 
-code,
-.counter {
+code {
   font-family: var(--mono);
-  display: inline-flex;
+  font-size: 0.85em;
+  padding: 2px 6px;
   border-radius: 4px;
-  color: var(--text-h);
+  color: var(--color-text-primary);
+  background: var(--code-bg);
 }
 
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+/* Global Dark-Mode Overrides for App Shell, Auth, Cards, Inputs, Tables & Dropdowns */
+html[data-theme='dark'] .app-shell-root,
+html[data-theme='dark'] .app-main-wrapper,
+html[data-theme='dark'] .app-page-content,
+html[data-theme='dark'] .auth-page-wrapper,
+html[data-theme='dark'] .page-container {
+  background-color: var(--color-bg);
+  color: var(--color-text-primary);
+}
+
+html[data-theme='dark'] .app-topbar,
+html[data-theme='dark'] .auth-card-modern,
+html[data-theme='dark'] .card,
+html[data-theme='dark'] .topbar-dropdown,
+html[data-theme='dark'] .dash-card,
+html[data-theme='dark'] .dash-welcome-card,
+html[data-theme='dark'] .coming-soon-card,
+html[data-theme='dark'] .cs-feat-box {
+  background-color: var(--color-card);
+  border-color: var(--color-border);
+  color: var(--color-text-primary);
+}
+
+html[data-theme='dark'] .topbar-search-input,
+html[data-theme='dark'] .input-field,
+html[data-theme='dark'] input,
+html[data-theme='dark'] select,
+html[data-theme='dark'] textarea {
+  background-color: var(--bg-input);
+  border-color: var(--color-border);
+  color: var(--color-text-primary);
+}
+
+html[data-theme='dark'] .topbar-icon-btn,
+html[data-theme='dark'] .btn-outline,
+html[data-theme='dark'] .btn-toggle-pwd,
+html[data-theme='dark'] .profile-menu-item {
+  background-color: var(--color-card);
+  border-color: var(--color-border);
+  color: var(--color-text-primary);
+}
+
+html[data-theme='dark'] .topbar-icon-btn:hover,
+html[data-theme='dark'] .btn-outline:hover,
+html[data-theme='dark'] .profile-menu-item:hover {
+  background-color: var(--color-border-subtle);
+}
+
+html[data-theme='dark'] .auth-title,
+html[data-theme='dark'] .profile-name,
+html[data-theme='dark'] .coming-soon-title {
+  color: var(--color-text-primary);
+}
+
+html[data-theme='dark'] .auth-subtitle,
+html[data-theme='dark'] .profile-email,
+html[data-theme='dark'] .coming-soon-desc,
+html[data-theme='dark'] .cs-feat-desc {
+  color: var(--color-text-muted);
+}
+
+html[data-theme='dark'] .topbar-login-link {
+  color: var(--color-text-primary);
 }

@@ -24,13 +24,20 @@ const {
   assertSafeSeedEnvironment,
   seedCodingProblems
 } = require('./seedCodingProblems');
+const { bootstrapPlatformOwner } = require('../modules/rbac/bootstrapOwner');
 
 const seedData = async () => {
-  const allowProduction = process.argv.includes('--allow-production');
+  if (process.env.NODE_ENV === 'production') {
+    console.error(
+      '[Seed Error]: seedDevData.js is strictly for non-production development data and must not run in production.'
+    );
+    process.exit(1);
+  }
+
   let exitCode = 0;
 
   try {
-    const nodeEnv = assertSafeSeedEnvironment(process.env, { allowProduction });
+    const nodeEnv = assertSafeSeedEnvironment(process.env, { allowProduction: false });
     const maskedURI = MONGODB_URI.replace(/\/\/[^:]+:[^@]+@/, '//***:***@');
     console.log(`[Seed] Environment="${nodeEnv}". Connecting to MongoDB at ${maskedURI}...`);
     await mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
@@ -285,23 +292,29 @@ const seedData = async () => {
     }
 
     // 9. Seed Module 3 20-Problem Coding Bank (Idempotent; zero fake submissions)
-    let platformAdmin = await User.findOne({ email: 'admin@spaceone.edu' });
-    if (!platformAdmin) {
-      platformAdmin = await User.create({
-        name: 'SpaceOne Platform Admin',
-        email: 'admin@spaceone.edu',
-        passwordHash: await User.hashPassword('Password123!'),
-        platformRole: 'PLATFORM_ADMIN',
-        status: 'ACTIVE',
-        bio: 'Platform administrator & global coding bank curator'
+    // Never create hardcoded administrative credentials here.
+    // Use an explicitly configured, verified PLATFORM_OWNER_EMAIL or existing admin,
+    // falling back only to the dev instructor account as problem author in local dev.
+    let problemOwner = await User.findOne({
+      platformRole: { $in: ['PLATFORM_SUPER_ADMIN', 'PLATFORM_ADMIN'] },
+      status: 'ACTIVE'
+    });
+
+    if (!problemOwner && process.env.PLATFORM_OWNER_EMAIL) {
+      const bootstrapped = await bootstrapPlatformOwner({
+        ownerEmail: process.env.PLATFORM_OWNER_EMAIL,
+        actorLabel: 'seedDevData:PLATFORM_OWNER_EMAIL',
+        logger: console
       });
-      console.log('[Seed] Created demo platform admin: admin@spaceone.edu (Password123!)');
+      problemOwner = await User.findById(bootstrapped.userId);
     }
+
+    const ownerUserId = problemOwner ? problemOwner._id : instructor._id;
 
     await seedCodingProblems({
       rawEnv: process.env,
-      allowProduction,
-      ownerUserId: platformAdmin._id,
+      allowProduction: false,
+      ownerUserId,
       logger: console
     });
 

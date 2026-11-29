@@ -19,7 +19,7 @@ const customFieldValueController = require('../controllers/customFieldValueContr
 const { authenticateToken }      = require('../middleware/authMiddleware');
 const { validateObjectId }       = require('../middleware/validateObjectId');
 
-const router = express.Router();
+const router = express.Router({ mergeParams: true });
 
 // All custom-field-value routes require authentication.
 router.use(authenticateToken);

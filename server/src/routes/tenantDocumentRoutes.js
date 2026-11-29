@@ -20,7 +20,7 @@ const tenantDocumentController = require('../controllers/tenantDocumentControlle
 const { authenticateToken, requirePlatformAdmin } = require('../middleware/authMiddleware');
 const { validateObjectId }     = require('../middleware/validateObjectId');
 
-const router = express.Router();
+const router = express.Router({ mergeParams: true });
 
 // All document routes require a valid session.
 router.use(authenticateToken);

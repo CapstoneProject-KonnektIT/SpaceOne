@@ -1,11 +1,14 @@
 const questionBankService = require('../services/questionBankService');
 
+const resolveInstHeaderId = (req) =>
+  (req.institution && req.institution.id) || req.headers['x-institution-id'] || null;
+
 const createQuestionBank = async (req, res, next) => {
   try {
     const bank = await questionBankService.createQuestionBank(
       req.body,
       req.user,
-      req.institution ? req.institution.id : null
+      resolveInstHeaderId(req)
     );
     res.status(201).json({
       success: true,
@@ -20,7 +23,7 @@ const listQuestionBanks = async (req, res, next) => {
   try {
     const banks = await questionBankService.listQuestionBanks(
       req.user,
-      req.institution ? req.institution.id : null
+      resolveInstHeaderId(req)
     );
     res.status(200).json({
       success: true,

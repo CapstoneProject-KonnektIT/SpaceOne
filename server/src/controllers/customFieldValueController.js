@@ -1,5 +1,6 @@
 
 const customFieldValueService = require('../services/customFieldValueService');
+const { assertCustomFieldTargetAccess } = require('../modules/rbac/tenantAuthorization');
 
 // Create an application error with an HTTP status code.
 const createError = (message, statusCode) => {
@@ -45,6 +46,14 @@ const setCustomFieldValue = async (req, res, next) => {
             value
         } = req.body;
 
+        await assertCustomFieldTargetAccess({
+            user: req.user,
+            targetType,
+            targetId,
+            action: 'write',
+            scopedTenantId: req.scopedTenantId || req.params?.tenantId || null
+        });
+
         const customFieldValue =
             await customFieldValueService.setCustomFieldValue({
                 customFieldId,
@@ -74,6 +83,14 @@ const getCustomFieldValue = async (req, res, next) => {
             targetId
         } = req.query;
 
+        await assertCustomFieldTargetAccess({
+            user: req.user,
+            targetType,
+            targetId,
+            action: 'read',
+            scopedTenantId: req.scopedTenantId || req.params?.tenantId || null
+        });
+
         const customFieldValue =
             await customFieldValueService.getCustomFieldValue({
                 customFieldId,
@@ -97,6 +114,14 @@ const getCustomFieldValuesByTarget = async (req, res, next) => {
         getAuthenticatedUserId(req);
 
         const { targetType, targetId } = req.params;
+
+        await assertCustomFieldTargetAccess({
+            user: req.user,
+            targetType,
+            targetId,
+            action: 'read',
+            scopedTenantId: req.scopedTenantId || req.params?.tenantId || null
+        });
 
         const customFieldValues =
             await customFieldValueService.getCustomFieldValuesByTarget({
@@ -127,6 +152,14 @@ const updateCustomFieldValue = async (req, res, next) => {
             value
         } = req.body;
 
+        await assertCustomFieldTargetAccess({
+            user: req.user,
+            targetType,
+            targetId,
+            action: 'write',
+            scopedTenantId: req.scopedTenantId || req.params?.tenantId || null
+        });
+
         const customFieldValue =
             await customFieldValueService.updateCustomFieldValue({
                 customFieldId,
@@ -155,6 +188,14 @@ const deleteCustomFieldValue = async (req, res, next) => {
             targetType,
             targetId
         } = req.params;
+
+        await assertCustomFieldTargetAccess({
+            user: req.user,
+            targetType,
+            targetId,
+            action: 'write',
+            scopedTenantId: req.scopedTenantId || req.params?.tenantId || null
+        });
 
         const deletedValue =
             await customFieldValueService.deleteCustomFieldValue({

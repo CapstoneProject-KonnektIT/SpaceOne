@@ -1,0 +1,323 @@
+/**
+ * Central RBAC Evaluation Service
+ *
+ * Resolves effective platform and institution/tenant roles and permissions
+ * directly from database records without trusting client-supplied claims.
+ */
+
+const mongoose = require('mongoose');
+const InstitutionMembership = require('../identity/models/InstitutionMembership');
+const UserTenant = require('../../models/userTenantModel');
+const {
+  PLATFORM_ROLES,
+  INSTITUTION_ROLES,
+  ACCOUNT_TYPES,
+  PLATFORM_ROLE_HIERARCHY,
+  INSTITUTION_ROLE_HIERARCHY,
+  normalizePlatformRole,
+  normalizeInstitutionRole,
+  isPlatformPrivilegedRole,
+  isPlatformAdminRole,
+  isSuperAdminRole
+} = require('./roles');
+const { PERMISSIONS, ALL_PERMISSIONS, ROLE_PERMISSIONS } = require('./permissions');
+
+const getPermissionsForRole = (normalizedRole) => {
+  if (!normalizedRole) return [];
+  if (normalizedRole === PLATFORM_ROLES.PLATFORM_SUPER_ADMIN) {
+    return [...ALL_PERMISSIONS];
+  }
+  return ROLE_PERMISSIONS[normalizedRole] || [];
+};
+
+const getPlatformIdentity = (user) => {
+  if (!user) {
+    return {
+      accountType: ACCOUNT_TYPES.INDIVIDUAL_USER,
+      canonicalPlatformRole: null,
+      rawPlatformRole: null,
+      isPlatformPrivileged: false,
+      isPlatformAdmin: false,
+      isPlatformSuperAdmin: false
+    };
+  }
+
+  const raw = user.platformRole || 'USER';
+  const normalized = normalizePlatformRole(raw);
+  const privileged = isPlatformPrivilegedRole(raw);
+
+  return {
+    accountType: privileged ? normalized : ACCOUNT_TYPES.INDIVIDUAL_USER,
+    canonicalPlatformRole: privileged ? normalized : null,
+    rawPlatformRole: raw,
+    isPlatformPrivileged: privileged,
+    isPlatformAdmin: isPlatformAdminRole(raw),
+    isPlatformSuperAdmin: isSuperAdminRole(raw)
+  };
+};
+
+const getExplicitGrantedPermissions = (user) => {
+  if (!user || !Array.isArray(user.grantedPermissions) || user.grantedPermissions.length === 0) {
+    return [];
+  }
+  const validSet = new Set(ALL_PERMISSIONS);
+  return user.grantedPermissions.filter((perm) => typeof perm === 'string' && validSet.has(perm));
+};
+
+const getPlatformPermissions = (user) => {
+  const identity = getPlatformIdentity(user);
+  const rolePerms = identity.canonicalPlatformRole
+    ? getPermissionsForRole(identity.canonicalPlatformRole)
+    : getPermissionsForRole(ACCOUNT_TYPES.INDIVIDUAL_USER);
+  const explicitPerms = getExplicitGrantedPermissions(user);
+  if (explicitPerms.length === 0) {
+    return [...rolePerms];
+  }
+  return [...new Set([...rolePerms, ...explicitPerms])];
+};
+
+const getActiveInstitutionMembership = async (userId, institutionId) => {
+  if (!userId || !institutionId || !mongoose.isValidObjectId(institutionId)) {
+    return null;
+  }
+  return InstitutionMembership.findOne({
+    userId,
+    institutionId,
+    status: 'ACTIVE'
+  }).lean();
+};
+
+const getActiveTenantMembership = async (userId, tenantId) => {
+  if (!userId || !tenantId || !mongoose.isValidObjectId(tenantId)) {
+    return null;
+  }
+  return UserTenant.findOne({
+    userId,
+    tenantId,
+    membershipStatus: 'active'
+  }).lean();
+};
+
+const listActiveInstitutionMemberships = async (userId) => {
+  if (!userId) return [];
+  return InstitutionMembership.find({
+    userId,
+    status: 'ACTIVE'
+  }).lean();
+};
+
+const listActiveTenantMemberships = async (userId) => {
+  if (!userId) return [];
+  return UserTenant.find({
+    userId,
+    membershipStatus: 'active'
+  }).lean();
+};
+
+const getInstitutionPermissions = async (user, institutionId) => {
+  const platformPerms = getPlatformPermissions(user);
+  if (!user || !institutionId) {
+    return platformPerms;
+  }
+
+  const membership = await getActiveInstitutionMembership(user._id, institutionId);
+  if (!membership) {
+    return platformPerms;
+  }
+
+  const canonicalRole = normalizeInstitutionRole(membership.role);
+  return [...new Set([...platformPerms, ...getPermissionsForRole(canonicalRole)])];
+};
+
+const getTenantPermissions = async (user, tenantId) => {
+  const platformPerms = getPlatformPermissions(user);
+  if (!user || !tenantId) {
+    return platformPerms;
+  }
+
+  const membership = await getActiveTenantMembership(user._id, tenantId);
+  if (!membership) {
+    return platformPerms;
+  }
+
+  const canonicalRole = normalizeInstitutionRole(membership.role);
+  return [...new Set([...platformPerms, ...getPermissionsForRole(canonicalRole)])];
+};
+
+const satisfiesPlatformRole = (userRole, allowedRoles, { exact = false } = {}) => {
+  const normalizedUser = normalizePlatformRole(userRole);
+  if (!normalizedUser) return false;
+
+  const normalizedAllowed = allowedRoles
+    .map((r) => normalizePlatformRole(r))
+    .filter(Boolean);
+
+  if (normalizedAllowed.includes(normalizedUser)) {
+    return true;
+  }
+
+  if (exact) {
+    return false;
+  }
+
+  const userRank = PLATFORM_ROLE_HIERARCHY[normalizedUser] || 0;
+  if (userRank === 0) return false;
+
+  return normalizedAllowed.some((allowed) => {
+    const reqRank = PLATFORM_ROLE_HIERARCHY[allowed] || 0;
+    return reqRank > 0 && userRank >= reqRank;
+  });
+};
+
+const satisfiesInstitutionRole = (membershipRole, allowedRoles, { exact = false } = {}) => {
+  const normalizedMember = normalizeInstitutionRole(membershipRole);
+  if (!normalizedMember) return false;
+
+  const normalizedAllowed = allowedRoles
+    .map((r) => normalizeInstitutionRole(r))
+    .filter(Boolean);
+
+  if (normalizedAllowed.includes(normalizedMember)) {
+    return true;
+  }
+
+  if (exact) {
+    return false;
+  }
+
+  const memberRank = INSTITUTION_ROLE_HIERARCHY[normalizedMember] || 0;
+  if (memberRank === 0) return false;
+
+  return normalizedAllowed.some((allowed) => {
+    const reqRank = INSTITUTION_ROLE_HIERARCHY[allowed] || 0;
+    return reqRank > 0 && memberRank >= reqRank;
+  });
+};
+
+const hasPermission = async (user, requiredPermission, scope = {}) => {
+  if (!user || !requiredPermission) return false;
+
+  // Never allow suspended or inactive accounts to pass via wildcard or cached roles
+  if (user.status && user.status !== 'ACTIVE') {
+    return false;
+  }
+
+  // Centralized Super Admin wildcard: automatically covers all registered & future permissions
+  if (isSuperAdminRole(user.platformRole)) {
+    return true;
+  }
+
+  const platformPerms = getPlatformPermissions(user);
+  if (platformPerms.includes(requiredPermission)) {
+    return true;
+  }
+
+  if (scope.institutionId) {
+    const instPerms = await getInstitutionPermissions(user, scope.institutionId);
+    if (instPerms.includes(requiredPermission)) {
+      return true;
+    }
+  }
+
+  if (scope.tenantId) {
+    const tenantPerms = await getTenantPermissions(user, scope.tenantId);
+    if (tenantPerms.includes(requiredPermission)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+/**
+ * Checks whether the user holds any active institution or tenant membership
+ * matching one of the given canonical institution roles (for global non-inst-ID actions
+ * such as creating a global course/exam as a verified instructor).
+ */
+const hasAnyActiveInstitutionRole = async (userId, allowedRoles) => {
+  if (!userId) return false;
+  const [instMemberships, tenantMemberships] = await Promise.all([
+    listActiveInstitutionMemberships(userId),
+    listActiveTenantMemberships(userId)
+  ]);
+
+  const allRoles = [
+    ...instMemberships.map((m) => m.role),
+    ...tenantMemberships.map((m) => m.role)
+  ];
+
+  return allRoles.some((r) => satisfiesInstitutionRole(r, allowedRoles));
+};
+
+/**
+ * Builds the canonical authorization context exposed to /auth/me and middleware.
+ */
+const getEffectiveAuthorizationContext = async (user) => {
+  const identity = getPlatformIdentity(user);
+  const platformPermissions = getPlatformPermissions(user);
+
+  if (!user || !user._id) {
+    return {
+      ...identity,
+      platformPermissions,
+      institutionScopes: [],
+      tenantScopes: []
+    };
+  }
+
+  const [instMemberships, tenantMemberships] = await Promise.all([
+    listActiveInstitutionMemberships(user._id),
+    listActiveTenantMemberships(user._id)
+  ]);
+
+  const institutionScopes = instMemberships.map((m) => {
+    const canonicalRole = normalizeInstitutionRole(m.role);
+    return {
+      membershipId: m._id.toString(),
+      institutionId: m.institutionId.toString(),
+      rawRole: m.role,
+      role: canonicalRole,
+      permissions: getPermissionsForRole(canonicalRole)
+    };
+  });
+
+  const tenantScopes = tenantMemberships.map((m) => {
+    const canonicalRole = normalizeInstitutionRole(m.role);
+    return {
+      membershipId: m._id.toString(),
+      tenantId: m.tenantId.toString(),
+      rawRole: m.role,
+      role: canonicalRole,
+      permissions: getPermissionsForRole(canonicalRole)
+    };
+  });
+
+  return {
+    ...identity,
+    isSuperAdminWildcard: identity.isPlatformSuperAdmin,
+    platformPermissions,
+    institutionScopes,
+    tenantScopes
+  };
+};
+
+module.exports = {
+  PLATFORM_ROLES,
+  INSTITUTION_ROLES,
+  ACCOUNT_TYPES,
+  PERMISSIONS,
+  getPermissionsForRole,
+  getPlatformIdentity,
+  getPlatformPermissions,
+  getActiveInstitutionMembership,
+  getActiveTenantMembership,
+  listActiveInstitutionMemberships,
+  listActiveTenantMemberships,
+  getInstitutionPermissions,
+  getTenantPermissions,
+  satisfiesPlatformRole,
+  satisfiesInstitutionRole,
+  hasPermission,
+  hasAnyActiveInstitutionRole,
+  getEffectiveAuthorizationContext
+};

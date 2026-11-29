@@ -8,6 +8,9 @@ const institutionRoutes = require('./routes/institutionRoutes');
 const { institutionContext } = require('./middleware/institutionContext');
 const { router: learningRouter } = require('./modules/learning');
 const { router: codingRouter } = require('./modules/coding');
+const { router: notificationRouter } = require('./modules/notifications');
+require('./modules/rbac/auditService');
+const adminRoutes = require('./modules/rbac/routes/adminRoutes');
 
 // Tenant Document Verification & Custom Field Routes
 const tenantRoutes = require('./routes/tenantRoutes');
@@ -21,10 +24,48 @@ const requestLogger = require('./middleware/requestLoggerMiddleware');
 
 const app = express();
 
+const resolveAllowedCorsOrigins = () => {
+  const rawValues = [process.env.FRONTEND_URL, process.env.CLIENT_URL]
+    .filter(Boolean)
+    .flatMap((value) => String(value).split(','))
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+
+  const origins = new Set();
+  for (const entry of rawValues) {
+    try {
+      origins.add(new URL(entry).origin);
+    } catch {
+      origins.add(entry.replace(/\/+$/, ''));
+    }
+  }
+
+  if (origins.size === 0 && process.env.NODE_ENV !== 'production') {
+    origins.add('http://localhost:5173');
+  }
+
+  return origins;
+};
+
 // Middleware
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    origin(origin, callback) {
+      if (!origin) {
+        return callback(null, true);
+      }
+      const allowedOrigins = resolveAllowedCorsOrigins();
+      let normalized = origin.replace(/\/+$/, '');
+      try {
+        normalized = new URL(origin).origin;
+      } catch {
+        // Keep trimmed origin string when not a full URL
+      }
+      if (allowedOrigins.has(normalized)) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
     credentials: true
   })
 );
@@ -51,6 +92,8 @@ app.get('/api/health', (req, res) => {
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/institutions', institutionRoutes);
+app.use('/api/v1/admin', adminRoutes);
+app.use('/api/v1/notifications', notificationRouter);
 app.use('/api/v1/coding', codingRouter);
 app.use('/api/v1', learningRouter);
 app.use('/api/v1/tenants', tenantRoutes);
@@ -65,6 +108,8 @@ app.use('/api/v1/custom-field-values', customFieldValueRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/institutions', institutionRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/notifications', notificationRouter);
 app.use('/api/coding', codingRouter);
 app.use('/api', learningRouter);
 app.use('/api/tenants', tenantRoutes);
@@ -116,9 +161,15 @@ app.use((err, req, res, next) => {
     console.error('[SpaceOne Server Error]', err.stack || err.message);
   }
 
+  if (typeof err.retryAfterSeconds === 'number') {
+    res.set('Retry-After', String(err.retryAfterSeconds));
+  }
+
   res.status(statusCode).json({
     success: false,
     ...(err.code ? { code: err.code } : {}),
+    ...(err.retryAfterSeconds !== undefined ? { retryAfterSeconds: err.retryAfterSeconds } : {}),
+    ...(err.attemptsRemaining !== undefined ? { attemptsRemaining: err.attemptsRemaining } : {}),
     message: err.message || 'Internal Server Error'
   });
 });

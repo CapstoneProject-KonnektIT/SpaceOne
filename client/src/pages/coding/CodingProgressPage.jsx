@@ -1,11 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { codingAPI } from '../../services/api';
-import { useAuth } from '../../context/AuthContext';
+import { useRole } from '../../hooks/useRole';
 
 const CodingProgressPage = () => {
-  const { user } = useAuth();
-  const isPlatformAdmin = user?.platformRole === 'PLATFORM_ADMIN';
+  const { isPlatformAdmin } = useRole();
 
   const [progress, setProgress] = useState(null);
   const [submissions, setSubmissions] = useState([]);

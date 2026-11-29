@@ -160,25 +160,18 @@ const canonicalizeProblemFields = (docOrDef) =>
 const resolveSeedOwnerId = async (ownerUserId = null) => {
   if (ownerUserId) return ownerUserId;
 
-  const existingAdmin = await User.findOne({ platformRole: 'PLATFORM_ADMIN', status: 'ACTIVE' })
+  const existingAdmin = await User.findOne({
+    platformRole: { $in: ['PLATFORM_SUPER_ADMIN', 'PLATFORM_ADMIN'] },
+    status: 'ACTIVE'
+  })
     .select('_id')
     .lean();
   if (existingAdmin) return existingAdmin._id;
 
-  let curator = await User.findOne({ email: 'coding-curator@spaceone.edu' }).select('_id').lean();
-  if (!curator) {
-    const randomSecret = crypto.randomBytes(24).toString('hex');
-    const created = await User.create({
-      name: 'SpaceOne Problem Curator',
-      email: 'coding-curator@spaceone.edu',
-      passwordHash: await User.hashPassword(randomSecret),
-      platformRole: 'PLATFORM_ADMIN',
-      status: 'ACTIVE',
-      bio: 'System author account for curated global coding challenges'
-    });
-    curator = { _id: created._id };
-  }
-  return curator._id;
+  throw new Error(
+    'No active PLATFORM_SUPER_ADMIN or PLATFORM_ADMIN account found to own seeded coding problems. ' +
+      'Bootstrap an owner first via PLATFORM_OWNER_EMAIL and bootstrapPlatformOwner.js, or pass explicit ownerUserId.'
+  );
 };
 
 /**
