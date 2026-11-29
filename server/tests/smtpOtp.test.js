@@ -20,6 +20,8 @@ const request = supertest(app);
 
 const { User, VerificationToken, RefreshSession } = require('../src/models');
 const emailService = require('../src/modules/identity/services/emailService');
+const notificationsEmailService = require('../src/modules/notifications/services/emailService');
+const emailTemplates = require('../src/modules/notifications/templates');
 const authService = require('../src/modules/identity/services/authService');
 const oauthService = require('../src/modules/identity/services/oauthService');
 const AuditLog = require('../src/modules/rbac/models/AuditLog');
@@ -612,5 +614,102 @@ describe('SMTP Email Delivery & Hashed 6-Digit OTP Verification Suite', () => {
     } finally {
       delete process.env.REQUIRE_STRICT_RATE_LIMIT_IN_TEST;
     }
+  });
+
+  it('10. Renders dark-navy SpaceOne branding, first-name greeting, actual OTP, concurrent duplicate send guard, and reusable transactional templates', async () => {
+    const outbox = [];
+    emailService.setMailTransport(async (mail) => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      outbox.push(mail);
+      return { messageId: `<branded-${outbox.length}@spaceone.edu>` };
+    });
+
+    // Registration sends branded SpaceOne email with user's first name, All In One tagline, heading, and actual OTP
+    const regRes = await request.post('/api/v1/auth/register').send({
+      name: 'Priyanshu Sharma',
+      email: 'priyanshu.template@spaceone.edu',
+      password: 'Password123!'
+    });
+    assert.equal(regRes.status, 201);
+    assert.equal(outbox.length, 1);
+
+    const regMail = outbox[0];
+    const otp = extractSixDigitOtp(regMail);
+    assert.match(otp, /^\d{6}$/);
+    assert.ok(regMail.html.includes('SpaceOne'));
+    assert.ok(regMail.html.includes('All In One'));
+    assert.ok(regMail.html.includes('Verify Your Email Address'));
+    assert.ok(regMail.html.includes('Hi <strong style="color:#FFFFFF;">Priyanshu</strong>'));
+    assert.ok(regMail.html.includes(otp));
+    assert.ok(regMail.html.includes('5 minutes'));
+    assert.ok(regMail.html.includes('Never share your verification code with anyone'));
+    assert.ok(regMail.html.includes('#060913')); // dark navy/black background
+    assert.ok(!regMail.html.includes('<script')); // no JS dependency
+    assert.ok(!regMail.html.includes('<link ')); // no external stylesheet
+    assert.ok(!regMail.html.includes('<img ')); // no broken external image dependency
+    assert.ok(regMail.text.includes('Hi Priyanshu,'));
+    assert.ok(regMail.text.includes(otp));
+    assert.ok(regMail.text.includes('SpaceOne — All In One'));
+
+    // Concurrent duplicate resend requests send ONLY ONE email
+    const userDoc = await User.findOne({ email: 'priyanshu.template@spaceone.edu' });
+    await VerificationToken.updateMany(
+      { userId: userDoc._id, purpose: 'EMAIL_VERIFICATION' },
+      { $set: { lastSentAt: new Date(Date.now() - 65 * 1000) } }
+    );
+    const [r1, r2] = await Promise.all([
+      request
+        .post('/api/v1/auth/request-email-verification')
+        .set('Authorization', `Bearer ${regRes.body.data.accessToken}`)
+        .send({}),
+      request
+        .post('/api/v1/auth/request-email-verification')
+        .set('Authorization', `Bearer ${regRes.body.data.accessToken}`)
+        .send({})
+    ]);
+    const statuses = [r1.status, r2.status].sort();
+    assert.deepEqual(statuses, [200, 429]);
+    assert.equal(outbox.length, 2);
+    assert.ok(outbox[1].html.includes('Verify Your Email Address'));
+
+    // Password reset & reusable transactional templates send through the same single SMTP service
+    const resetRes = await emailService.sendPasswordResetEmail({
+      to: 'priyanshu.template@spaceone.edu',
+      userName: 'Priyanshu Sharma',
+      resetToken: 'reset-tok-xyz',
+      expiryMinutes: 30
+    });
+    assert.equal(resetRes.sent, true);
+    assert.equal(outbox.length, 3);
+    assert.ok(outbox[2].html.includes('Reset Your Password'));
+    assert.ok(outbox[2].html.includes('30 minutes'));
+    assert.ok(outbox[2].html.includes('All In One'));
+
+    // Additional reusable templates (password changed, institution invite, assignment published)
+    const pwChanged = emailTemplates.buildPasswordChangedTemplate({ userName: 'Priyanshu Sharma' });
+    assert.ok(pwChanged.html.includes('Password Changed') && pwChanged.text.includes('Priyanshu'));
+
+    const inv = emailTemplates.buildInstitutionInvitationTemplate({
+      userName: 'Priyanshu Sharma',
+      institutionName: 'Alpha University',
+      role: 'INSTITUTION_TEACHER',
+      inviterName: 'Admin One',
+      inviteUrl: 'https://spaceone.dev/invite/abc'
+    });
+    assert.ok(inv.html.includes('Alpha University') && inv.html.includes('INSTITUTION_TEACHER'));
+
+    const assignRes = await notificationsEmailService.sendAssignmentPublishedEmail({
+      to: 'priyanshu.template@spaceone.edu',
+      userName: 'Priyanshu Sharma',
+      assignmentTitle: 'Graph Algorithms Lab',
+      courseTitle: 'CS301 Algorithms',
+      creatorName: 'Prof. Ada',
+      dueDate: 'Dec 10, 2026',
+      actionUrl: 'https://spaceone.dev/assignments/123'
+    });
+    assert.equal(assignRes.sent, true);
+    assert.equal(outbox.length, 4);
+    assert.ok(outbox[3].html.includes('Graph Algorithms Lab'));
+    assert.ok(outbox[3].html.includes('CS301 Algorithms'));
   });
 });

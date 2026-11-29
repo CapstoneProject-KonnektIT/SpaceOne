@@ -19,6 +19,7 @@ const OTP_RESEND_COOLDOWN_MS = 60 * 1000; // 60 seconds
 const OTP_ACCOUNT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const OTP_ACCOUNT_MAX_SENDS = 5;
 const accountOtpSendLog = new Map();
+const inFlightOtpSends = new Set();
 
 const createAuthError = (message, statusCode, code = null, extras = {}) => {
   const err = new Error(message);
@@ -73,95 +74,112 @@ const issueAndSendVerificationOtp = async ({ user, enforceCooldown = true }) => 
     };
   }
 
-  const now = new Date();
-  const nowMs = now.getTime();
+  const userIdStr = user._id.toString();
+  if (inFlightOtpSends.has(userIdStr)) {
+    throw createAuthError(
+      'A verification email is already being sent. Please wait a moment before retrying.',
+      429,
+      'OTP_RESEND_COOLDOWN',
+      { retryAfterSeconds: Math.ceil(OTP_RESEND_COOLDOWN_MS / 1000) }
+    );
+  }
 
-  // Explicit cleanup of expired verification OTP records alongside TTL index
-  await VerificationToken.deleteMany({
-    purpose: 'EMAIL_VERIFICATION',
-    expiresAt: { $lte: now }
-  });
+  inFlightOtpSends.add(userIdStr);
+  try {
+    const now = new Date();
+    const nowMs = now.getTime();
 
-  if (enforceCooldown) {
-    const latestDoc = await VerificationToken.findOne({
-      userId: user._id,
-      purpose: 'EMAIL_VERIFICATION'
-    }).sort({ createdAt: -1 });
+    // Explicit cleanup of expired verification OTP records alongside TTL index
+    await VerificationToken.deleteMany({
+      purpose: 'EMAIL_VERIFICATION',
+      expiresAt: { $lte: now }
+    });
 
-    if (latestDoc && latestDoc.lastSentAt) {
-      const elapsedMs = nowMs - new Date(latestDoc.lastSentAt).getTime();
-      if (elapsedMs < OTP_RESEND_COOLDOWN_MS) {
-        const retryAfterSeconds = Math.max(1, Math.ceil((OTP_RESEND_COOLDOWN_MS - elapsedMs) / 1000));
-        throw createAuthError(
-          `Please wait ${retryAfterSeconds}s before requesting a new verification code.`,
-          429,
-          'OTP_RESEND_COOLDOWN',
-          { retryAfterSeconds }
-        );
+    if (enforceCooldown) {
+      const latestDoc = await VerificationToken.findOne({
+        userId: user._id,
+        purpose: 'EMAIL_VERIFICATION'
+      }).sort({ createdAt: -1 });
+
+      if (latestDoc && latestDoc.lastSentAt) {
+        const elapsedMs = nowMs - new Date(latestDoc.lastSentAt).getTime();
+        if (elapsedMs < OTP_RESEND_COOLDOWN_MS) {
+          const retryAfterSeconds = Math.max(1, Math.ceil((OTP_RESEND_COOLDOWN_MS - elapsedMs) / 1000));
+          throw createAuthError(
+            `Please wait ${retryAfterSeconds}s before requesting a new verification code.`,
+            429,
+            'OTP_RESEND_COOLDOWN',
+            { retryAfterSeconds }
+          );
+        }
       }
     }
-  }
 
-  const accountLimiter = enforceAndTrackAccountOtpRate(user._id.toString());
+    const accountLimiter = enforceAndTrackAccountOtpRate(userIdStr);
 
-  const otp = generateNumericOtp();
-  const tokenHash = VerificationToken.hashOtp(user._id, 'EMAIL_VERIFICATION', otp);
-  const expiresAt = new Date(nowMs + OTP_EXPIRY_MS);
+    const otp = generateNumericOtp();
+    const tokenHash = VerificationToken.hashOtp(user._id, 'EMAIL_VERIFICATION', otp);
+    const expiresAt = new Date(nowMs + OTP_EXPIRY_MS);
+    const expiryMinutes = Math.round(OTP_EXPIRY_MS / 60000);
 
-  const shouldSendEmail =
-    process.env.NODE_ENV !== 'test' ||
-    emailService.isSmtpConfigured() ||
-    emailService.hasCustomTransporter();
+    const shouldSendEmail =
+      process.env.NODE_ENV !== 'test' ||
+      emailService.isSmtpConfigured() ||
+      emailService.hasCustomTransporter();
 
-  const newTokenDoc = await VerificationToken.create({
-    userId: user._id,
-    purpose: 'EMAIL_VERIFICATION',
-    tokenHash,
-    expiresAt,
-    attempts: 0,
-    maxAttempts: OTP_MAX_ATTEMPTS,
-    lastSentAt: shouldSendEmail ? now : null
-  });
-
-  try {
-    if (shouldSendEmail) {
-      await emailService.sendVerificationOtpEmail({
-        to: user.email,
-        name: user.name,
-        otp,
-        expiresMinutes: 5
-      });
-    }
-  } catch (err) {
-    // Roll back unsent OTP so failed SMTP delivery does not invalidate prior valid state or trigger cooldown
-    await VerificationToken.deleteOne({ _id: newTokenDoc._id });
-    throw err;
-  }
-
-  // Invalidate any prior unused OTPs for this user after new OTP succeeds
-  await VerificationToken.updateMany(
-    {
-      _id: { $ne: newTokenDoc._id },
+    const newTokenDoc = await VerificationToken.create({
       userId: user._id,
       purpose: 'EMAIL_VERIFICATION',
-      usedAt: null
-    },
-    { $set: { usedAt: now } }
-  );
+      tokenHash,
+      expiresAt,
+      attempts: 0,
+      maxAttempts: OTP_MAX_ATTEMPTS,
+      lastSentAt: shouldSendEmail ? now : null
+    });
 
-  if (shouldSendEmail) {
-    accountLimiter.record();
+    try {
+      if (shouldSendEmail) {
+        await emailService.sendVerificationOtpEmail({
+          to: user.email,
+          userName: user.name,
+          name: user.name,
+          otp,
+          expiryMinutes
+        });
+      }
+    } catch (err) {
+      // Roll back unsent OTP so failed SMTP delivery does not invalidate prior valid state or trigger cooldown
+      await VerificationToken.deleteOne({ _id: newTokenDoc._id });
+      throw err;
+    }
+
+    // Invalidate any prior unused OTPs for this user after new OTP succeeds
+    await VerificationToken.updateMany(
+      {
+        _id: { $ne: newTokenDoc._id },
+        userId: user._id,
+        purpose: 'EMAIL_VERIFICATION',
+        usedAt: null
+      },
+      { $set: { usedAt: now } }
+    );
+
+    if (shouldSendEmail) {
+      accountLimiter.record();
+    }
+
+    return {
+      alreadyVerified: false,
+      sent: Boolean(shouldSendEmail),
+      expiresInSeconds: OTP_EXPIRY_MS / 1000,
+      cooldownSeconds: shouldSendEmail ? OTP_RESEND_COOLDOWN_MS / 1000 : 0,
+      message: shouldSendEmail
+        ? 'Verification code sent to your registered email address'
+        : 'Account registered. Configure SMTP to deliver email verification codes.'
+    };
+  } finally {
+    inFlightOtpSends.delete(userIdStr);
   }
-
-  return {
-    alreadyVerified: false,
-    sent: Boolean(shouldSendEmail),
-    expiresInSeconds: OTP_EXPIRY_MS / 1000,
-    cooldownSeconds: shouldSendEmail ? OTP_RESEND_COOLDOWN_MS / 1000 : 0,
-    message: shouldSendEmail
-      ? 'Verification code sent to your registered email address'
-      : 'Account registered. Configure SMTP to deliver email verification codes.'
-  };
 };
 
 /**

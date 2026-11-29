@@ -7,6 +7,13 @@
  */
 
 const nodemailer = require('nodemailer');
+const {
+  buildEmailVerificationTemplate,
+  buildPasswordResetTemplate,
+  buildPasswordChangedTemplate,
+  buildInstitutionInvitationTemplate,
+  buildAssignmentPublishedTemplate
+} = require('../../notifications/templates');
 
 const SIMPLE_EMAIL_REGEX =
   /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
@@ -230,142 +237,88 @@ const verifySmtpConnection = async ({ rawEnv = process.env } = {}) => {
 
 /**
  * Builds the SpaceOne-branded responsive HTML + plain-text email for 6-digit OTP verification.
+ * Delegates to the shared SpaceOne notification template system.
  */
 const buildVerificationOtpEmail = ({
+  userName,
   name = 'SpaceOne User',
   otp,
+  expiryMinutes,
   expiresInMinutes,
-  expiresMinutes
+  expiresMinutes,
+  brandName = 'SpaceOne'
 }) => {
-  const cleanOtp = String(otp || '').trim();
-  if (!/^\d{6}$/.test(cleanOtp)) {
-    throw createEmailError('Invalid OTP format for verification email', 500, 'INVALID_OTP_TEMPLATE');
-  }
-
-  const resolvedMinutes = expiresInMinutes ?? expiresMinutes ?? 5;
-  const safeName = escapeHtml(sanitizeHeaderValue(name || 'SpaceOne User'));
-  const safeOtp = escapeHtml(cleanOtp);
-  const safeMinutes = Number.isFinite(Number(resolvedMinutes)) ? Number(resolvedMinutes) : 5;
-
-  const subject = 'Verify your SpaceOne email address';
-
-  const text = [
-    'SpaceOne — Email Verification',
-    '',
-    `Hi ${sanitizeHeaderValue(name || 'SpaceOne User')},`,
-    '',
-    'Use the six-digit verification code below to confirm your email address on SpaceOne:',
-    '',
-    `    ${cleanOtp}`,
-    '',
-    `This verification code expires in ${safeMinutes} minutes.`,
-    '',
-    'If you did not create a SpaceOne account or request this verification code, please ignore this email. Your account remains secure and no further action is required.',
-    '',
-    '— The SpaceOne Team'
-  ].join('\n');
-
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Verify your SpaceOne email address</title>
-</head>
-<body style="margin:0;padding:0;background-color:#f4f5fb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#17152a;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f4f5fb;padding:28px 14px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:540px;width:100%;background-color:#ffffff;border-radius:16px;border:1px solid #e6e5f2;overflow:hidden;box-shadow:0 8px 24px rgba(23,21,42,0.06);">
-          <tr>
-            <td style="padding:26px 32px;background:linear-gradient(135deg,#6338e8 0%,#4f46e5 100%);text-align:left;">
-              <span style="display:inline-block;padding:5px 12px;background-color:rgba(255,255,255,0.18);border-radius:999px;color:#ffffff;font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;">SpaceOne</span>
-              <h1 style="margin:14px 0 0 0;color:#ffffff;font-size:22px;line-height:1.3;font-weight:700;">Email Verification</h1>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:32px;">
-              <p style="margin:0 0 14px 0;font-size:15px;line-height:1.6;color:#2c2948;">Hi <strong>${safeName}</strong>,</p>
-              <p style="margin:0 0 22px 0;font-size:15px;line-height:1.6;color:#4a4768;">Enter the six-digit verification code below in SpaceOne to verify your email address:</p>
-              <div style="margin:0 0 22px 0;padding:20px 16px;background-color:#f6f5ff;border:1px dashed #815cf4;border-radius:12px;text-align:center;">
-                <span style="display:inline-block;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:32px;font-weight:800;letter-spacing:0.32em;color:#4324b5;padding-left:0.32em;">${safeOtp}</span>
-              </div>
-              <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#5a567a;">
-                <strong>Expiration notice:</strong> This code is valid for <strong>${safeMinutes} minutes</strong> and can only be used once. Never share this code with anyone.
-              </p>
-              <hr style="border:none;border-top:1px solid #ecebf6;margin:24px 0;" />
-              <p style="margin:0;font-size:13px;line-height:1.6;color:#787496;">
-                If you did not request this verification code or sign up for SpaceOne, you can safely ignore this email.
-              </p>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:16px 32px;background-color:#fafafe;border-top:1px solid #ecebf6;text-align:center;font-size:12px;color:#8a86a6;">
-              &copy; ${new Date().getUTCFullYear()} SpaceOne Platform &bull; Unified Learning &amp; Developer Ecosystem
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
-
-  return { subject, text, html };
+  return buildEmailVerificationTemplate({
+    userName: userName || name,
+    otp,
+    expiryMinutes: expiryMinutes ?? expiresInMinutes ?? expiresMinutes ?? 5,
+    brandName
+  });
 };
 
 /**
- * Builds SpaceOne password-reset email template (used when SMTP is configured).
+ * Builds SpaceOne password-reset email template using the shared dark-navy design system.
  */
 const buildPasswordResetEmail = ({
+  userName,
   name = 'SpaceOne User',
   resetUrl,
+  expiryMinutes,
   expiresInMinutes,
-  expiresMinutes
+  expiresMinutes,
+  brandName = 'SpaceOne'
 }) => {
-  const resolvedMinutes = expiresInMinutes ?? expiresMinutes ?? 60;
-  const safeName = escapeHtml(sanitizeHeaderValue(name || 'SpaceOne User'));
-  const safeUrl = escapeHtml(String(resetUrl || ''));
-  const safeMinutes = Number.isFinite(Number(resolvedMinutes)) ? Number(resolvedMinutes) : 60;
+  return buildPasswordResetTemplate({
+    userName: userName || name,
+    resetUrl,
+    expiryMinutes: expiryMinutes ?? expiresInMinutes ?? expiresMinutes ?? 60,
+    brandName
+  });
+};
 
-  const subject = 'Reset your SpaceOne password';
-  const text = [
-    'SpaceOne — Password Reset Request',
-    '',
-    `Hi ${sanitizeHeaderValue(name || 'SpaceOne User')},`,
-    '',
-    'We received a request to reset your SpaceOne password. Open the link below to set a new password:',
-    '',
-    String(resetUrl || ''),
-    '',
-    `This link expires in ${safeMinutes} minutes.`,
-    '',
-    'If you did not request a password reset, please ignore this email.'
-  ].join('\n');
+/**
+ * Generic template sender reusing the single configured Nodemailer SMTP transporter.
+ */
+const sendTemplateEmail = async ({
+  to,
+  template,
+  redactValues = [],
+  errorMessage = 'Failed to send email through SMTP provider',
+  rawEnv = process.env
+}) => {
+  const cleanRecipient = sanitizeHeaderValue(to).toLowerCase();
+  if (!cleanRecipient || !SIMPLE_EMAIL_REGEX.test(cleanRecipient)) {
+    throw createEmailError('A valid recipient email address is required', 400, 'INVALID_RECIPIENT');
+  }
+  if (!template || !template.subject || (!template.html && !template.text)) {
+    throw createEmailError('A valid email template with subject and body is required', 400, 'INVALID_EMAIL_TEMPLATE');
+  }
 
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /></head>
-<body style="margin:0;padding:24px;background-color:#f4f5fb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#17152a;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:540px;margin:0 auto;background:#ffffff;border-radius:16px;border:1px solid #e6e5f2;overflow:hidden;">
-    <tr>
-      <td style="padding:24px 32px;background:#6338e8;color:#ffffff;">
-        <strong style="font-size:18px;">SpaceOne — Password Reset</strong>
-      </td>
-    </tr>
-    <tr>
-      <td style="padding:28px 32px;">
-        <p style="margin:0 0 14px 0;font-size:15px;">Hi <strong>${safeName}</strong>,</p>
-        <p style="margin:0 0 20px 0;font-size:15px;line-height:1.6;color:#4a4768;">Click the button below to choose a new SpaceOne password. This link expires in <strong>${safeMinutes} minutes</strong>.</p>
-        <p style="margin:0 0 22px 0;"><a href="${safeUrl}" style="display:inline-block;padding:12px 22px;background:#6338e8;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;font-size:14px;">Reset Password</a></p>
-        <p style="margin:0;font-size:13px;color:#787496;">If you did not request a password reset, you can safely ignore this email.</p>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
+  const { transporter, config } = resolveTransporter({ rawEnv });
 
-  return { subject, text, html };
+  try {
+    const info = await transporter.sendMail({
+      from: config.formattedFrom,
+      to: cleanRecipient,
+      subject: sanitizeHeaderValue(template.subject),
+      text: template.text || '',
+      html: template.html || ''
+    });
+    return {
+      sent: true,
+      messageId: info?.messageId || null
+    };
+  } catch (err) {
+    const safeReason = sanitizeErrorReason(err.message, [
+      config.pass,
+      config.user,
+      ...(Array.isArray(redactValues) ? redactValues : [])
+    ]);
+    if (process.env.NODE_ENV !== 'test') {
+      console.error(`[SpaceOne Email] Failed to send email: ${safeReason}`);
+    }
+    throw createEmailError(errorMessage, 502, 'EMAIL_DELIVERY_FAILED');
+  }
 };
 
 /**
@@ -373,10 +326,13 @@ const buildPasswordResetEmail = ({
  */
 const sendVerificationOtpEmail = async ({
   to,
+  userName,
   name = 'SpaceOne User',
   otp,
+  expiryMinutes,
   expiresInMinutes,
   expiresMinutes,
+  brandName = 'SpaceOne',
   rawEnv = process.env
 }) => {
   const cleanRecipient = sanitizeHeaderValue(to).toLowerCase();
@@ -384,36 +340,20 @@ const sendVerificationOtpEmail = async ({
     throw createEmailError('A valid recipient email address is required', 400, 'INVALID_RECIPIENT');
   }
 
-  const { subject, text, html } = buildVerificationOtpEmail({
-    name,
+  const template = buildVerificationOtpEmail({
+    userName: userName || name,
     otp,
-    expiresInMinutes: expiresInMinutes ?? expiresMinutes ?? 5
+    expiryMinutes: expiryMinutes ?? expiresInMinutes ?? expiresMinutes ?? 5,
+    brandName
   });
-  const { transporter, config } = resolveTransporter({ rawEnv });
 
-  try {
-    const info = await transporter.sendMail({
-      from: config.formattedFrom,
-      to: cleanRecipient,
-      subject,
-      text,
-      html
-    });
-    return {
-      sent: true,
-      messageId: info?.messageId || null
-    };
-  } catch (err) {
-    const safeReason = sanitizeErrorReason(err.message, [config.pass, config.user, otp]);
-    if (process.env.NODE_ENV !== 'test') {
-      console.error(`[SpaceOne Email] Failed to send verification email: ${safeReason}`);
-    }
-    throw createEmailError(
-      'Failed to send verification email through SMTP provider',
-      502,
-      'EMAIL_DELIVERY_FAILED'
-    );
-  }
+  return sendTemplateEmail({
+    to: cleanRecipient,
+    template,
+    redactValues: [otp],
+    errorMessage: 'Failed to send verification email through SMTP provider',
+    rawEnv
+  });
 };
 
 /**
@@ -421,11 +361,14 @@ const sendVerificationOtpEmail = async ({
  */
 const sendPasswordResetEmail = async ({
   to,
+  userName,
   name = 'SpaceOne User',
   resetToken,
   token,
+  expiryMinutes,
   expiresInMinutes,
   expiresMinutes,
+  brandName = 'SpaceOne',
   rawEnv = process.env
 }) => {
   const cleanRecipient = sanitizeHeaderValue(to).toLowerCase();
@@ -440,36 +383,20 @@ const sendPasswordResetEmail = async ({
     .replace(/\/+$/, '');
   const resetUrl = `${frontendBase}/reset-password?token=${encodeURIComponent(actualToken)}`;
 
-  const { subject, text, html } = buildPasswordResetEmail({
-    name,
+  const template = buildPasswordResetEmail({
+    userName: userName || name,
     resetUrl,
-    expiresInMinutes: expiresInMinutes ?? expiresMinutes ?? 60
+    expiryMinutes: expiryMinutes ?? expiresInMinutes ?? expiresMinutes ?? 60,
+    brandName
   });
-  const { transporter, config } = resolveTransporter({ rawEnv });
 
-  try {
-    const info = await transporter.sendMail({
-      from: config.formattedFrom,
-      to: cleanRecipient,
-      subject,
-      text,
-      html
-    });
-    return {
-      sent: true,
-      messageId: info?.messageId || null
-    };
-  } catch (err) {
-    const safeReason = sanitizeErrorReason(err.message, [config.pass, config.user, actualToken]);
-    if (process.env.NODE_ENV !== 'test') {
-      console.error(`[SpaceOne Email] Failed to send password reset email: ${safeReason}`);
-    }
-    throw createEmailError(
-      'Failed to send password reset email through SMTP provider',
-      502,
-      'EMAIL_DELIVERY_FAILED'
-    );
-  }
+  return sendTemplateEmail({
+    to: cleanRecipient,
+    template,
+    redactValues: [actualToken],
+    errorMessage: 'Failed to send password reset email through SMTP provider',
+    rawEnv
+  });
 };
 
 module.exports = {
@@ -487,6 +414,10 @@ module.exports = {
   verifySmtpConnection,
   buildVerificationOtpEmail,
   buildPasswordResetEmail,
+  buildPasswordChangedTemplate,
+  buildInstitutionInvitationTemplate,
+  buildAssignmentPublishedTemplate,
+  sendTemplateEmail,
   sendVerificationOtpEmail,
   sendPasswordResetEmail
 };

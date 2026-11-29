@@ -19,6 +19,7 @@ const mongoose = require('mongoose');
 const app = require('./app');
 const connectDB = require('./config/database');
 const { initializeCodingModule } = require('./modules/coding');
+const emailService = require('./modules/identity/services/emailService');
 
 const PORT = process.env.PORT || 5000;
 
@@ -46,6 +47,24 @@ const bootstrapServer = async () => {
     console.log(`[SpaceOne Server] Running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
     console.log(`[SpaceOne Server] Health check available at http://localhost:${PORT}/api/health`);
   });
+
+  if (process.env.NODE_ENV !== 'test') {
+    if (emailService.isSmtpConfigured()) {
+      emailService
+        .verifySmtpConnection()
+        .then(() => {
+          const cfg = emailService.getSmtpConfig();
+          console.log(
+            `[SpaceOne Email] SMTP verification service ready (${cfg.host}:${cfg.port}, from=${cfg.fromEmail})`
+          );
+        })
+        .catch((err) => {
+          console.warn(`[SpaceOne Email] SMTP configured but unreachable: ${err.message}`);
+        });
+    } else {
+      console.warn('[SpaceOne Email] SMTP is not configured; email verification delivery disabled.');
+    }
+  }
 
   return serverInstance;
 };
