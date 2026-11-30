@@ -20,12 +20,17 @@ export const buildApiUrl = (url) => {
 
 let inMemoryAccessToken = null;
 let inFlightRefreshPromise = null;
+let activeInstitutionHeader = null;
 
 export const setAccessToken = (token) => {
   inMemoryAccessToken = token;
 };
 
 export const getAccessToken = () => inMemoryAccessToken;
+
+export const setActiveInstitutionHeader = (institutionId) => {
+  activeInstitutionHeader = institutionId ? String(institutionId) : null;
+};
 
 const NO_AUTO_REFRESH_PATHS = new Set([
   '/api/auth/login',
@@ -129,6 +134,10 @@ export const apiRequest = async (url, options = {}) => {
     headers.Authorization = `Bearer ${inMemoryAccessToken}`;
   }
 
+  if (trusted && activeInstitutionHeader && !headers['X-Institution-Id'] && !headers['x-institution-id']) {
+    headers['X-Institution-Id'] = activeInstitutionHeader;
+  }
+
   const fetchOptions = {
     ...options,
     headers,
@@ -173,6 +182,8 @@ export const authAPI = {
   refresh: () => refreshSessionSingleFlight(),
   logout: () => apiRequest('/api/auth/logout', { method: 'POST' }),
   logoutAll: () => apiRequest('/api/auth/logout-all', { method: 'POST' }),
+  forgotPassword: (body) => apiRequest('/api/auth/forgot-password', { method: 'POST', body: JSON.stringify(body) }),
+  resetPassword: (body) => apiRequest('/api/auth/reset-password', { method: 'POST', body: JSON.stringify(body) }),
   getMe: () => apiRequest('/api/auth/me', { method: 'GET' }),
   changePassword: (body) => apiRequest('/api/auth/change-password', { method: 'POST', body: JSON.stringify(body) }),
   requestEmailVerification: (payload = {}) =>
@@ -425,7 +436,29 @@ export const adminAPI = {
 export const userAPI = {
   getProfile: () => apiRequest('/api/users/me', { method: 'GET' }),
   updateProfile: (body) => apiRequest('/api/users/me', { method: 'PATCH', body: JSON.stringify(body) }),
-  getMyMemberships: () => apiRequest('/api/users/me/memberships', { method: 'GET' })
+  getMyMemberships: () => apiRequest('/api/users/me/memberships', { method: 'GET' }),
+  acceptInvitation: (institutionId) =>
+    apiRequest(`/api/institutions/${institutionId}/memberships/accept`, { method: 'POST' })
+};
+
+export const codingPlatformAPI = {
+  listMine: () => apiRequest('/api/v1/profile/coding-platforms', { method: 'GET' }),
+  create: (body) =>
+    apiRequest('/api/v1/profile/coding-platforms', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  update: (id, body) =>
+    apiRequest(`/api/v1/profile/coding-platforms/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body)
+    }),
+  remove: (id) =>
+    apiRequest(`/api/v1/profile/coding-platforms/${id}`, {
+      method: 'DELETE'
+    }),
+  listForUser: (userId) =>
+    apiRequest(`/api/v1/profile/${userId}/coding-platforms`, { method: 'GET' })
 };
 
 export const notificationAPI = {
@@ -457,6 +490,11 @@ export const learningAPI = {
       body: JSON.stringify(body)
     }),
   getLesson: (lessonId) => apiRequest(`/api/v1/lessons/${lessonId}`, { method: 'GET' }),
+  updateLesson: (lessonId, body) =>
+    apiRequest(`/api/v1/lessons/${lessonId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body)
+    }),
 
   // Enrollments & Progress
   enrollCourse: (courseId) =>

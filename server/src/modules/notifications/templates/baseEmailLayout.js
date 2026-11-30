@@ -1,9 +1,9 @@
 /**
  * SpaceOne — Shared Email Layout System
  *
- * Table-based, email-client-compatible HTML + inline CSS layout engineered
- * for Gmail desktop/mobile, Apple Mail, and Outlook without external stylesheets,
- * JavaScript, or external image dependencies.
+ * Clean, minimalist white-canvas SaaS transactional email shell engineered
+ * with table-based layout and inline CSS for Gmail desktop/mobile, Apple Mail,
+ * and Outlook without external stylesheets, JavaScript, or external image dependencies.
  */
 
 const DEFAULT_BRAND_NAME = 'SpaceOne';
@@ -27,7 +27,7 @@ const extractFirstName = (fullName = '') => {
 };
 
 /**
- * Renders the shared dark-navy SpaceOne transactional email shell.
+ * Renders the shared clean white-canvas SpaceOne transactional email shell.
  */
 const renderBaseEmailLayout = ({
   brandName = DEFAULT_BRAND_NAME,
@@ -36,7 +36,7 @@ const renderBaseEmailLayout = ({
   heading = '',
   preheader = '',
   bodyHtml = '',
-  footerNote = 'This is an automated security notification. Please do not reply to this message.'
+  footerNote = 'This is an automated security notification. Please do not reply to this email.'
 }) => {
   const safeBrand = escapeHtml(sanitizeText(brandName || DEFAULT_BRAND_NAME));
   const safeTagline = escapeHtml(sanitizeText(tagline || DEFAULT_BRAND_TAGLINE));
@@ -51,39 +51,39 @@ const renderBaseEmailLayout = ({
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="color-scheme" content="dark light" />
-  <meta name="supported-color-schemes" content="dark light" />
+  <meta name="color-scheme" content="light" />
+  <meta name="supported-color-schemes" content="light" />
   <title>${safeHeading || safeBrand}</title>
 </head>
-<body style="margin:0;padding:0;background-color:#060913;color:#F8FAFC;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;">
+<body style="margin:0;padding:0;background-color:#F8F9FA;color:#202124;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;">
   <!-- Hidden preview preheader -->
-  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#060913;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#F8F9FA;">
     ${safePreheader}
   </div>
 
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;background-color:#060913;margin:0;padding:32px 12px;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;background-color:#F8F9FA;margin:0;padding:36px 12px;">
     <tr>
       <td align="center" style="padding:0;">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;width:100%;background-color:#0D1324;border-radius:16px;border:1px solid #1E2942;overflow:hidden;">
-          <!-- Top electric blue-to-purple accent bar -->
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;width:100%;background-color:#FFFFFF;border-radius:16px;border:1px solid #E5E7EB;overflow:hidden;">
+          <!-- Restrained Stitch Indigo hairline accent -->
           <tr>
-            <td style="height:4px;line-height:4px;font-size:4px;background-color:#4F46E5;background-image:linear-gradient(90deg,#2563EB 0%,#7C3AED 100%);">&nbsp;</td>
+            <td style="height:3px;line-height:3px;font-size:3px;background-color:#4F46E5;background-image:linear-gradient(90deg,#3525CD 0%,#4F46E5 100%);">&nbsp;</td>
           </tr>
 
-          <!-- Text-based SpaceOne Brand Header (zero external image dependency) -->
+          <!-- Clean Text-based SpaceOne Brand Header (zero external image dependency) -->
           <tr>
-            <td style="padding:28px 32px 22px 32px;background-color:#0B1020;background-image:linear-gradient(135deg,#0B1124 0%,#141534 100%);border-bottom:1px solid #1E2942;">
+            <td style="padding:24px 32px 20px 32px;background-color:#FFFFFF;border-bottom:1px solid #F1F3F4;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
                 <tr>
                   <td align="left" valign="middle">
                     <table role="presentation" cellspacing="0" cellpadding="0" border="0">
                       <tr>
                         <td style="padding-right:10px;" valign="middle">
-                          <span style="display:inline-block;width:30px;height:30px;line-height:30px;text-align:center;border-radius:8px;background-color:#3B82F6;background-image:linear-gradient(135deg,#3B82F6 0%,#7C3AED 100%);color:#FFFFFF;font-size:15px;font-weight:800;letter-spacing:0.02em;">S1</span>
+                          <span style="display:inline-block;width:30px;height:30px;line-height:30px;text-align:center;border-radius:8px;background-color:#4F46E5;background-image:linear-gradient(135deg,#3525CD 0%,#4F46E5 100%);color:#FFFFFF;font-size:14px;font-weight:700;letter-spacing:0.02em;">S1</span>
                         </td>
                         <td valign="middle">
-                          <div style="font-size:20px;line-height:1.15;font-weight:800;letter-spacing:-0.01em;color:#FFFFFF;">${safeBrand}</div>
-                          <div style="font-size:11px;line-height:1.3;font-weight:600;letter-spacing:0.16em;text-transform:uppercase;color:#93C5FD;margin-top:2px;">${safeTagline}</div>
+                          <div style="font-size:18px;line-height:1.15;font-weight:700;letter-spacing:-0.02em;color:#202124;">${safeBrand}</div>
+                          <div style="font-size:10px;line-height:1.3;font-weight:600;letter-spacing:0.14em;text-transform:uppercase;color:#5F6368;margin-top:2px;">${safeTagline}</div>
                         </td>
                       </tr>
                     </table>
@@ -91,7 +91,7 @@ const renderBaseEmailLayout = ({
                   ${
                     safeEyebrow
                       ? `<td align="right" valign="middle">
-                    <span style="display:inline-block;padding:5px 11px;border-radius:999px;background-color:#17203A;border:1px solid #2D3D66;color:#C4B5FD;font-size:11px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;">${safeEyebrow}</span>
+                    <span style="display:inline-block;padding:4px 10px;border-radius:999px;background-color:#F1F3F4;border:1px solid #E0E3E7;color:#3C4043;font-size:11px;font-weight:600;letter-spacing:0.03em;">${safeEyebrow}</span>
                   </td>`
                       : ''
                   }
@@ -102,26 +102,26 @@ const renderBaseEmailLayout = ({
 
           <!-- Main Content -->
           <tr>
-            <td style="padding:32px 32px 28px 32px;background-color:#0D1324;">
+            <td style="padding:32px 32px 28px 32px;background-color:#FFFFFF;">
               ${
                 safeHeading
-                  ? `<h1 style="margin:0 0 18px 0;font-size:24px;line-height:1.3;font-weight:700;letter-spacing:-0.015em;color:#FFFFFF;">${safeHeading}</h1>`
+                  ? `<h1 style="margin:0 0 16px 0;font-size:22px;line-height:1.3;font-weight:700;letter-spacing:-0.02em;color:#202124;">${safeHeading}</h1>`
                   : ''
               }
               ${bodyHtml}
             </td>
           </tr>
 
-          <!-- Footer -->
+          <!-- Clean Minimal Footer -->
           <tr>
-            <td style="padding:20px 32px 24px 32px;background-color:#090E1B;border-top:1px solid #1B253E;text-align:center;">
-              <div style="font-size:13px;font-weight:700;color:#E2E8F0;letter-spacing:0.02em;margin-bottom:6px;">
+            <td style="padding:20px 32px 24px 32px;background-color:#F8F9FA;border-top:1px solid #ECEFF1;text-align:center;">
+              <div style="font-size:12px;font-weight:600;color:#3C4043;letter-spacing:0.01em;margin-bottom:6px;">
                 ${safeBrand} &mdash; ${safeTagline}
               </div>
-              <div style="font-size:12px;line-height:1.5;color:#94A3B8;margin-bottom:8px;">
+              <div style="font-size:12px;line-height:1.5;color:#5F6368;margin-bottom:6px;">
                 ${safeFooterNote}
               </div>
-              <div style="font-size:11px;line-height:1.4;color:#64748B;">
+              <div style="font-size:11px;line-height:1.4;color:#80868B;">
                 &copy; ${currentYear} ${safeBrand}. All rights reserved.
               </div>
             </td>

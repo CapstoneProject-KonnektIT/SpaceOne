@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { adminAPI } from '../../services/api';
+import { formatRoleLabel, formatStatusLabel } from '../../utils/formatters';
+import PaginationBar from '../../components/ui/PaginationBar';
 import {
   AdminSkeleton,
   AdminToast,
@@ -59,10 +61,10 @@ const AdminMembershipsPage = () => {
             onChange={(e) => setFilters((f) => ({ ...f, role: e.target.value, page: 1 }))}
           >
             <option value="">All Roles</option>
-            <option value="STUDENT">STUDENT</option>
-            <option value="INSTITUTION_MODERATOR">INSTITUTION_MODERATOR</option>
-            <option value="INSTITUTION_TEACHER">INSTITUTION_TEACHER</option>
-            <option value="INSTITUTION_ADMIN">INSTITUTION_ADMIN</option>
+            <option value="STUDENT">Student</option>
+            <option value="INSTITUTION_MODERATOR">Moderator</option>
+            <option value="INSTITUTION_TEACHER">Teacher</option>
+            <option value="INSTITUTION_ADMIN">Institution Admin</option>
           </select>
           <select
             className="adm-select"
@@ -70,11 +72,11 @@ const AdminMembershipsPage = () => {
             onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value, page: 1 }))}
           >
             <option value="">All Statuses</option>
-            <option value="ACTIVE">ACTIVE</option>
-            <option value="INVITED">INVITED</option>
-            <option value="SUSPENDED">SUSPENDED</option>
-            <option value="COMPLETED">COMPLETED</option>
-            <option value="REMOVED">REMOVED</option>
+            <option value="ACTIVE">Active</option>
+            <option value="INVITED">Invited</option>
+            <option value="SUSPENDED">Suspended</option>
+            <option value="COMPLETED">Completed</option>
+            <option value="REMOVED">Removed</option>
           </select>
         </div>
 
@@ -112,35 +114,21 @@ const AdminMembershipsPage = () => {
                           </Link>
                         ) : '—'}
                       </td>
-                      <td><span className="adm-badge adm-badge-accent">{m.role}</span></td>
-                      <td><span className={`adm-badge ${statusBadgeClass(m.status)}`}>{m.status}</span></td>
+                      <td><span className="adm-badge adm-badge-accent">{formatRoleLabel(m.role)}</span></td>
+                      <td><span className={`adm-badge ${statusBadgeClass(m.status)}`}>{formatStatusLabel(m.status)}</span></td>
                       <td>{formatDateTime(m.updatedAt)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <div className="adm-pagination">
-              <span>Page {meta.page} of {meta.pages}</span>
-              <div style={{ display: 'flex', gap: '0.4rem' }}>
-                <button
-                  type="button"
-                  className="adm-btn adm-btn-sm"
-                  disabled={meta.page <= 1}
-                  onClick={() => setFilters((f) => ({ ...f, page: f.page - 1 }))}
-                >
-                  Previous
-                </button>
-                <button
-                  type="button"
-                  className="adm-btn adm-btn-sm"
-                  disabled={meta.page >= meta.pages}
-                  onClick={() => setFilters((f) => ({ ...f, page: f.page + 1 }))}
-                >
-                  Next
-                </button>
-              </div>
-            </div>
+            <PaginationBar
+              variant="admin"
+              page={meta.page}
+              pages={meta.pages}
+              total={meta.total}
+              onPageChange={(nextPage) => setFilters((f) => ({ ...f, page: nextPage }))}
+            />
           </>
         )}
       </div>

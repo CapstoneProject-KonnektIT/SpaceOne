@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { adminAPI } from '../../services/api';
+import { formatRoleLabel, formatStatusLabel } from '../../utils/formatters';
 import { AdminSkeleton, AdminToast } from '../../components/admin/AdminUI';
 
 const AdminRolesPage = () => {
@@ -81,12 +82,10 @@ const AdminRolesPage = () => {
                 <thead>
                   <tr>
                     <th>Role</th>
-                    <th>Type</th>
                     <th>Scope</th>
                     <th>Hierarchy Rank</th>
                     <th>Assigned Users</th>
                     <th>Permissions</th>
-                    <th>Protection</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -101,24 +100,19 @@ const AdminRolesPage = () => {
                       }}
                     >
                       <td>
-                        <div style={{ fontWeight: 700 }}>{r.label}</div>
-                        <code style={{ fontSize: '0.75rem', color: 'var(--adm-text-muted)' }}>{r.key}</code>
+                        <div style={{ fontWeight: 700 }}>{r.label || formatRoleLabel(r.key)}</div>
                       </td>
-                      <td><span className="adm-badge">{r.type}</span></td>
-                      <td>{r.scope}</td>
+                      <td>
+                        <span className="adm-badge">{formatStatusLabel(r.scope || r.type)}</span>
+                      </td>
                       <td>{r.hierarchyRank}</td>
                       <td><strong>{r.assignedUsersCount}</strong></td>
                       <td>
                         {r.wildcard ? (
-                          <span className="adm-badge adm-badge-accent">All ({r.permissionCount}+ Wildcard)</span>
+                          <span className="adm-badge adm-badge-accent">Full Access ({r.permissionCount}+)</span>
                         ) : (
                           r.permissionCount
                         )}
-                      </td>
-                      <td>
-                        <span className="adm-badge adm-badge-success">
-                          {r.systemProtected ? 'System Protected' : 'Custom'}
-                        </span>
                       </td>
                     </tr>
                   ))}
@@ -134,7 +128,7 @@ const AdminRolesPage = () => {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.85rem' }}>
                 <div>
                   <h2 style={{ margin: 0, fontSize: '1.1rem' }}>
-                    {roleDetail.label} (<code>{roleDetail.key}</code>)
+                    {roleDetail.label || formatRoleLabel(roleDetail.key)}
                   </h2>
                   <p style={{ margin: '0.25rem 0 0', fontSize: '0.84rem', color: 'var(--adm-text-muted)' }}>
                     {roleDetail.description}
@@ -142,11 +136,11 @@ const AdminRolesPage = () => {
                 </div>
                 <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
                   {roleDetail.wildcard && (
-                    <span className="adm-badge adm-badge-accent">Central Super Admin Wildcard</span>
+                    <span className="adm-badge adm-badge-accent">Full Platform Access</span>
                   )}
                   {(roleDetail.inheritsFrom || []).length > 0 && (
                     <span className="adm-badge">
-                      Inherits: {roleDetail.inheritsFrom.join(', ')}
+                      Inherits: {roleDetail.inheritsFrom.map(formatRoleLabel).join(', ')}
                     </span>
                   )}
                 </div>

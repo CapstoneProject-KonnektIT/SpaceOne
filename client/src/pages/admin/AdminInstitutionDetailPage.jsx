@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { Users, BookOpen, FileCheck2, Code2, UserPlus, GraduationCap } from 'lucide-react';
 import { adminAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { usePermission } from '../../hooks/usePermission';
 import { useRole } from '../../hooks/useRole';
 import { PERMISSIONS } from '../../constants/rbac';
+import { isSafeExternalUrl } from '../../utils/codingProfileLinks';
+import {
+  formatAuditAction,
+  formatRoleLabel,
+  formatStatusLabel
+} from '../../utils/formatters';
 import {
   AdminConfirmModal,
   AdminSkeleton,
@@ -17,14 +24,18 @@ import {
 const TABS = [
   { key: 'overview', label: 'Overview' },
   { key: 'members', label: 'Members' },
-  { key: 'invitations', label: 'Invitations' },
   { key: 'documents', label: 'Documents' },
-  { key: 'verification', label: 'Verification History' },
   { key: 'customFields', label: 'Custom Fields' },
-  { key: 'analytics', label: 'Analytics' },
-  { key: 'settings', label: 'Settings' },
-  { key: 'audit', label: 'Audit Activity' }
+  { key: 'settings', label: 'Settings & Audit' }
 ];
+
+const normalizeInitialTab = (tab) => {
+  if (tab === 'invitations') return 'members';
+  if (tab === 'analytics') return 'overview';
+  if (tab === 'verification') return 'documents';
+  if (tab === 'audit') return 'settings';
+  return tab || 'overview';
+};
 
 const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = false }) => {
   const { institutionId: routeInstId } = useParams();
@@ -37,7 +48,10 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
     ? activeInstitutionId || adminScopes[0]?.institutionId || ''
     : routeInstId;
 
-  const [activeTab, setActiveTab] = useState(defaultTab);
+  const [activeTab, setActiveTab] = useState(() => normalizeInitialTab(defaultTab));
+  const [memberFilter, setMemberFilter] = useState(() =>
+    defaultTab === 'invitations' ? 'INVITED' : 'ALL'
+  );
   const [detail, setDetail] = useState(null);
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -58,10 +72,18 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
 
   const [modalState, setModalState] = useState({ open: false });
   const [modalBusy, setModalBusy] = useState(false);
+  const [previewDoc, setPreviewDoc] = useState(null);
+  const [prevDefaultTab, setPrevDefaultTab] = useState(defaultTab);
 
-  useEffect(() => {
-    setActiveTab(defaultTab);
-  }, [defaultTab]);
+  if (defaultTab !== prevDefaultTab) {
+    setPrevDefaultTab(defaultTab);
+    setActiveTab(normalizeInitialTab(defaultTab));
+    if (defaultTab === 'invitations') {
+      setMemberFilter('INVITED');
+    } else if (defaultTab === 'members') {
+      setMemberFilter('ALL');
+    }
+  }
 
   const loadInstitution = useCallback(async () => {
     if (!institutionId) {
@@ -98,6 +120,7 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
   const canSuspend = hasPermission(PERMISSIONS.INSTITUTIONS_SUSPEND);
   const canUpdate = hasPermission(PERMISSIONS.INSTITUTIONS_UPDATE, institutionId);
   const canManageMembers = hasPermission(PERMISSIONS.INSTITUTIONS_MANAGE_MEMBERS, institutionId);
+  const canManageDocuments = hasPermission(PERMISSIONS.INSTITUTIONS_MANAGE_DOCUMENTS, institutionId);
 
   const handleAddMember = async (e) => {
     e.preventDefault();
@@ -147,7 +170,7 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
     return (
       <div className="adm-card">
         <div className="adm-empty">
-          No active institution scope selected. Only verified INSTITUTION_ADMIN members may manage an institution here.
+          No active institution scope selected. Only verified Institution Administrators may manage an institution here.
         </div>
       </div>
     );
@@ -164,6 +187,11 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
   }
 
   const inst = detail.institution;
+  const filteredMembers =
+    memberFilter === 'ALL'
+      ? members
+      : members.filter((m) => String(m.status || '').toUpperCase() === memberFilter);
+  const pendingInvitations = detail.invitations || [];
 
   return (
     <div>
@@ -176,27 +204,35 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
           )}
           <h1 className="adm-page-title" style={{ marginTop: '0.2rem' }}>{inst.name}</h1>
           <p className="adm-page-sub">
-            Slug: <code>{inst.slug}</code> • Type: {inst.institutionType} • ID: <code>{inst._id}</code>
+            {formatStatusLabel(inst.institutionType)} • <code>{inst.slug}</code>
           </p>
         </div>
         <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
-          <span className={`adm-badge ${statusBadgeClass(inst.status)}`}>{inst.status}</span>
+          <span className={`adm-badge ${statusBadgeClass(inst.status)}`}>{formatStatusLabel(inst.status)}</span>
           <span className={`adm-badge ${statusBadgeClass(inst.verificationStatus)}`}>
-            {inst.verificationStatus}
+            {formatStatusLabel(inst.verificationStatus)}
           </span>
           {canApprove && inst.verificationStatus !== 'VERIFIED' && (
             <button
               type="button"
               className="adm-btn adm-btn-primary adm-btn-sm"
-              onClick={async () => {
-                try {
-                  await adminAPI.approveInstitution(institutionId, 'Approved via Admin Center');
-                  setToast({ type: 'success', text: 'Institution approved.' });
-                  await loadInstitution();
-                } catch (err) {
-                  setToast({ type: 'error', text: err.message });
-                }
-              }}
+              onClick={() =>
+                setModalState({
+                  open: true,
+                  title: 'Approve Institution',
+                  message: `Approve and mark "${inst.name}" as verified?`,
+                  confirmLabel: 'Approve Institution',
+                  danger: false,
+                  requireReason: false,
+                  onExecute: async (reason) => {
+                    await adminAPI.approveInstitution(
+                      institutionId,
+                      reason || 'Approved via Admin Center'
+                    );
+                    setToast({ type: 'success', text: 'Institution approved.' });
+                  }
+                })
+              }
             >
               Approve
             </button>
@@ -267,51 +303,135 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
 
       <AdminToast toast={toast} onDismiss={() => setToast(null)} />
 
-      <div className="adm-tabs" role="tablist">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === t.key}
-            className={`adm-tab ${activeTab === t.key ? 'active' : ''}`}
-            onClick={() => setActiveTab(t.key)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {!scopedPortal && (
+        <div className="adm-tabs" role="tablist">
+          {TABS.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === t.key}
+              className={`adm-tab ${activeTab === t.key ? 'active' : ''}`}
+              onClick={() => setActiveTab(t.key)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {activeTab === 'overview' && (
         <>
           <div className="adm-stat-grid">
-            <AdminStatCard label="Total Members" value={detail.memberCounts.totalMembers} subtitle={`${detail.memberCounts.activeMembers} active`} />
-            <AdminStatCard label="Students" value={detail.memberCounts.students} />
-            <AdminStatCard label="Teachers" value={detail.memberCounts.teachers} />
-            <AdminStatCard label="Moderators" value={detail.memberCounts.moderators} />
-            <AdminStatCard label="Inst. Admins" value={detail.memberCounts.institutionAdmins} />
-            <AdminStatCard label="Pending Invites" value={detail.memberCounts.invitedMembers} />
+            <AdminStatCard
+              label="Active Members"
+              value={detail.memberCounts.activeMembers}
+              subtitle={`${detail.memberCounts.totalMembers} total • ${detail.memberCounts.invitedMembers} invited`}
+              icon={Users}
+            />
+            <AdminStatCard
+              label="Students & Faculty"
+              value={detail.memberCounts.students}
+              subtitle={`${detail.memberCounts.teachers} teachers • ${detail.memberCounts.moderators} mods`}
+              icon={GraduationCap}
+            />
+            <AdminStatCard
+              label="Institution Courses"
+              value={detail.analytics?.courses ?? 0}
+              subtitle={`${detail.analytics?.enrollments ?? 0} active enrollments`}
+              icon={BookOpen}
+            />
+            <AdminStatCard
+              label="Coding & Exams"
+              value={detail.analytics?.codingSubmissions ?? 0}
+              subtitle={`${detail.analytics?.codingProblems ?? 0} problems • ${detail.analytics?.exams ?? 0} exams`}
+              icon={Code2}
+            />
           </div>
-          <div className="adm-card">
-            <h3 className="adm-card-title">Institution Summary</h3>
-            <p style={{ margin: '0 0 0.5rem', fontSize: '0.86rem' }}>
-              {inst.description || 'No description provided.'}
-            </p>
-            <div style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>
-              Website: {inst.website || '—'} • Created: {formatDateTime(inst.createdAt)} • Approved: {formatDateTime(inst.approvedAt)}
-            </div>
-            {inst.suspensionReason && (
-              <div className="adm-alert adm-alert-error" style={{ marginTop: '0.75rem', marginBottom: 0 }}>
-                Suspension reason: {inst.suspensionReason}
+
+          <div className="adm-grid-2">
+            <div className="adm-card">
+              <h3 className="adm-card-title">Role Distribution</h3>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '0.75rem' }}>
+                <div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>Students</div>
+                  <div style={{ fontSize: '1.25rem', fontWeight: 700 }}>{detail.memberCounts.students}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>Teachers</div>
+                  <div style={{ fontSize: '1.25rem', fontWeight: 700 }}>{detail.memberCounts.teachers}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>Moderators</div>
+                  <div style={{ fontSize: '1.25rem', fontWeight: 700 }}>{detail.memberCounts.moderators}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>Admins</div>
+                  <div style={{ fontSize: '1.25rem', fontWeight: 700 }}>{detail.memberCounts.institutionAdmins}</div>
+                </div>
               </div>
-            )}
+              <div style={{ marginTop: '0.9rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="adm-btn adm-btn-sm"
+                  onClick={() => setActiveTab('members')}
+                >
+                  <UserPlus size={14} />
+                  <span>Manage Members</span>
+                </button>
+                <button
+                  type="button"
+                  className="adm-btn adm-btn-sm"
+                  onClick={() => setActiveTab('documents')}
+                >
+                  <FileCheck2 size={14} />
+                  <span>Documents ({(detail.documents || []).length})</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="adm-card">
+              <h3 className="adm-card-title">Institution Summary</h3>
+              <p style={{ margin: '0 0 0.6rem', fontSize: '0.88rem', lineHeight: 1.55 }}>
+                {inst.description || 'No description provided for this institution.'}
+              </p>
+              <div style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                <span>Website: {inst.website || '—'}</span>
+                <span>Created: {formatDateTime(inst.createdAt)}</span>
+                <span>Approved: {formatDateTime(inst.approvedAt)}</span>
+              </div>
+              {inst.suspensionReason && (
+                <div className="adm-alert adm-alert-error" style={{ marginTop: '0.75rem', marginBottom: 0 }}>
+                  Suspension reason: {inst.suspensionReason}
+                </div>
+              )}
+            </div>
           </div>
         </>
       )}
 
       {activeTab === 'members' && (
         <div className="adm-card">
-          <h3 className="adm-card-title">Institution Members ({members.length})</h3>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
+            <h3 className="adm-card-title" style={{ margin: 0 }}>Institution Members ({members.length})</h3>
+            <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+              {[
+                { key: 'ALL', label: `All (${members.length})` },
+                { key: 'ACTIVE', label: `Active (${members.filter((m) => m.status === 'ACTIVE').length})` },
+                { key: 'INVITED', label: `Invited (${pendingInvitations.length || members.filter((m) => m.status === 'INVITED').length})` }
+              ].map((pill) => (
+                <button
+                  key={pill.key}
+                  type="button"
+                  className={`adm-btn adm-btn-sm ${memberFilter === pill.key ? 'adm-btn-primary' : ''}`}
+                  onClick={() => setMemberFilter(pill.key)}
+                >
+                  {pill.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {canManageMembers && (
             <form onSubmit={handleAddMember} className="adm-toolbar">
               <input
@@ -324,10 +444,10 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
                 onChange={(e) => setMemberEmail(e.target.value)}
               />
               <select className="adm-select" value={memberRole} onChange={(e) => setMemberRole(e.target.value)}>
-                <option value="STUDENT">STUDENT</option>
-                <option value="INSTITUTION_MODERATOR">INSTITUTION_MODERATOR</option>
-                <option value="INSTITUTION_TEACHER">INSTITUTION_TEACHER</option>
-                {isPlatformAdmin && <option value="INSTITUTION_ADMIN">INSTITUTION_ADMIN</option>}
+                <option value="STUDENT">Student</option>
+                <option value="INSTITUTION_MODERATOR">Moderator</option>
+                <option value="INSTITUTION_TEACHER">Teacher</option>
+                {isPlatformAdmin && <option value="INSTITUTION_ADMIN">Institution Admin</option>}
               </select>
               <select className="adm-select" value={memberMode} onChange={(e) => setMemberMode(e.target.value)}>
                 <option value="INVITED">Send Invitation</option>
@@ -337,8 +457,12 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
             </form>
           )}
 
-          {members.length === 0 ? (
-            <div className="adm-empty">No members in this institution yet.</div>
+          {filteredMembers.length === 0 ? (
+            <div className="adm-empty">
+              {memberFilter === 'INVITED'
+                ? 'No pending invitations.'
+                : 'No members match this filter.'}
+            </div>
           ) : (
             <div className="adm-table-wrap">
               <table className="adm-table">
@@ -347,12 +471,12 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
                     <th>User</th>
                     <th>Role</th>
                     <th>Status</th>
-                    <th>Joined</th>
+                    <th>{memberFilter === 'INVITED' ? 'Invited' : 'Joined'}</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {members.map((m) => (
+                  {filteredMembers.map((m) => (
                     <tr key={m._id}>
                       <td>
                         <div style={{ fontWeight: 600 }}>{m.userId?.name || 'Unknown'}</div>
@@ -369,19 +493,19 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
                               setRoleDrafts((prev) => ({ ...prev, [m._id]: e.target.value }))
                             }
                           >
-                            <option value="STUDENT">STUDENT</option>
-                            <option value="INSTITUTION_MODERATOR">INSTITUTION_MODERATOR</option>
-                            <option value="INSTITUTION_TEACHER">INSTITUTION_TEACHER</option>
+                            <option value="STUDENT">Student</option>
+                            <option value="INSTITUTION_MODERATOR">Moderator</option>
+                            <option value="INSTITUTION_TEACHER">Teacher</option>
                             {(isPlatformAdmin || m.role === 'INSTITUTION_ADMIN') && (
-                              <option value="INSTITUTION_ADMIN">INSTITUTION_ADMIN</option>
+                              <option value="INSTITUTION_ADMIN">Institution Admin</option>
                             )}
                           </select>
                         ) : (
-                          <span className="adm-badge adm-badge-accent">{m.role}</span>
+                          <span className="adm-badge adm-badge-accent">{formatRoleLabel(m.role)}</span>
                         )}
                       </td>
                       <td>
-                        <span className={`adm-badge ${statusBadgeClass(m.status)}`}>{m.status}</span>
+                        <span className={`adm-badge ${statusBadgeClass(m.status)}`}>{formatStatusLabel(m.status)}</span>
                       </td>
                       <td>{formatDateTime(m.joinedAt || m.createdAt)}</td>
                       <td>
@@ -395,7 +519,7 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
                                 setModalState({
                                   open: true,
                                   title: 'Confirm Member Role Change',
-                                  message: `Update ${m.userId?.email} to ${roleDrafts[m._id] || m.role}?`,
+                                  message: `Update ${m.userId?.email} to ${formatRoleLabel(roleDrafts[m._id] || m.role)}?`,
                                   confirmLabel: 'Update Role',
                                   requireReason: true,
                                   onExecute: async (reason) => {
@@ -445,122 +569,151 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
         </div>
       )}
 
-      {activeTab === 'invitations' && (
-        <div className="adm-card">
-          <h3 className="adm-card-title">Pending Invitations ({detail.invitations?.length || 0})</h3>
-          {(detail.invitations || []).length === 0 ? (
-            <div className="adm-empty">No pending invitations.</div>
-          ) : (
-            <div className="adm-table-wrap">
-              <table className="adm-table">
-                <thead>
-                  <tr>
-                    <th>Invitee</th>
-                    <th>Role</th>
-                    <th>Invited By</th>
-                    <th>Sent</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {detail.invitations.map((inv) => (
-                    <tr key={inv._id}>
-                      <td>{inv.userId?.name} ({inv.userId?.email})</td>
-                      <td><span className="adm-badge adm-badge-accent">{inv.role}</span></td>
-                      <td>{inv.invitedBy?.email || '—'}</td>
-                      <td>{formatDateTime(inv.createdAt)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
-
       {activeTab === 'documents' && (
-        <div className="adm-card">
-          <h3 className="adm-card-title">Institution Verification Documents ({detail.documents?.length || 0})</h3>
-          {(detail.documents || []).length === 0 ? (
-            <div className="adm-empty">No tenant verification documents linked to this institution slug.</div>
-          ) : (
-            <div className="adm-table-wrap">
-              <table className="adm-table">
-                <thead>
-                  <tr>
-                    <th>Document Type</th>
-                    <th>Status</th>
-                    <th>Uploaded By</th>
-                    <th>Uploaded</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {detail.documents.map((d) => (
-                    <tr key={d._id}>
-                      <td>{d.documentTypeId?.name || 'Document'}</td>
-                      <td><span className={`adm-badge ${statusBadgeClass(d.verificationStatus)}`}>{d.verificationStatus}</span></td>
-                      <td>{d.uploadedBy?.email || '—'}</td>
-                      <td>{formatDateTime(d.createdAt)}</td>
-                      <td>
-                        {d.verificationStatus === 'pending' && (
-                          <button
-                            type="button"
-                            className="adm-btn adm-btn-sm adm-btn-primary"
-                            onClick={async () => {
-                              try {
-                                await adminAPI.reviewDocument(d._id, { decision: 'verified' });
-                                setToast({ type: 'success', text: 'Document verified.' });
-                                await loadInstitution();
-                              } catch (err) {
-                                setToast({ type: 'error', text: err.message });
-                              }
-                            }}
-                          >
-                            Verify
-                          </button>
-                        )}
-                      </td>
+        <>
+          <div className="adm-card">
+            <h3 className="adm-card-title">Institution Verification Documents ({detail.documents?.length || 0})</h3>
+            {(detail.documents || []).length === 0 ? (
+              <div className="adm-empty">No tenant verification documents linked to this institution yet.</div>
+            ) : (
+              <div className="adm-table-wrap">
+                <table className="adm-table">
+                  <thead>
+                    <tr>
+                      <th>Document Type</th>
+                      <th>File</th>
+                      <th>Status</th>
+                      <th>Uploaded By</th>
+                      <th>Uploaded</th>
+                      {canManageDocuments && <th>Actions</th>}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
+                  </thead>
+                  <tbody>
+                    {detail.documents.map((d) => {
+                      const hasHttpFile = isSafeExternalUrl(d.fileReference);
+                      return (
+                        <tr key={d._id}>
+                          <td>{d.documentTypeId?.name || 'Document'}</td>
+                          <td>
+                            <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                className="adm-btn adm-btn-sm"
+                                onClick={() => setPreviewDoc(d)}
+                              >
+                                Preview
+                              </button>
+                              {hasHttpFile && (
+                                <a
+                                  href={d.fileReference}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="adm-btn adm-btn-sm"
+                                >
+                                  Open ↗
+                                </a>
+                              )}
+                            </div>
+                          </td>
+                          <td><span className={`adm-badge ${statusBadgeClass(d.verificationStatus)}`}>{formatStatusLabel(d.verificationStatus)}</span></td>
+                          <td>{d.uploadedBy?.email || '—'}</td>
+                          <td>{formatDateTime(d.createdAt)}</td>
+                          {canManageDocuments && (
+                            <td>
+                              {d.verificationStatus === 'pending' && (
+                                <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                                  <button
+                                    type="button"
+                                    className="adm-btn adm-btn-sm adm-btn-primary"
+                                    onClick={() =>
+                                      setModalState({
+                                        open: true,
+                                        title: 'Verify Document',
+                                        message: `Verify "${d.documentTypeId?.name || 'this document'}" for ${inst.name}?`,
+                                        confirmLabel: 'Verify Document',
+                                        danger: false,
+                                        requireReason: false,
+                                        onExecute: async () => {
+                                          await adminAPI.reviewDocument(d._id, { decision: 'verified' });
+                                          setToast({ type: 'success', text: 'Document verified.' });
+                                        }
+                                      })
+                                    }
+                                  >
+                                    Verify
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="adm-btn adm-btn-sm adm-btn-danger"
+                                    onClick={() =>
+                                      setModalState({
+                                        open: true,
+                                        title: 'Reject Document',
+                                        message: `Provide a rejection reason for "${d.documentTypeId?.name || 'this document'}".`,
+                                        confirmLabel: 'Reject Document',
+                                        danger: true,
+                                        requireReason: true,
+                                        onExecute: async (reason) => {
+                                          await adminAPI.reviewDocument(d._id, {
+                                            decision: 'rejected',
+                                            rejectionReason: reason
+                                          });
+                                          setToast({ type: 'success', text: 'Document rejected with reason recorded.' });
+                                        }
+                                      })
+                                    }
+                                  >
+                                    Reject
+                                  </button>
+                                </div>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
 
-      {activeTab === 'verification' && (
-        <div className="adm-card">
-          <h3 className="adm-card-title">Verification History</h3>
-          {(detail.verificationHistory || []).length === 0 ? (
-            <div className="adm-empty">No document verification history records yet.</div>
-          ) : (
-            <div className="adm-table-wrap">
-              <table className="adm-table">
-                <thead>
-                  <tr>
-                    <th>Action</th>
-                    <th>Transition</th>
-                    <th>Reviewer</th>
-                    <th>Remarks</th>
-                    <th>Timestamp</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {detail.verificationHistory.map((h) => (
-                    <tr key={h._id}>
-                      <td><code>{h.action}</code></td>
-                      <td>{h.previousStatus || '—'} → {h.newStatus || '—'}</td>
-                      <td>{h.performedBy?.email || '—'}</td>
-                      <td>{h.remarks || '—'}</td>
-                      <td>{formatDateTime(h.createdAt)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <details className="adm-card">
+            <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: '0.92rem' }}>
+              Verification History ({detail.verificationHistory?.length || 0})
+            </summary>
+            <div style={{ marginTop: '0.75rem' }}>
+              {(detail.verificationHistory || []).length === 0 ? (
+                <div className="adm-empty">No document verification history records yet.</div>
+              ) : (
+                <div className="adm-table-wrap">
+                  <table className="adm-table">
+                    <thead>
+                      <tr>
+                        <th>Action</th>
+                        <th>Transition</th>
+                        <th>Reviewer</th>
+                        <th>Remarks</th>
+                        <th>Timestamp</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {detail.verificationHistory.map((h) => (
+                        <tr key={h._id}>
+                          <td>{formatAuditAction(h.action)}</td>
+                          <td>{formatStatusLabel(h.previousStatus)} → {formatStatusLabel(h.newStatus)}</td>
+                          <td>{h.performedBy?.email || '—'}</td>
+                          <td>{h.remarks || '—'}</td>
+                          <td>{formatDateTime(h.createdAt)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
-          )}
-        </div>
+          </details>
+        </>
       )}
 
       {activeTab === 'customFields' && (
@@ -585,121 +738,154 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
                     <tr key={cf._id}>
                       <td>{cf.name}</td>
                       <td><code>{cf.key}</code></td>
-                      <td>{cf.scope}</td>
-                      <td><span className="adm-badge">{cf.ownerScope}</span></td>
-                      <td>{cf.fieldType}</td>
+                      <td>{formatStatusLabel(cf.scope)}</td>
+                      <td><span className="adm-badge">{formatStatusLabel(cf.ownerScope)}</span></td>
+                      <td>{formatStatusLabel(cf.fieldType)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
-        </div>
-      )}
-
-      {activeTab === 'analytics' && (
-        <div className="adm-stat-grid">
-          <AdminStatCard label="Institution Courses" value={detail.analytics.courses} />
-          <AdminStatCard label="Course Enrollments" value={detail.analytics.enrollments} />
-          <AdminStatCard label="Exams" value={detail.analytics.exams} />
-          <AdminStatCard label="Coding Problems" value={detail.analytics.codingProblems} />
-          <AdminStatCard label="Coding Submissions" value={detail.analytics.codingSubmissions} />
         </div>
       )}
 
       {activeTab === 'settings' && (
-        <div className="adm-card">
-          <h3 className="adm-card-title">Institution Profile Settings</h3>
-          <form onSubmit={handleSaveSettings} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxWidth: '560px' }}>
-            <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
-              Name
-              <input
-                className="adm-input"
-                style={{ width: '100%', marginTop: '0.25rem' }}
-                disabled={!canUpdate}
-                value={settingsForm.name}
-                onChange={(e) => setSettingsForm((s) => ({ ...s, name: e.target.value }))}
-              />
-            </label>
-            <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
-              Type
-              <select
-                className="adm-select"
-                style={{ width: '100%', marginTop: '0.25rem' }}
-                disabled={!canUpdate}
-                value={settingsForm.institutionType}
-                onChange={(e) => setSettingsForm((s) => ({ ...s, institutionType: e.target.value }))}
-              >
-                <option value="UNIVERSITY">UNIVERSITY</option>
-                <option value="COLLEGE">COLLEGE</option>
-                <option value="HIGH_SCHOOL">HIGH_SCHOOL</option>
-                <option value="ORGANIZATION">ORGANIZATION</option>
-                <option value="OTHER">OTHER</option>
-              </select>
-            </label>
-            <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
-              Website
-              <input
-                className="adm-input"
-                style={{ width: '100%', marginTop: '0.25rem' }}
-                disabled={!canUpdate}
-                value={settingsForm.website}
-                onChange={(e) => setSettingsForm((s) => ({ ...s, website: e.target.value }))}
-              />
-            </label>
-            <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
-              Description
-              <textarea
-                className="adm-textarea"
-                rows={3}
-                style={{ width: '100%', marginTop: '0.25rem' }}
-                disabled={!canUpdate}
-                value={settingsForm.description}
-                onChange={(e) => setSettingsForm((s) => ({ ...s, description: e.target.value }))}
-              />
-            </label>
-            {canUpdate && (
-              <div>
-                <button type="submit" className="adm-btn adm-btn-primary" disabled={savingSettings}>
-                  {savingSettings ? 'Saving...' : 'Save Institution Settings'}
-                </button>
+        <>
+          <div className="adm-card">
+            <h3 className="adm-card-title">Institution Profile Settings</h3>
+            <form onSubmit={handleSaveSettings} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxWidth: '560px' }}>
+              <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+                Name
+                <input
+                  className="adm-input"
+                  style={{ width: '100%', marginTop: '0.25rem' }}
+                  disabled={!canUpdate}
+                  value={settingsForm.name}
+                  onChange={(e) => setSettingsForm((s) => ({ ...s, name: e.target.value }))}
+                />
+              </label>
+              <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+                Type
+                <select
+                  className="adm-select"
+                  style={{ width: '100%', marginTop: '0.25rem' }}
+                  disabled={!canUpdate}
+                  value={settingsForm.institutionType}
+                  onChange={(e) => setSettingsForm((s) => ({ ...s, institutionType: e.target.value }))}
+                >
+                  <option value="UNIVERSITY">University</option>
+                  <option value="COLLEGE">College</option>
+                  <option value="HIGH_SCHOOL">High School</option>
+                  <option value="ORGANIZATION">Organization</option>
+                  <option value="OTHER">Other</option>
+                </select>
+              </label>
+              <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+                Website
+                <input
+                  className="adm-input"
+                  style={{ width: '100%', marginTop: '0.25rem' }}
+                  disabled={!canUpdate}
+                  value={settingsForm.website}
+                  onChange={(e) => setSettingsForm((s) => ({ ...s, website: e.target.value }))}
+                />
+              </label>
+              <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+                Description
+                <textarea
+                  className="adm-textarea"
+                  rows={3}
+                  style={{ width: '100%', marginTop: '0.25rem' }}
+                  disabled={!canUpdate}
+                  value={settingsForm.description}
+                  onChange={(e) => setSettingsForm((s) => ({ ...s, description: e.target.value }))}
+                />
+              </label>
+              {canUpdate && (
+                <div>
+                  <button type="submit" className="adm-btn adm-btn-primary" disabled={savingSettings}>
+                    {savingSettings ? 'Saving...' : 'Save Institution Settings'}
+                  </button>
+                </div>
+              )}
+            </form>
+          </div>
+
+          <div className="adm-card">
+            <h3 className="adm-card-title">Scoped Institution Audit Activity</h3>
+            {(detail.auditLogs || []).length === 0 ? (
+              <div className="adm-empty">No audit events recorded for this institution yet.</div>
+            ) : (
+              <div className="adm-table-wrap">
+                <table className="adm-table">
+                  <thead>
+                    <tr>
+                      <th>Action</th>
+                      <th>Actor</th>
+                      <th>Target User</th>
+                      <th>Status</th>
+                      <th>Time</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {detail.auditLogs.map((log) => (
+                      <tr key={log._id}>
+                        <td>{formatAuditAction(log.action)}</td>
+                        <td>{log.actorId?.email || 'System'}</td>
+                        <td>{log.targetUserId?.email || '—'}</td>
+                        <td><span className={`adm-badge ${statusBadgeClass(log.status)}`}>{formatStatusLabel(log.status)}</span></td>
+                        <td>{formatDateTime(log.createdAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
-          </form>
-        </div>
+          </div>
+        </>
       )}
 
-      {activeTab === 'audit' && (
-        <div className="adm-card">
-          <h3 className="adm-card-title">Scoped Institution Audit Activity</h3>
-          {(detail.auditLogs || []).length === 0 ? (
-            <div className="adm-empty">No audit events recorded for this institution yet.</div>
-          ) : (
-            <div className="adm-table-wrap">
-              <table className="adm-table">
-                <thead>
-                  <tr>
-                    <th>Action</th>
-                    <th>Actor</th>
-                    <th>Target User</th>
-                    <th>Status</th>
-                    <th>Time</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {detail.auditLogs.map((log) => (
-                    <tr key={log._id}>
-                      <td><code>{log.action}</code></td>
-                      <td>{log.actorId?.email || 'System'}</td>
-                      <td>{log.targetUserId?.email || '—'}</td>
-                      <td><span className={`adm-badge ${statusBadgeClass(log.status)}`}>{log.status}</span></td>
-                      <td>{formatDateTime(log.createdAt)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+      {previewDoc && (
+        <div
+          className="adm-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Document Preview"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPreviewDoc(null);
+          }}
+        >
+          <div className="adm-modal" style={{ maxWidth: '520px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+              <h3 style={{ margin: 0 }}>{previewDoc.documentTypeId?.name || 'Verification Document'}</h3>
+              <button type="button" className="adm-btn adm-btn-sm" onClick={() => setPreviewDoc(null)}>
+                Close
+              </button>
             </div>
-          )}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', fontSize: '0.84rem' }}>
+              <div><strong>Status:</strong> <span className={`adm-badge ${statusBadgeClass(previewDoc.verificationStatus)}`}>{formatStatusLabel(previewDoc.verificationStatus)}</span></div>
+              <div><strong>Uploaded By:</strong> {previewDoc.uploadedBy?.email || '—'}</div>
+              <div><strong>Uploaded:</strong> {formatDateTime(previewDoc.createdAt)}</div>
+              {previewDoc.rejectionReason && (
+                <div className="adm-alert adm-alert-error" style={{ margin: '0.25rem 0 0' }}>
+                  <strong>Rejection Reason:</strong> {previewDoc.rejectionReason}
+                </div>
+              )}
+              <div style={{ marginTop: '0.35rem', padding: '0.65rem 0.75rem', borderRadius: '8px', background: 'var(--adm-surface-alt)', border: '1px solid var(--adm-border)', wordBreak: 'break-all' }}>
+                <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', marginBottom: '0.25rem' }}>
+                  File Reference
+                </div>
+                {isSafeExternalUrl(previewDoc.fileReference) ? (
+                  <a href={previewDoc.fileReference} target="_blank" rel="noopener noreferrer">
+                    {previewDoc.fileReference} ↗
+                  </a>
+                ) : (
+                  <code>{previewDoc.fileReference || 'No file reference attached'}</code>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

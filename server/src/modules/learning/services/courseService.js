@@ -2,6 +2,7 @@ const Course = require('../models/Course');
 const CourseModule = require('../models/CourseModule');
 const Lesson = require('../models/Lesson');
 const Enrollment = require('../models/Enrollment');
+const LearningProgress = require('../models/LearningProgress');
 const CourseReview = require('../models/CourseReview');
 const identityFacade = require('../../identity');
 const {
@@ -142,8 +143,49 @@ const listCourses = async (query = {}, user = null, institutionHeaderId = null) 
     Course.countDocuments(filter)
   ]);
 
+  let enrichedCourses = courses;
+
+  if (user && user._id && courses.length > 0) {
+    const courseIds = courses.map((c) => c._id);
+    const [enrollments, progressDocs] = await Promise.all([
+      Enrollment.find({ userId: user._id, courseId: { $in: courseIds } })
+        .select('courseId enrolledAt status')
+        .lean(),
+      LearningProgress.find({ userId: user._id, courseId: { $in: courseIds } })
+        .select('courseId percent completedLessonIds')
+        .lean()
+    ]);
+
+    const enrollmentMap = new Map(
+      enrollments.map((enr) => [enr.courseId.toString(), enr])
+    );
+    const progressMap = new Map(
+      progressDocs.map((prog) => [prog.courseId.toString(), prog])
+    );
+
+    enrichedCourses = courses.map((courseDoc) => {
+      const obj = courseDoc.toObject();
+      const cid = courseDoc._id.toString();
+      const enr = enrollmentMap.get(cid);
+      if (enr) {
+        const prog = progressMap.get(cid);
+        obj.myProgress = {
+          enrolled: true,
+          percent: Number(prog?.percent) || 0,
+          completedCount: Array.isArray(prog?.completedLessonIds)
+            ? prog.completedLessonIds.length
+            : 0,
+          enrolledAt: enr.enrolledAt || null
+        };
+      } else {
+        obj.myProgress = null;
+      }
+      return obj;
+    });
+  }
+
   return {
-    courses,
+    courses: enrichedCourses,
     meta: {
       page,
       limit,

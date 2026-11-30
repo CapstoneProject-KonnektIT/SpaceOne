@@ -1,7 +1,7 @@
 /**
  * SpaceOne — Additional Reusable Transactional Email Templates
  *
- * Shares the same dark-navy + electric blue/purple SpaceOne design system
+ * Shares the same clean white-canvas SpaceOne transactional email design system
  * so password resets, security alerts, institution invitations, and assignment
  * notices stay visually consistent across the entire platform.
  */
@@ -33,32 +33,32 @@ const buildPasswordResetTemplate = ({
   const minuteUnit = safeMinutes === 1 ? 'minute' : 'minutes';
   const currentYear = new Date().getUTCFullYear();
 
-  const subject = `Reset Your ${resolvedBrand} Password`;
+  const subject = `Reset your ${resolvedBrand} password`;
 
   const bodyHtml = `
-    <p style="margin:0 0 14px 0;font-size:15px;line-height:1.6;color:#F1F5F9;">
-      Hi <strong style="color:#FFFFFF;">${safeFirstName}</strong>,
+    <p style="margin:0 0 12px 0;font-size:15px;line-height:1.6;color:#202124;">
+      Hi <strong style="color:#202124;">${safeFirstName}</strong>,
     </p>
-    <p style="margin:0 0 22px 0;font-size:15px;line-height:1.65;color:#CBD5E1;">
+    <p style="margin:0 0 22px 0;font-size:15px;line-height:1.65;color:#3C4043;">
       We received a request to reset the password for your ${escapeHtml(resolvedBrand)} account. Select the button below to choose a new password.
     </p>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 22px 0;">
       <tr>
         <td align="center">
-          <a href="${safeUrl}" style="display:inline-block;padding:13px 28px;background-color:#3B82F6;background-image:linear-gradient(90deg,#2563EB 0%,#7C3AED 100%);color:#FFFFFF;text-decoration:none;border-radius:10px;font-size:14px;font-weight:700;">
+          <a href="${safeUrl}" style="display:inline-block;padding:12px 26px;background-color:#1A73E8;color:#FFFFFF;text-decoration:none;border-radius:8px;font-size:14px;font-weight:600;">
             Reset Password
           </a>
         </td>
       </tr>
     </table>
-    <p style="margin:0 0 16px 0;font-size:13px;line-height:1.6;color:#A5B4FC;">
-      This password reset link expires in <strong style="color:#FFFFFF;">${safeMinutes} ${minuteUnit}</strong>.
+    <p style="margin:0 0 16px 0;font-size:13px;line-height:1.6;color:#5F6368;">
+      This password reset link expires in <strong style="color:#202124;">${safeMinutes} ${minuteUnit}</strong>.
     </p>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
       <tr>
-        <td style="padding:14px 16px;background-color:#11192E;border-left:3px solid #7C3AED;border-radius:8px;">
-          <p style="margin:0;font-size:13px;line-height:1.6;color:#CBD5E1;">
-            If you didn't request a password reset, you can safely ignore this email. Your password will remain unchanged.
+        <td style="padding:14px 16px;background-color:#F8F9FA;border-left:3px solid #1A73E8;border-radius:6px;">
+          <p style="margin:0;font-size:13px;line-height:1.6;color:#5F6368;">
+            If you did not request a password reset, you can safely ignore this email. Your password will remain unchanged.
           </p>
         </td>
       </tr>
@@ -86,7 +86,7 @@ const buildPasswordResetTemplate = ({
     '',
     `This link expires in ${safeMinutes} ${minuteUnit}.`,
     '',
-    "If you didn't request a password reset, you can safely ignore this email.",
+    'If you did not request a password reset, you can safely ignore this email.',
     '',
     `© ${currentYear} ${resolvedBrand}. All rights reserved.`
   ].join('\n');
@@ -106,19 +106,19 @@ const buildPasswordChangedTemplate = ({
   const formattedTime = new Date(changedAt).toUTCString();
   const currentYear = new Date().getUTCFullYear();
 
-  const subject = `Your ${resolvedBrand} Password Was Changed`;
+  const subject = `Your ${resolvedBrand} password was changed`;
 
   const bodyHtml = `
-    <p style="margin:0 0 14px 0;font-size:15px;line-height:1.6;color:#F1F5F9;">
-      Hi <strong style="color:#FFFFFF;">${safeFirstName}</strong>,
+    <p style="margin:0 0 12px 0;font-size:15px;line-height:1.6;color:#202124;">
+      Hi <strong style="color:#202124;">${safeFirstName}</strong>,
     </p>
-    <p style="margin:0 0 18px 0;font-size:15px;line-height:1.65;color:#CBD5E1;">
-      This is a confirmation that the password for your ${escapeHtml(resolvedBrand)} account was changed on <strong style="color:#FFFFFF;">${escapeHtml(formattedTime)}</strong>.
+    <p style="margin:0 0 18px 0;font-size:15px;line-height:1.65;color:#3C4043;">
+      This is a confirmation that the password for your ${escapeHtml(resolvedBrand)} account was changed on <strong style="color:#202124;">${escapeHtml(formattedTime)}</strong>.
     </p>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
       <tr>
-        <td style="padding:14px 16px;background-color:#11192E;border-left:3px solid #3B82F6;border-radius:8px;">
-          <p style="margin:0;font-size:13px;line-height:1.6;color:#CBD5E1;">
+        <td style="padding:14px 16px;background-color:#F8F9FA;border-left:3px solid #1A73E8;border-radius:6px;">
+          <p style="margin:0;font-size:13px;line-height:1.6;color:#5F6368;">
             If you made this change, no further action is needed. If you did not authorize this change, reset your password immediately and review your active sessions.
           </p>
         </td>
@@ -168,21 +168,21 @@ const buildInstitutionInvitationTemplate = ({
   const safeUrl = inviteUrl ? escapeHtml(String(inviteUrl).trim()) : '';
   const currentYear = new Date().getUTCFullYear();
 
-  const subject = `You're Invited to Join ${sanitizeText(institutionName)} on ${resolvedBrand}`;
+  const subject = `You're invited to join ${sanitizeText(institutionName)} on ${resolvedBrand}`;
 
   const bodyHtml = `
-    <p style="margin:0 0 14px 0;font-size:15px;line-height:1.6;color:#F1F5F9;">
-      Hi <strong style="color:#FFFFFF;">${safeFirstName}</strong>,
+    <p style="margin:0 0 12px 0;font-size:15px;line-height:1.6;color:#202124;">
+      Hi <strong style="color:#202124;">${safeFirstName}</strong>,
     </p>
-    <p style="margin:0 0 20px 0;font-size:15px;line-height:1.65;color:#CBD5E1;">
-      ${safeInviter ? `<strong style="color:#FFFFFF;">${safeInviter}</strong> has invited` : 'You have been invited'} to join <strong style="color:#FFFFFF;">${safeInst}</strong> on ${escapeHtml(resolvedBrand)} with the role <strong style="color:#93C5FD;">${safeRole}</strong>.
+    <p style="margin:0 0 20px 0;font-size:15px;line-height:1.65;color:#3C4043;">
+      ${safeInviter ? `<strong style="color:#202124;">${safeInviter}</strong> has invited you` : 'You have been invited'} to join <strong style="color:#202124;">${safeInst}</strong> on ${escapeHtml(resolvedBrand)} with the role <strong style="color:#1A73E8;">${safeRole}</strong>.
     </p>
     ${
       safeUrl
         ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 20px 0;">
       <tr>
         <td align="center">
-          <a href="${safeUrl}" style="display:inline-block;padding:13px 28px;background-color:#3B82F6;background-image:linear-gradient(90deg,#2563EB 0%,#7C3AED 100%);color:#FFFFFF;text-decoration:none;border-radius:10px;font-size:14px;font-weight:700;">
+          <a href="${safeUrl}" style="display:inline-block;padding:12px 26px;background-color:#1A73E8;color:#FFFFFF;text-decoration:none;border-radius:8px;font-size:14px;font-weight:600;">
             Accept Invitation
           </a>
         </td>
@@ -190,7 +190,7 @@ const buildInstitutionInvitationTemplate = ({
     </table>`
         : ''
     }
-    <p style="margin:0;font-size:13px;line-height:1.6;color:#94A3B8;">
+    <p style="margin:0;font-size:13px;line-height:1.6;color:#5F6368;">
       If you were not expecting this invitation, you can safely ignore this email.
     </p>
   `;
@@ -243,18 +243,18 @@ const buildAssignmentPublishedTemplate = ({
   const subject = `New Assignment: ${sanitizeText(assignmentTitle)} — ${resolvedBrand}`;
 
   const bodyHtml = `
-    <p style="margin:0 0 14px 0;font-size:15px;line-height:1.6;color:#F1F5F9;">
-      Hi <strong style="color:#FFFFFF;">${safeFirstName}</strong>,
+    <p style="margin:0 0 12px 0;font-size:15px;line-height:1.6;color:#202124;">
+      Hi <strong style="color:#202124;">${safeFirstName}</strong>,
     </p>
-    <p style="margin:0 0 18px 0;font-size:15px;line-height:1.65;color:#CBD5E1;">
-      <strong style="color:#FFFFFF;">${safeCreator}</strong> published a new assignment in <strong style="color:#93C5FD;">${safeCourse}</strong>.
+    <p style="margin:0 0 18px 0;font-size:15px;line-height:1.65;color:#3C4043;">
+      <strong style="color:#202124;">${safeCreator}</strong> published a new assignment in <strong style="color:#1A73E8;">${safeCourse}</strong>.
     </p>
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 22px 0;background-color:#070B17;border:1px solid #1E2942;border-radius:12px;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 22px 0;background-color:#F8F9FA;border:1px solid #E5E7EB;border-radius:10px;">
       <tr>
         <td style="padding:18px 20px;">
-          <div style="font-size:16px;font-weight:700;color:#FFFFFF;margin-bottom:8px;">${safeTitle}</div>
-          <div style="font-size:13px;color:#CBD5E1;margin-bottom:4px;">Course: <strong style="color:#F8FAFC;">${safeCourse}</strong></div>
-          <div style="font-size:13px;color:#A5B4FC;">Due Date: <strong style="color:#FFFFFF;">${safeDue}</strong></div>
+          <div style="font-size:16px;font-weight:700;color:#202124;margin-bottom:8px;">${safeTitle}</div>
+          <div style="font-size:13px;color:#5F6368;margin-bottom:4px;">Course: <strong style="color:#202124;">${safeCourse}</strong></div>
+          <div style="font-size:13px;color:#5F6368;">Due Date: <strong style="color:#202124;">${safeDue}</strong></div>
         </td>
       </tr>
     </table>
@@ -263,7 +263,7 @@ const buildAssignmentPublishedTemplate = ({
         ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
       <tr>
         <td align="center">
-          <a href="${safeUrl}" style="display:inline-block;padding:13px 28px;background-color:#3B82F6;background-image:linear-gradient(90deg,#2563EB 0%,#7C3AED 100%);color:#FFFFFF;text-decoration:none;border-radius:10px;font-size:14px;font-weight:700;">
+          <a href="${safeUrl}" style="display:inline-block;padding:12px 26px;background-color:#1A73E8;color:#FFFFFF;text-decoration:none;border-radius:8px;font-size:14px;font-weight:600;">
             View Assignment
           </a>
         </td>

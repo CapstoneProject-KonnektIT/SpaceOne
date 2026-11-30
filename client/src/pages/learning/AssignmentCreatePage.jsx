@@ -36,6 +36,7 @@ const AssignmentCreatePage = () => {
   const [audienceMode, setAudienceMode] = useState('ALL_ENROLLED');
   const [batchName, setBatchName] = useState('');
   const [selectedStudentIds, setSelectedStudentIds] = useState([]);
+  const [studentSearch, setStudentSearch] = useState('');
   const [attachments, setAttachments] = useState([]);
 
   useEffect(() => {
@@ -125,6 +126,7 @@ const AssignmentCreatePage = () => {
   };
 
   const submitWithStatus = async (desiredStatus) => {
+    if (submitting) return;
     setError('');
     setSuccessInfo(null);
 
@@ -466,8 +468,21 @@ const AssignmentCreatePage = () => {
 
             {audienceMode === 'SPECIFIC_STUDENTS' && (
               <div>
-                <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginBottom: '0.5rem' }}>
-                  Select eligible students enrolled in <strong>{activeCourse?.title}</strong> ({selectedStudentIds.length} selected):
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap', marginBottom: '0.5rem' }}>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                    Select eligible students enrolled in <strong>{activeCourse?.title}</strong> ({selectedStudentIds.length} selected):
+                  </div>
+                  {(activeCourse?.students || []).length > 0 && (
+                    <input
+                      type="search"
+                      className="input-field"
+                      style={{ maxWidth: '240px', padding: '0.35rem 0.65rem', fontSize: '0.82rem' }}
+                      placeholder="Filter students..."
+                      value={studentSearch}
+                      onChange={(e) => setStudentSearch(e.target.value)}
+                      aria-label="Filter enrolled students"
+                    />
+                  )}
                 </div>
                 {(activeCourse?.students || []).length === 0 ? (
                   <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: 0 }}>
@@ -475,7 +490,13 @@ const AssignmentCreatePage = () => {
                   </p>
                 ) : (
                   <div style={{ maxHeight: '180px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                    {activeCourse.students.map((stu) => (
+                    {activeCourse.students
+                      .filter((stu) => {
+                        const q = studentSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return `${stu.name || ''} ${stu.email || ''} ${stu.batch || ''}`.toLowerCase().includes(q);
+                      })
+                      .map((stu) => (
                       <label
                         key={stu.userId}
                         style={{
@@ -503,50 +524,63 @@ const AssignmentCreatePage = () => {
             )}
           </div>
 
-          {/* Reference Materials / Attachments */}
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-              <label style={{ margin: 0, fontWeight: 600 }}>Reference Materials / Links (Optional)</label>
-              <button type="button" className="btn-outline-sm" onClick={handleAddAttachment}>
-                + Add Link
-              </button>
-            </div>
-            {attachments.map((att, idx) => (
-              <div
-                key={idx}
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1.5fr auto',
-                  gap: '0.5rem',
-                  marginBottom: '0.5rem',
-                  alignItems: 'center'
-                }}
-              >
-                <input
-                  type="text"
-                  className="input-field"
-                  placeholder="Material title (e.g., Rubric PDF)"
-                  value={att.title}
-                  onChange={(e) => handleAttachmentChange(idx, 'title', e.target.value)}
-                />
-                <input
-                  type="url"
-                  className="input-field"
-                  placeholder="https://..."
-                  value={att.url}
-                  onChange={(e) => handleAttachmentChange(idx, 'url', e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => handleRemoveAttachment(idx)}
-                  aria-label="Remove attachment"
-                >
-                  ✕
+          {/* Reference Materials / Attachments (Collapsible) */}
+          <details
+            style={{
+              padding: '0.85rem 1rem',
+              borderRadius: '10px',
+              border: '1px solid var(--border-color)'
+            }}
+          >
+            <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: '0.92rem' }}>
+              Advanced Options &amp; Reference Materials ({attachments.length})
+            </summary>
+            <div style={{ marginTop: '0.85rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                  Attach external rubrics, starter links, or reference documents.
+                </span>
+                <button type="button" className="btn-outline-sm" onClick={handleAddAttachment}>
+                  + Add Link
                 </button>
               </div>
-            ))}
-          </div>
+              {attachments.map((att, idx) => (
+                <div
+                  key={idx}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1.5fr auto',
+                    gap: '0.5rem',
+                    marginBottom: '0.5rem',
+                    alignItems: 'center'
+                  }}
+                >
+                  <input
+                    type="text"
+                    className="input-field"
+                    placeholder="Material title (e.g., Rubric PDF)"
+                    value={att.title}
+                    onChange={(e) => handleAttachmentChange(idx, 'title', e.target.value)}
+                  />
+                  <input
+                    type="url"
+                    className="input-field"
+                    placeholder="https://..."
+                    value={att.url}
+                    onChange={(e) => handleAttachmentChange(idx, 'url', e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => handleRemoveAttachment(idx)}
+                    aria-label="Remove attachment"
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+            </div>
+          </details>
 
           {/* Actions */}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', flexWrap: 'wrap', paddingTop: '0.5rem' }}>

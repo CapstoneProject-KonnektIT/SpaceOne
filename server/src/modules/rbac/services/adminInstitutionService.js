@@ -188,7 +188,6 @@ const getInstitutionDetail = async (institutionId) => {
     codingProblemsCount,
     codingSubmissionsCount,
     documents,
-    verificationHistory,
     customFields,
     recentAuditLogs
   ] = await Promise.all([
@@ -216,13 +215,6 @@ const getInstitutionDetail = async (institutionId) => {
           .lean()
       : [],
     tenantId
-      ? DocumentVerificationHistory.find({ tenantId })
-          .populate('performedBy', 'name email')
-          .sort({ createdAt: -1 })
-          .limit(50)
-          .lean()
-      : [],
-    tenantId
       ? CustomField.find({ $or: [{ ownerScope: 'platform' }, { tenantId }] })
           .sort({ createdAt: -1 })
           .limit(50)
@@ -235,6 +227,16 @@ const getInstitutionDetail = async (institutionId) => {
       .limit(30)
       .lean()
   ]);
+
+  const docIds = documents.map((d) => d._id);
+  const verificationHistory =
+    docIds.length > 0
+      ? await DocumentVerificationHistory.find({ tenantDocumentId: { $in: docIds } })
+          .populate('reviewerId', 'name email')
+          .sort({ reviewedAt: -1 })
+          .limit(50)
+          .lean()
+      : [];
 
   const counts = {
     totalMembers: 0,
@@ -655,6 +657,33 @@ const listAllMemberships = async (query = {}) => {
   };
 };
 
+const resolveAllowedTenantIdsForUser = async (userId) => {
+  const [legacyMemberships, modernMemberships] = await Promise.all([
+    UserTenant.find({
+      userId,
+      membershipStatus: 'active',
+      role: { $in: ['tpo', 'tenantAdmin'] }
+    }).lean(),
+    InstitutionMembership.find({
+      userId,
+      status: 'ACTIVE',
+      role: { $in: ['INSTITUTION_ADMIN', 'INSTITUTION_MODERATOR', 'TENANT_ADMIN', 'TPO', 'MODERATOR'] }
+    })
+      .populate('institutionId', 'slug')
+      .lean()
+  ]);
+
+  const ids = new Set(legacyMemberships.map((m) => String(m.tenantId)));
+  const slugs = modernMemberships.map((m) => m.institutionId?.slug).filter(Boolean);
+  if (slugs.length > 0) {
+    const linkedTenants = await Tenant.find({ slug: { $in: slugs } }).select('_id').lean();
+    for (const t of linkedTenants) {
+      ids.add(String(t._id));
+    }
+  }
+  return Array.from(ids);
+};
+
 const listDocuments = async ({ query = {}, actor }) => {
   const { status, tenantId } = query;
   const filter = {};
@@ -666,13 +695,7 @@ const listDocuments = async ({ query = {}, actor }) => {
     isPlatformAdminRole(actor.platformRole) || actor.platformRole === 'PLATFORM_SUPPORT';
 
   if (!actorIsPlatformStaff) {
-    // Scope strictly to tenants where actor holds active tpo / tenantAdmin membership
-    const activeMemberships = await UserTenant.find({
-      userId: actor._id,
-      membershipStatus: 'active',
-      role: { $in: ['tpo', 'tenantAdmin'] }
-    }).lean();
-    const allowedTenantIds = activeMemberships.map((m) => String(m.tenantId));
+    const allowedTenantIds = await resolveAllowedTenantIdsForUser(actor._id);
     if (tenantId) {
       if (!allowedTenantIds.includes(String(tenantId))) {
         throw createHttpError('Forbidden: you do not have document review access to this tenant', 403);
@@ -724,13 +747,8 @@ const reviewDocument = async ({ documentId, decision, rejectionReason = '', acto
   }
 
   if (!isPlatformAdminRole(actor.platformRole)) {
-    const tm = await UserTenant.findOne({
-      userId: actor._id,
-      tenantId: doc.tenantId,
-      membershipStatus: 'active',
-      role: { $in: ['tpo', 'tenantAdmin'] }
-    }).lean();
-    if (!tm) {
+    const allowedTenantIds = await resolveAllowedTenantIdsForUser(actor._id);
+    if (!allowedTenantIds.includes(String(doc.tenantId))) {
       throw createHttpError('Forbidden: insufficient tenant permissions to review this document', 403);
     }
   }
@@ -742,14 +760,15 @@ const reviewDocument = async ({ documentId, decision, rejectionReason = '', acto
   doc.rejectionReason = decision === 'rejected' ? rejectionReason.trim() : '';
   await doc.save();
 
+  const existingVersions = await DocumentVerificationHistory.countDocuments({ tenantDocumentId: doc._id });
   await DocumentVerificationHistory.create({
     tenantDocumentId: doc._id,
-    tenantId: doc.tenantId,
-    action: decision === 'verified' ? 'verified' : 'rejected',
-    previousStatus,
-    newStatus: decision,
-    performedBy: actor._id,
-    remarks: doc.rejectionReason || 'Reviewed via Platform Administration Center'
+    submissionVersion: existingVersions + 1,
+    fileReference: doc.fileReference || 'document',
+    reviewerId: actor._id,
+    decision,
+    reason: decision === 'rejected' ? doc.rejectionReason : '',
+    reviewedAt: doc.verifiedAt
   }).catch(() => {});
 
   await auditService.recordAuditEvent({

@@ -616,7 +616,7 @@ describe('SMTP Email Delivery & Hashed 6-Digit OTP Verification Suite', () => {
     }
   });
 
-  it('10. Renders dark-navy SpaceOne branding, first-name greeting, actual OTP, concurrent duplicate send guard, and reusable transactional templates', async () => {
+  it('10. Renders clean white-canvas SpaceOne branding, first-name greeting, actual OTP, concurrent duplicate send guard, and reusable transactional templates', async () => {
     const outbox = [];
     emailService.setMailTransport(async (mail) => {
       await new Promise((resolve) => setTimeout(resolve, 40));
@@ -636,14 +636,17 @@ describe('SMTP Email Delivery & Hashed 6-Digit OTP Verification Suite', () => {
     const regMail = outbox[0];
     const otp = extractSixDigitOtp(regMail);
     assert.match(otp, /^\d{6}$/);
+    assert.equal(regMail.subject, 'Verify your SpaceOne email address');
     assert.ok(regMail.html.includes('SpaceOne'));
     assert.ok(regMail.html.includes('All In One'));
-    assert.ok(regMail.html.includes('Verify Your Email Address'));
-    assert.ok(regMail.html.includes('Hi <strong style="color:#FFFFFF;">Priyanshu</strong>'));
+    assert.ok(regMail.html.includes('Verify your email'));
+    assert.ok(regMail.html.includes('Hi <strong style="color:#202124;">Priyanshu</strong>'));
     assert.ok(regMail.html.includes(otp));
     assert.ok(regMail.html.includes('5 minutes'));
+    assert.ok(regMail.html.includes('safely ignore this email'));
     assert.ok(regMail.html.includes('Never share your verification code with anyone'));
-    assert.ok(regMail.html.includes('#060913')); // dark navy/black background
+    assert.ok(regMail.html.includes('#F8F9FA')); // clean neutral outer canvas
+    assert.ok(regMail.html.includes('#FFFFFF')); // crisp white card container
     assert.ok(!regMail.html.includes('<script')); // no JS dependency
     assert.ok(!regMail.html.includes('<link ')); // no external stylesheet
     assert.ok(!regMail.html.includes('<img ')); // no broken external image dependency
@@ -670,7 +673,7 @@ describe('SMTP Email Delivery & Hashed 6-Digit OTP Verification Suite', () => {
     const statuses = [r1.status, r2.status].sort();
     assert.deepEqual(statuses, [200, 429]);
     assert.equal(outbox.length, 2);
-    assert.ok(outbox[1].html.includes('Verify Your Email Address'));
+    assert.ok(outbox[1].html.includes('Verify your email'));
 
     // Password reset & reusable transactional templates send through the same single SMTP service
     const resetRes = await emailService.sendPasswordResetEmail({

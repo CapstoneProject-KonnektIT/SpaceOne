@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { adminAPI } from '../../services/api';
+import { formatAuditAction, formatDetailKey, formatStatusLabel } from '../../utils/formatters';
+import PaginationBar from '../../components/ui/PaginationBar';
 import {
   AdminSkeleton,
   AdminToast,
@@ -149,10 +151,10 @@ const AdminAuditLogsPage = () => {
                   {logs.map((log) => (
                     <tr key={log._id}>
                       <td>{formatDateTime(log.createdAt)}</td>
-                      <td><code>{log.action}</code></td>
+                      <td>{formatAuditAction(log.action)}</td>
                       <td>{log.actorId?.email || 'System'}</td>
                       <td>{log.targetUserId?.email || log.institutionId?.name || '—'}</td>
-                      <td><span className={`adm-badge ${statusBadgeClass(log.status)}`}>{log.status}</span></td>
+                      <td><span className={`adm-badge ${statusBadgeClass(log.status)}`}>{formatStatusLabel(log.status)}</span></td>
                       <td>
                         <button
                           type="button"
@@ -168,27 +170,13 @@ const AdminAuditLogsPage = () => {
               </table>
             </div>
 
-            <div className="adm-pagination">
-              <span>Page {meta.page} of {meta.pages} ({meta.total} total)</span>
-              <div style={{ display: 'flex', gap: '0.4rem' }}>
-                <button
-                  type="button"
-                  className="adm-btn adm-btn-sm"
-                  disabled={meta.page <= 1}
-                  onClick={() => updateFilter('page', meta.page - 1)}
-                >
-                  Previous
-                </button>
-                <button
-                  type="button"
-                  className="adm-btn adm-btn-sm"
-                  disabled={meta.page >= meta.pages}
-                  onClick={() => updateFilter('page', meta.page + 1)}
-                >
-                  Next
-                </button>
-              </div>
-            </div>
+            <PaginationBar
+              variant="admin"
+              page={meta.page}
+              pages={meta.pages}
+              total={meta.total}
+              onPageChange={(nextPage) => updateFilter('page', nextPage)}
+            />
           </>
         )}
       </div>
@@ -197,24 +185,30 @@ const AdminAuditLogsPage = () => {
         <div className="adm-modal-backdrop" role="dialog" aria-modal="true" aria-label="Audit Entry Details">
           <div className="adm-modal" style={{ maxWidth: '600px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-              <h3 style={{ margin: 0 }}><code>{selectedLog.action}</code></h3>
+              <h3 style={{ margin: 0 }}>{formatAuditAction(selectedLog.action)}</h3>
               <button type="button" className="adm-btn adm-btn-sm" onClick={() => setSelectedLog(null)}>Close</button>
             </div>
             <div style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)', marginBottom: '0.75rem' }}>
-              ID: <code>{selectedLog._id}</code> • IP: {selectedLog.ipAddress || '—'} • {formatDateTime(selectedLog.createdAt)}
+              IP: {selectedLog.ipAddress || '—'} • {formatDateTime(selectedLog.createdAt)}
             </div>
-            <pre
-              style={{
-                background: 'var(--adm-surface-alt)',
-                padding: '0.75rem',
-                borderRadius: '8px',
-                overflowX: 'auto',
-                fontSize: '0.78rem',
-                margin: 0
-              }}
-            >
-              {JSON.stringify(selectedLog.metadata || {}, null, 2)}
-            </pre>
+            {Object.keys(selectedLog.metadata || {}).length === 0 ? (
+              <div className="adm-empty">No additional metadata recorded for this event.</div>
+            ) : (
+              <div className="adm-table-wrap">
+                <table className="adm-table">
+                  <tbody>
+                    {Object.entries(selectedLog.metadata || {}).map(([k, v]) => (
+                      <tr key={k}>
+                        <td style={{ fontWeight: 600, width: '36%' }}>{formatDetailKey(k)}</td>
+                        <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem', wordBreak: 'break-word' }}>
+                          {typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v ?? '—')}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}

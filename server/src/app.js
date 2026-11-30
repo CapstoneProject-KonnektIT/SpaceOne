@@ -4,6 +4,7 @@ const cookieParser = require('cookie-parser');
 
 const authRoutes = require('./routes/authRoutes');
 const userRoutes = require('./routes/userRoutes');
+const profileCodingPlatformRoutes = require('./modules/identity/routes/profileCodingPlatformRoutes');
 const institutionRoutes = require('./routes/institutionRoutes');
 const { institutionContext } = require('./middleware/institutionContext');
 const { router: learningRouter } = require('./modules/learning');
@@ -91,6 +92,7 @@ app.get('/api/health', (req, res) => {
 // v1 API Routes (Per SpaceOne Engineering Blueprint)
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/users', userRoutes);
+app.use('/api/v1/profile', profileCodingPlatformRoutes);
 app.use('/api/v1/institutions', institutionRoutes);
 app.use('/api/v1/admin', adminRoutes);
 app.use('/api/v1/notifications', notificationRouter);
@@ -107,6 +109,7 @@ app.use('/api/v1/custom-field-values', customFieldValueRoutes);
 // Backward-compatible alias mounts
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/profile', profileCodingPlatformRoutes);
 app.use('/api/institutions', institutionRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/notifications', notificationRouter);

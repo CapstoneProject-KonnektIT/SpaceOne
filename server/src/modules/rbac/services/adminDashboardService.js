@@ -302,9 +302,7 @@ const getModuleStatistics = async () => {
     Exam.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
     QuestionBank.countDocuments({}),
     CodingSubmission.aggregate([{ $group: { _id: '$verdict', count: { $sum: 1 } } }]),
-    ExecutionReservation.countDocuments({
-      state: { $in: ['RESERVED', 'IN_FLIGHT', 'UNCERTAIN'] }
-    }),
+    ProviderUsage.aggregate([{ $group: { _id: null, total: { $sum: '$inFlightCount' } } }]),
     QuotaDiscrepancy.countDocuments({}),
     ProviderUsage.findOne({}).sort({ updatedAt: -1 }).lean(),
     TenantDocument.aggregate([{ $group: { _id: '$verificationStatus', count: { $sum: 1 } } }])
@@ -315,6 +313,11 @@ const getModuleStatistics = async () => {
       acc[row._id || 'unknown'] = row.count;
       return acc;
     }, {});
+
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const dailyRuns = latestUsage?.days?.[todayKey]?.dailyRuns || 0;
+  const openReservations =
+    openReservationsCount?.[0]?.total ?? latestUsage?.inFlightCount ?? 0;
 
   return {
     modules: {
@@ -332,13 +335,16 @@ const getModuleStatistics = async () => {
       coding: {
         implemented: true,
         verdicts: toMap(codingVerdicts),
-        openReservations: openReservationsCount,
+        openReservations,
         discrepancies: discrepanciesCount,
         quotaUsage: latestUsage
           ? {
-              monthKey: latestUsage.monthKey,
-              monthlyUsed: latestUsage.monthlyUsed || 0,
-              dailyUsed: latestUsage.dailyUsed || 0,
+              month: latestUsage.month,
+              monthKey: latestUsage.month,
+              monthlyRuns: latestUsage.monthlyRuns || 0,
+              monthlyUsed: latestUsage.monthlyRuns || 0,
+              dailyRuns,
+              dailyUsed: dailyRuns,
               inFlightCount: latestUsage.inFlightCount || 0
             }
           : null

@@ -1,6 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import {
+  Users,
+  Building2,
+  BookOpen,
+  Code2,
+  ShieldAlert,
+  FileWarning,
+  Cpu,
+  RefreshCw,
+  FileCheck2
+} from 'lucide-react';
 import { adminAPI } from '../../services/api';
+import { formatAuditAction, formatStatusLabel } from '../../utils/formatters';
 import {
   AdminMiniBarChart,
   AdminSkeleton,
@@ -15,6 +27,7 @@ const AdminOverviewPage = () => {
   const [refreshTick, setRefreshTick] = useState(0);
   const [overview, setOverview] = useState(null);
   const [activity, setActivity] = useState(null);
+  const [moduleStats, setModuleStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
 
@@ -22,12 +35,14 @@ const AdminOverviewPage = () => {
     let cancelled = false;
     Promise.all([
       adminAPI.getDashboardOverview({ days }),
-      adminAPI.getDashboardActivity({ days })
+      adminAPI.getDashboardActivity({ days }),
+      adminAPI.getDashboardModuleStats().catch(() => ({ data: null }))
     ])
-      .then(([ovRes, actRes]) => {
+      .then(([ovRes, actRes, modRes]) => {
         if (cancelled) return;
         setOverview(ovRes.data);
         setActivity(actRes.data);
+        setModuleStats(modRes?.data?.modules || null);
         setToast(null);
       })
       .catch((err) => {
@@ -56,14 +71,15 @@ const AdminOverviewPage = () => {
   const pendingVerifications =
     (overview?.institutions?.pendingVerification || 0) +
     (overview?.institutions?.pendingDocuments || 0);
+  const quotaUsage = moduleStats?.coding?.quotaUsage || null;
 
   return (
     <div>
       <div className="adm-page-header">
         <div>
-          <h1 className="adm-page-title">Platform Dashboard</h1>
+          <h1 className="adm-page-title">Platform Governance Overview</h1>
           <p className="adm-page-sub">
-            Live platform summary for the last {days} days
+            Real-time operational health, institutional onboarding, and module metrics ({days}d window)
           </p>
         </div>
         <div className="adm-toolbar" style={{ margin: 0 }}>
@@ -79,7 +95,8 @@ const AdminOverviewPage = () => {
             <option value={90}>Last 90 days</option>
           </select>
           <button type="button" className="adm-btn" onClick={handleRefresh} disabled={loading}>
-            {loading ? 'Refreshing...' : 'Refresh'}
+            <RefreshCw size={14} />
+            <span>{loading ? 'Refreshing...' : 'Refresh'}</span>
           </button>
         </div>
       </div>
@@ -90,52 +107,69 @@ const AdminOverviewPage = () => {
         <AdminSkeleton rows={6} />
       ) : overview ? (
         <>
+          {/* Primary 4 Stitch KPI Cards */}
           <div className="adm-stat-grid">
             <AdminStatCard
-              label="Total Users"
+              label="Total Accounts"
               value={overview.users.total}
-              subtitle={`+${overview.users.newInWindow ?? 0} in last ${days}d`}
+              subtitle={`${overview.users.active} active • +${overview.users.newInWindow ?? 0} in ${days}d`}
+              icon={Users}
             />
             <AdminStatCard
-              label="Active Users"
-              value={overview.users.active}
-              subtitle={`${overview.users.suspended} suspended • ${overview.users.verifiedEmail} verified`}
-              tone={overview.users.suspended > 0 ? 'warn' : 'success'}
-            />
-            <AdminStatCard
-              label="Total Institutions"
+              label="Institutions"
               value={overview.institutions.total}
-              subtitle={`${overview.institutions.active} active`}
+              subtitle={`${overview.institutions.active} active workspaces`}
+              icon={Building2}
             />
             <AdminStatCard
-              label="Active Courses"
+              label="Courses & Exams"
               value={overview.learning.courses}
-              subtitle={`${overview.learning.enrollments} enrollments (+${overview.learning.enrollmentsInWindow ?? 0})`}
-            />
-            <AdminStatCard
-              label="Total Assessments"
-              value={overview.learning.exams}
-              subtitle={`${overview.learning.assessmentAttempts} attempts`}
+              subtitle={`${overview.learning.enrollments} enrollments • ${overview.learning.exams} exams`}
+              icon={BookOpen}
             />
             <AdminStatCard
               label="Coding Submissions"
               value={overview.coding.submissions}
               subtitle={`${overview.coding.publishedProblems} published problems (+${overview.coding.submissionsInWindow ?? 0})`}
+              icon={Code2}
             />
+          </div>
+
+          {/* Operational Health & Quota Telemetry */}
+          <div className="adm-stat-grid">
             <AdminStatCard
               label="Pending Verifications"
               value={pendingVerifications}
               subtitle={`${overview.institutions.pendingVerification} institutions • ${overview.institutions.pendingDocuments} docs`}
               tone={pendingVerifications > 0 ? 'warn' : 'success'}
+              icon={FileWarning}
             />
             <AdminStatCard
               label={`Security Events (${days}d)`}
               value={overview.security.recentSecurityEvents ?? overview.security.recentSecurityEvents7d ?? 0}
               subtitle={`${overview.security.activeSessions} active sessions`}
               tone={(overview.security.tokenReuseAlerts ?? 0) > 0 ? 'danger' : 'default'}
+              icon={ShieldAlert}
+            />
+            <AdminStatCard
+              label="Assessment Attempts"
+              value={overview.learning.assessmentAttempts}
+              subtitle={`Across ${overview.learning.exams} exams`}
+              icon={FileCheck2}
+            />
+            <AdminStatCard
+              label="Execution Quota"
+              value={quotaUsage ? `${quotaUsage.monthlyRuns ?? 0} runs` : '0 runs'}
+              subtitle={
+                quotaUsage
+                  ? `${quotaUsage.dailyRuns ?? 0} today • ${quotaUsage.inFlightCount ?? 0} open reservations`
+                  : 'No monthly ledger usage yet'
+              }
+              icon={Cpu}
             />
           </div>
 
+          {/* Daily Trend Charts */}
           <div className="adm-grid-2">
             <AdminMiniBarChart
               title={`User Registrations (${days}d)`}
@@ -147,10 +181,31 @@ const AdminOverviewPage = () => {
             />
           </div>
 
+          {/* Recent Governance Activity */}
           <div className="adm-card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.6rem' }}>
-              <h3 className="adm-card-title" style={{ margin: 0 }}>Recent Administrative Activity</h3>
-              <Link to="/admin/audit-logs" className="adm-btn adm-btn-sm">View Audit Logs</Link>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '0.5rem',
+                marginBottom: '0.75rem'
+              }}
+            >
+              <h3 className="adm-card-title" style={{ margin: 0 }}>
+                Recent Governance Activity
+              </h3>
+              <div style={{ display: 'flex', gap: '0.5rem' }}>
+                {pendingVerifications > 0 && (
+                  <Link to="/admin/documents" className="adm-btn adm-btn-sm">
+                    Review Documents ({pendingVerifications})
+                  </Link>
+                )}
+                <Link to="/admin/audit-logs" className="adm-btn adm-btn-sm">
+                  Full Audit Log
+                </Link>
+              </div>
             </div>
             {(activity?.recentAdminActivity || []).length === 0 ? (
               <div className="adm-empty">No administrative activity recorded yet.</div>
@@ -169,12 +224,12 @@ const AdminOverviewPage = () => {
                   <tbody>
                     {activity.recentAdminActivity.slice(0, 8).map((log) => (
                       <tr key={log._id}>
-                        <td><code>{log.action}</code></td>
+                        <td style={{ fontWeight: 600 }}>{formatAuditAction(log.action)}</td>
                         <td>{log.actorId?.email || 'System'}</td>
                         <td>{log.targetUserId?.email || log.institutionId?.name || '—'}</td>
                         <td>
                           <span className={`adm-badge ${statusBadgeClass(log.status)}`}>
-                            {log.status}
+                            {formatStatusLabel(log.status)}
                           </span>
                         </td>
                         <td>{formatDateTime(log.createdAt)}</td>

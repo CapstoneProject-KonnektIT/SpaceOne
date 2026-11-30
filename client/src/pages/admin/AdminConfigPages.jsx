@@ -2,6 +2,12 @@ import { useEffect, useState } from 'react';
 import { adminAPI } from '../../services/api';
 import { useRole } from '../../hooks/useRole';
 import {
+  formatDetailKey,
+  formatFeatureFlagLabel,
+  formatStatusLabel
+} from '../../utils/formatters';
+import {
+  AdminConfirmModal,
   AdminSkeleton,
   AdminToast,
   formatDateTime,
@@ -52,13 +58,13 @@ export const AdminIntegrationsPage = () => {
                   <h3 className="adm-card-title" style={{ margin: 0 }}>{item.name}</h3>
                   <div style={{ fontSize: '0.75rem', color: 'var(--adm-text-muted)' }}>{item.category}</div>
                 </div>
-                <span className={`adm-badge ${statusBadgeClass(item.status)}`}>{item.status}</span>
+                <span className={`adm-badge ${statusBadgeClass(item.status)}`}>{formatStatusLabel(item.status)}</span>
               </div>
               <div style={{ fontSize: '0.8rem', marginTop: '0.5rem' }}>
                 {Object.entries(item.details || {}).map(([k, v]) => (
                   <div key={k} style={{ marginBottom: '0.2rem' }}>
-                    <span style={{ color: 'var(--adm-text-muted)' }}>{k}: </span>
-                    <code>{String(v)}</code>
+                    <span style={{ color: 'var(--adm-text-muted)' }}>{formatDetailKey(k)}: </span>
+                    <span>{typeof v === 'boolean' ? (v ? 'Enabled' : 'Disabled') : String(v)}</span>
                   </div>
                 ))}
               </div>
@@ -73,6 +79,8 @@ export const AdminIntegrationsPage = () => {
 export const AdminSettingsPage = () => {
   const { isPlatformSuperAdmin } = useRole();
   const [settings, setSettings] = useState(null);
+  const [initialMaintenanceMode, setInitialMaintenanceMode] = useState(false);
+  const [confirmMaintenanceOpen, setConfirmMaintenanceOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState(null);
@@ -80,13 +88,16 @@ export const AdminSettingsPage = () => {
   useEffect(() => {
     adminAPI
       .getSettings()
-      .then((res) => setSettings(res.data?.settings || null))
+      .then((res) => {
+        const s = res.data?.settings || null;
+        setSettings(s);
+        setInitialMaintenanceMode(Boolean(s?.maintenanceMode));
+      })
       .catch((err) => setToast({ type: 'error', text: err.message || 'Failed to load platform settings' }))
       .finally(() => setLoading(false));
   }, []);
 
-  const handleSave = async (e) => {
-    e.preventDefault();
+  const persistSettings = async () => {
     if (!settings) return;
     setSaving(true);
     try {
@@ -100,13 +111,26 @@ export const AdminSettingsPage = () => {
         featureFlags: settings.featureFlags,
         notificationSettings: settings.notificationSettings
       });
-      setSettings(res.data?.settings || settings);
-      setToast({ type: 'success', text: 'Platform settings saved to MongoDB and recorded in AuditLog.' });
+      const updated = res.data?.settings || settings;
+      setSettings(updated);
+      setInitialMaintenanceMode(Boolean(updated.maintenanceMode));
+      setConfirmMaintenanceOpen(false);
+      setToast({ type: 'success', text: 'Platform settings saved and recorded in Audit Log.' });
     } catch (err) {
       setToast({ type: 'error', text: err.message || 'Failed to save settings' });
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (!settings) return;
+    if (settings.maintenanceMode && !initialMaintenanceMode) {
+      setConfirmMaintenanceOpen(true);
+      return;
+    }
+    await persistSettings();
   };
 
   if (loading && !settings) return <AdminSkeleton rows={6} />;
@@ -117,7 +141,7 @@ export const AdminSettingsPage = () => {
         <div>
           <h1 className="adm-page-title">Platform Settings &amp; Feature Governance</h1>
           <p className="adm-page-sub">
-            MongoDB-persisted operational policies (changes restricted to PLATFORM_SUPER_ADMIN)
+            Operational policies and module toggles (editing restricted to Super Admins)
           </p>
         </div>
         {!isPlatformSuperAdmin && (
@@ -216,7 +240,7 @@ export const AdminSettingsPage = () => {
                         }))
                       }
                     />
-                    <code>{flag}</code>
+                    <span>{formatFeatureFlagLabel(flag)}</span>
                   </label>
                 ))}
               </div>
@@ -234,6 +258,17 @@ export const AdminSettingsPage = () => {
           )}
         </form>
       )}
+
+      <AdminConfirmModal
+        open={confirmMaintenanceOpen}
+        title="Enable Maintenance Mode"
+        message="Enabling Maintenance Mode may restrict access for non-admin learners across SpaceOne. Confirm that you want to save this operational policy."
+        confirmLabel="Enable Maintenance Mode"
+        danger
+        loading={saving}
+        onConfirm={persistSettings}
+        onCancel={() => setConfirmMaintenanceOpen(false)}
+      />
     </div>
   );
 };

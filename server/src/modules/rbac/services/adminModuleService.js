@@ -16,6 +16,7 @@ const {
   CourseReview,
   Exam,
   ExamAttempt,
+  ExamEvaluation,
   QuestionBank,
   Question
 } = require('../../learning/models');
@@ -181,26 +182,35 @@ const getAssessmentsOverview = async (query = {}) => {
   ]);
 
   const examIds = exams.map((e) => e._id);
-  const attemptsByExam =
+  const [attemptsByExam, evaluationsByExam] =
     examIds.length > 0
-      ? await ExamAttempt.aggregate([
-          { $match: { examId: { $in: examIds } } },
-          {
-            $group: {
-              _id: '$examId',
-              totalAttempts: { $sum: 1 },
-              submitted: {
-                $sum: { $cond: [{ $in: ['$status', ['submitted', 'graded']] }, 1, 0] }
-              },
-              graded: {
-                $sum: { $cond: [{ $eq: ['$status', 'graded'] }, 1, 0] }
+      ? await Promise.all([
+          ExamAttempt.aggregate([
+            { $match: { examId: { $in: examIds } } },
+            {
+              $group: {
+                _id: '$examId',
+                totalAttempts: { $sum: 1 },
+                submitted: {
+                  $sum: { $cond: [{ $in: ['$status', ['submitted', 'timed_out']] }, 1, 0] }
+                }
               }
             }
-          }
+          ]),
+          ExamEvaluation.aggregate([
+            { $match: { examId: { $in: examIds } } },
+            {
+              $group: {
+                _id: '$examId',
+                graded: { $sum: 1 }
+              }
+            }
+          ])
         ])
-      : [];
+      : [[], []];
 
   const attemptMap = new Map(attemptsByExam.map((r) => [String(r._id), r]));
+  const evalMap = new Map(evaluationsByExam.map((r) => [String(r._id), r.graded]));
 
   const examStatusMap = {};
   for (const row of statusAgg) examStatusMap[row._id || 'unknown'] = row.count;
@@ -223,21 +233,30 @@ const getAssessmentsOverview = async (query = {}) => {
     exams: exams.map((exam) => {
       const stats = attemptMap.get(String(exam._id)) || {
         totalAttempts: 0,
-        submitted: 0,
-        graded: 0
+        submitted: 0
       };
+      const sections = Array.isArray(exam.sections) ? exam.sections : [];
+      const questionCountForExam = sections.reduce(
+        (sum, s) => sum + (Array.isArray(s.questionRefs) ? s.questionRefs.length : 0),
+        0
+      );
+      const computedTotalMarks =
+        sections.reduce((sum, s) => sum + (Number(s.marks) || 0), 0) || exam.totalMarks || 0;
       return {
         _id: exam._id,
         title: exam.title,
         status: exam.status,
         scope: exam.scope,
         durationMinutes: exam.durationMinutes,
-        totalMarks: exam.totalMarks,
-        questionCount: Array.isArray(exam.questions) ? exam.questions.length : 0,
+        totalMarks: computedTotalMarks,
+        questionCount: questionCountForExam,
         ownerId: exam.ownerId,
         institutionId: exam.institutionId,
         createdAt: exam.createdAt,
-        attemptStats: stats
+        attemptStats: {
+          ...stats,
+          graded: evalMap.get(String(exam._id)) || 0
+        }
       };
     }),
     meta: { page, limit, total, pages: Math.ceil(total / limit) || 1 }

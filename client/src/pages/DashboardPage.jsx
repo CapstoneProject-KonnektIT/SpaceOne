@@ -1,33 +1,66 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
+import {
+  BookOpen,
+  Code2,
+  ClipboardList,
+  Award,
+  Plus,
+  ArrowRight,
+  Building2,
+  ShieldCheck,
+  FileCheck2,
+  Layers,
+  Clock,
+  CheckCircle2,
+  PlayCircle
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useRole } from '../hooks/useRole';
 import { usePermission } from '../hooks/usePermission';
-import { PERMISSIONS } from '../constants/rbac';
+import { INSTITUTION_ROLES, PERMISSIONS } from '../constants/rbac';
 import { learningAPI, userAPI, codingAPI } from '../services/api';
+import { formatDate, formatStatusLabel, resolveDisplayRole } from '../utils/formatters';
+import StatCard from '../components/ui/StatCard';
+import StatusBadge from '../components/ui/StatusBadge';
+import EmptyState from '../components/ui/EmptyState';
+import LoadingState from '../components/ui/LoadingState';
 
 const DashboardPage = () => {
-  const { user } = useAuth();
+  const { user, activeInstitutionId } = useAuth();
+  const {
+    accountType,
+    canonicalPlatformRole,
+    institutionScopes,
+    isPlatformPrivileged,
+    hasInstitutionRole
+  } = useRole();
   const { hasPermission } = usePermission();
-  const canCreateAssignment = hasPermission(PERMISSIONS.ASSIGNMENTS_CREATE);
-  const [today] = useState(() => new Date());
 
+  const canCreateCourse = hasPermission(PERMISSIONS.LEARNING_CREATE_COURSE);
+  const canCreateAssignment = hasPermission(PERMISSIONS.ASSIGNMENTS_CREATE);
+  const isTeacherRole =
+    hasInstitutionRole([INSTITUTION_ROLES.INSTITUTION_TEACHER]) ||
+    institutionScopes.some((s) => s.role === INSTITUTION_ROLES.INSTITUTION_TEACHER);
+  const isInstAdminOrMod = institutionScopes.some(
+    (s) =>
+      s.role === INSTITUTION_ROLES.INSTITUTION_ADMIN ||
+      s.role === INSTITUTION_ROLES.INSTITUTION_MODERATOR
+  );
+  const canManageLearning = canCreateCourse || canCreateAssignment || isTeacherRole || isInstAdminOrMod || isPlatformPrivileged;
+
+  const [viewMode, setViewMode] = useState(
+    isTeacherRole && !isPlatformPrivileged ? 'teacher' : 'learner'
+  );
   const [memberships, setMemberships] = useState([]);
+  const [allCourses, setAllCourses] = useState([]);
   const [enrolledCourses, setEnrolledCourses] = useState([]);
   const [myAssignments, setMyAssignments] = useState([]);
+  const [managedAssignments, setManagedAssignments] = useState([]);
   const [codingProgress, setCodingProgress] = useState(null);
   const [exams, setExams] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-
-  // Dynamic formatted date e.g. "Wed, Jan 29, 2025"
-  const formattedDate = useMemo(() => {
-    return new Intl.DateTimeFormat('en-US', {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric'
-    }).format(today);
-  }, [today]);
 
   useEffect(() => {
     let isMounted = true;
@@ -37,22 +70,42 @@ const DashboardPage = () => {
         setLoading(true);
         setError(null);
 
-        // Fetch user memberships, published courses, assignments, coding progress, and exams in parallel
-        const [membershipsRes, coursesRes, codingProgRes, examsRes, assignmentsRes] = await Promise.allSettled([
+        const requests = [
           userAPI.getMyMemberships(),
-          learningAPI.listCourses({ limit: 8 }),
+          learningAPI.listCourses({ limit: 12 }),
           codingAPI.getMyProgress(),
-          learningAPI.listExams({ limit: 10 }),
-          learningAPI.getMyAssignments()
-        ]);
+          learningAPI.listExams({ limit: 8 }),
+          learningAPI.getMyAssignments(),
+          canManageLearning
+            ? learningAPI.getManagedAssignments({ limit: 8 }).catch(() => ({ success: false, data: [] }))
+            : Promise.resolve({ success: false, data: [] })
+        ];
+
+        const [
+          membershipsRes,
+          coursesRes,
+          codingProgRes,
+          examsRes,
+          assignmentsRes,
+          managedAssignRes
+        ] = await Promise.allSettled(requests);
 
         if (!isMounted) return;
 
         if (assignmentsRes.status === 'fulfilled' && assignmentsRes.value?.success) {
-          setMyAssignments(Array.isArray(assignmentsRes.value.data) ? assignmentsRes.value.data : []);
+          const list = Array.isArray(assignmentsRes.value.data)
+            ? assignmentsRes.value.data
+            : assignmentsRes.value.data?.assignments || [];
+          setMyAssignments(list);
         }
 
-        // 1. Real Memberships
+        if (managedAssignRes.status === 'fulfilled' && managedAssignRes.value?.success) {
+          const mAssign = managedAssignRes.value.data;
+          setManagedAssignments(
+            Array.isArray(mAssign) ? mAssign : mAssign?.assignments || []
+          );
+        }
+
         if (membershipsRes.status === 'fulfilled' && membershipsRes.value?.success) {
           const mData = membershipsRes.value.data;
           const mList = Array.isArray(mData)
@@ -63,12 +116,10 @@ const DashboardPage = () => {
           setMemberships(mList);
         }
 
-        // 2. Real Coding Progress
         if (codingProgRes.status === 'fulfilled' && codingProgRes.value?.success) {
           setCodingProgress(codingProgRes.value.data || null);
         }
 
-        // 3. Real Assessments
         if (examsRes.status === 'fulfilled' && examsRes.value?.success) {
           const eData = examsRes.value.data;
           const eList = Array.isArray(eData)
@@ -79,477 +130,585 @@ const DashboardPage = () => {
           setExams(eList);
         }
 
-        // 4. Real Enrolled Courses & Real Progress Percentages
         if (coursesRes.status === 'fulfilled' && coursesRes.value?.success) {
           const rawCourses = Array.isArray(coursesRes.value.data)
             ? coursesRes.value.data
             : Array.isArray(coursesRes.value.data?.courses)
             ? coursesRes.value.data.courses
             : [];
+          setAllCourses(rawCourses);
 
-          if (rawCourses.length > 0) {
-            // Check real enrollment & progress for each course
-            const progressChecks = await Promise.allSettled(
-              rawCourses.map((c) => learningAPI.getMyProgress(c._id))
-            );
-
-            if (!isMounted) return;
-
-            const enrolledList = [];
-            progressChecks.forEach((res, idx) => {
-              if (res.status === 'fulfilled' && res.value?.success && res.value.data) {
-                const prog = res.value.data.progress;
-                enrolledList.push({
-                  ...rawCourses[idx],
-                  progressPercent: Number(prog?.percent) || 0,
-                  completedCount: prog?.completedLessonIds?.length || 0,
-                  enrolledAt: res.value.data.enrollment?.enrolledAt
-                });
-              }
-            });
-
-            setEnrolledCourses(enrolledList);
-          } else {
-            setEnrolledCourses([]);
-          }
+          const enrolledList = rawCourses
+            .filter((c) => Boolean(c.myProgress?.enrolled))
+            .map((c) => ({
+              ...c,
+              progressPercent: Number(c.myProgress?.percent) || 0,
+              completedCount: Number(c.myProgress?.completedCount) || 0,
+              enrolledAt: c.myProgress?.enrolledAt || null
+            }));
+          setEnrolledCourses(enrolledList);
         }
       } catch (err) {
         if (isMounted) {
           setError(err.message || 'Failed to load dashboard data');
         }
       } finally {
-        if (isMounted) {
-          setLoading(false);
-        }
+        if (isMounted) setLoading(false);
       }
     };
 
     fetchDashboardRealData();
-
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [canManageLearning]);
 
-  // Compute strictly REAL progress metrics based on database records
+  const authoredCourses = useMemo(() => {
+    const uid = String(user?._id || user?.id || '');
+    if (!uid) return [];
+    return allCourses.filter((c) => {
+      const owner = String(c.ownerId?._id || c.ownerId || '');
+      const instructors = Array.isArray(c.instructors)
+        ? c.instructors.map((i) => String(i?._id || i || ''))
+        : [];
+      return owner === uid || instructors.includes(uid);
+    });
+  }, [allCourses, user]);
+
   const stats = useMemo(() => {
     const totalSolved = codingProgress?.totalSolved || 0;
-    // 20 problems in official bank
-    const codingPct = Math.min(100, Math.round((totalSolved / 20) * 100));
-
-    // Real enrolled courses count and average progress
-    const totalEnrolled = enrolledCourses.length;
-    let learningPct = 0;
-    if (totalEnrolled > 0) {
-      const sumPercent = enrolledCourses.reduce(
-        (acc, c) => acc + (Number(c.progressPercent) || 0),
-        0
-      );
-      learningPct = Math.round(sumPercent / totalEnrolled);
-    }
-
-    // Assessments available
-    const totalExams = exams.length;
-    const assessmentPct = 0; // Completed exams calculation when attempts API returns results
-
-    // Real participation based on verified activity submissions
     const totalSubmissions = codingProgress?.totalSubmissions || 0;
-    const participationPct = totalSubmissions > 0
-      ? Math.min(100, Math.round((totalSubmissions * 10) + (totalEnrolled * 15)))
-      : 0;
+    const diff = codingProgress?.difficultyBreakdown || {};
+    const solvedDetail =
+      totalSolved > 0
+        ? `Easy ${diff.EASY || 0} • Med ${diff.MEDIUM || 0} • Hard ${diff.HARD || 0}`
+        : 'Start solving in Coding Arena';
 
-    // Overall weighted calculation based strictly on real activity
-    const components = [];
-    if (totalSolved > 0) components.push({ val: codingPct, w: 0.5 });
-    if (totalEnrolled > 0) components.push({ val: learningPct, w: 0.5 });
+    const totalEnrolled = enrolledCourses.length;
+    const avgLearningPct =
+      totalEnrolled > 0
+        ? Math.round(
+            enrolledCourses.reduce((acc, c) => acc + (Number(c.progressPercent) || 0), 0) /
+              totalEnrolled
+          )
+        : 0;
 
-    let overallPct = 0;
-    if (components.length > 0) {
-      const totalWeight = components.reduce((sum, c) => sum + c.w, 0);
-      overallPct = Math.round(
-        components.reduce((sum, c) => sum + c.val * c.w, 0) / totalWeight
-      );
-    }
+    const pendingAssignments = myAssignments.filter(
+      (a) => !a.mySubmission && a.status === 'published'
+    ).length;
 
     return {
       totalSolved,
-      totalEnrolled,
-      totalExams,
       totalSubmissions,
-      codingPct,
-      learningPct,
-      assessmentPct,
-      participationPct,
-      overallPct: Math.max(overallPct, 0)
+      solvedDetail,
+      totalEnrolled,
+      avgLearningPct,
+      totalExams: exams.length,
+      pendingAssignments
     };
-  }, [codingProgress, enrolledCourses, exams]);
+  }, [codingProgress, enrolledCourses, exams, myAssignments]);
 
   const activeMembership = memberships.find((m) => m && m.status === 'ACTIVE');
   const institutionName =
     activeMembership?.institutionId?.name ||
     activeMembership?.institution?.name ||
+    institutionScopes?.[0]?.institutionName ||
     '';
 
-  // SVG Circular progress math
-  const radius = 54;
-  const circumference = 2 * Math.PI * radius;
-  const strokeDashoffset = circumference - (stats.overallPct / 100) * circumference;
+  const displayRole = resolveDisplayRole({
+    canonicalPlatformRole,
+    accountType,
+    institutionScopes,
+    activeInstitutionId
+  });
+
+  const firstName = (user?.name || 'Developer').split(' ')[0];
 
   return (
     <div className="dash-container">
-      {/* 1. Header Welcome Strip */}
+      {/* Admin / Institution Portal Quick-Access Banner */}
+      {(isPlatformPrivileged || isInstAdminOrMod) && (
+        <div
+          className="card"
+          style={{
+            padding: '0.9rem 1.15rem',
+            marginBottom: '1.15rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.85rem',
+            flexWrap: 'wrap',
+            background: 'var(--color-primary-light)',
+            borderColor: 'var(--color-primary)'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+            {isPlatformPrivileged ? (
+              <ShieldCheck size={18} style={{ color: 'var(--color-primary)' }} />
+            ) : (
+              <Building2 size={18} style={{ color: 'var(--color-primary)' }} />
+            )}
+            <span style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--color-text-primary)' }}>
+              {isPlatformPrivileged
+                ? 'Platform governance access enabled — open the Administration Center for platform analytics and moderation.'
+                : 'Institution management access enabled — open the Institution Portal to manage members and documents.'}
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            {isPlatformPrivileged && (
+              <Link to="/admin" className="btn btn-primary btn-sm">
+                Platform Admin Center
+                <ArrowRight size={14} />
+              </Link>
+            )}
+            {isInstAdminOrMod && (
+              <Link to="/institution" className="btn btn-outline btn-sm">
+                Institution Portal
+                <ArrowRight size={14} />
+              </Link>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Workspace Header */}
       <section className="dash-header-strip">
         <div className="dash-welcome-meta">
-          <h1 className="dash-welcome-title">
-            Welcome back, {user?.name || 'Developer'} 👋
-          </h1>
-          <p className="dash-welcome-subtitle">
-            Continue learning, practice coding, take assessments and build your career.
-            {institutionName && (
-              <span className="dash-institution-pill">
-                🏛 {institutionName}
-              </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+            <h1 className="dash-welcome-title" style={{ margin: 0 }}>
+              Welcome back, {firstName}
+            </h1>
+            <span className="status-badge status-primary">{displayRole}</span>
+            {institutionName && <StatusBadge status="ACTIVE" label={institutionName} />}
+            {user && user.isEmailVerified === false && (
+              <Link to="/verify-email" state={{ email: user.email || '' }}>
+                <StatusBadge status="PENDING" label="Verify Email" />
+              </Link>
             )}
+          </div>
+          <p className="dash-welcome-subtitle" style={{ marginTop: '0.3rem' }}>
+            {viewMode === 'teacher'
+              ? 'Manage your authored courses, published assignments, and student evaluation queues.'
+              : 'Track active courses, assignments, assessments, and coding problem solutions.'}
           </p>
         </div>
 
-        <div className="dash-header-date-badge">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-            <line x1="16" y1="2" x2="16" y2="6" />
-            <line x1="8" y1="2" x2="8" y2="6" />
-            <line x1="3" y1="10" x2="21" y2="10" />
-          </svg>
-          <span>{formattedDate}</span>
-        </div>
-      </section>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+          {canManageLearning && (
+            <div className="so-tabs-strip" role="tablist" aria-label="Dashboard perspective">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'learner'}
+                className={`so-tab-btn ${viewMode === 'learner' ? 'active' : ''}`}
+                onClick={() => setViewMode('learner')}
+              >
+                My Learning
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'teacher'}
+                className={`so-tab-btn ${viewMode === 'teacher' ? 'active' : ''}`}
+                onClick={() => setViewMode('teacher')}
+              >
+                Teaching Studio
+              </button>
+            </div>
+          )}
 
-      {user && user.isEmailVerified === false && (
-        <div
-          className="banner"
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: '1rem',
-            marginBottom: '1rem',
-            backgroundColor: '#FFFBEB',
-            border: '1px solid #FDE68A',
-            color: '#92400E',
-            padding: '0.85rem 1.15rem',
-            borderRadius: '12px'
-          }}
-        >
-          <span>
-            Please verify your email address (<strong>{user.email}</strong>) using the 6-digit OTP sent to your inbox.
-          </span>
-          <Link
-            to={`/verify-email?email=${encodeURIComponent(user.email || '')}`}
-            className="btn btn-primary"
-            style={{ whiteSpace: 'nowrap' }}
-          >
-            Verify Email →
-          </Link>
-        </div>
-      )}
-
-      {error && (
-        <div className="dash-alert-error">
-          <span>{error}</span>
-        </div>
-      )}
-
-      {/* 2. Four Stat Cards Strip */}
-      <section className="dash-stat-cards-grid">
-        {/* Card 1: Courses in Progress */}
-        <div className="dash-stat-card">
-          <div className="dash-stat-icon-box stat-icon-blue">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-            </svg>
-          </div>
-          <div className="dash-stat-info">
-            <span className="dash-stat-number">{stats.totalEnrolled}</span>
-            <span className="dash-stat-label">Courses In Progress</span>
-          </div>
-        </div>
-
-        {/* Card 2: Problems Solved */}
-        <div className="dash-stat-card">
-          <div className="dash-stat-icon-box stat-icon-mint">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-              <polyline points="22 4 12 14.01 9 11.01" />
-            </svg>
-          </div>
-          <div className="dash-stat-info">
-            <div className="dash-stat-num-row">
-              <span className="dash-stat-number">{stats.totalSolved}</span>
-              {stats.totalSolved > 0 && (
-                <span className="dash-stat-sub-pill">
-                  ▲ {stats.totalSolved} solved
-                </span>
+          {viewMode === 'teacher' ? (
+            <>
+              {canCreateCourse && (
+                <Link to="/courses/create" className="btn btn-outline btn-sm">
+                  <Plus size={15} />
+                  <span>New Course</span>
+                </Link>
               )}
-            </div>
-            <span className="dash-stat-label">Problems Solved</span>
-          </div>
-        </div>
-
-        {/* Card 3: Assessments Available */}
-        <div className="dash-stat-card">
-          <div className="dash-stat-icon-box stat-icon-purple">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-              <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
-              <polyline points="9 13 11 15 15 10" />
-            </svg>
-          </div>
-          <div className="dash-stat-info">
-            <span className="dash-stat-number">{stats.totalExams}</span>
-            <span className="dash-stat-label">Assessments Available</span>
-          </div>
-        </div>
-
-        {/* Card 4: Events / Hackathons (Module 5 - Verified Coming Soon) */}
-        <div className="dash-stat-card">
-          <div className="dash-stat-icon-box stat-icon-pink">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-              <line x1="16" y1="2" x2="16" y2="6" />
-              <line x1="8" y1="2" x2="8" y2="6" />
-              <line x1="3" y1="10" x2="21" y2="10" />
-            </svg>
-          </div>
-          <div className="dash-stat-info">
-            <div className="dash-stat-num-row">
-              <span className="dash-stat-number">—</span>
-              <span className="dash-soon-pill">Coming Soon</span>
-            </div>
-            <span className="dash-stat-label">Hackathons & Events</span>
-          </div>
-        </div>
-      </section>
-
-      {/* 3. Main Two-Column Layout */}
-      <section className="dash-two-col-layout">
-        {/* Left Column: Continue Learning */}
-        <div className="dash-card-panel dash-col-learning">
-          <div className="dash-panel-header">
-            <h2 className="dash-panel-title">Continue Learning</h2>
-            <Link to="/courses" className="dash-view-all-link">
-              View All →
-            </Link>
-          </div>
-
-          <div className="dash-panel-body">
-            {loading ? (
-              <div className="dash-loading-placeholder">
-                <span className="dash-spinner" />
-                <p>Loading course enrollments...</p>
-              </div>
-            ) : enrolledCourses.length === 0 ? (
-              <div className="dash-empty-learning">
-                <div className="dash-empty-icon">📖</div>
-                <h4>No courses enrolled yet</h4>
-                <p>Browse the course catalogue to enroll in Computer Science, Full Stack, and Algorithm tracks.</p>
-                <Link to="/courses" className="dash-primary-btn">
-                  Explore Course Catalogue
+              {canCreateAssignment && (
+                <Link to="/assignments/create" className="btn btn-primary btn-sm">
+                  <Plus size={15} />
+                  <span>New Assignment</span>
                 </Link>
-              </div>
-            ) : (
-              <div className="dash-courses-list">
-                {enrolledCourses.slice(0, 3).map((course, idx) => {
-                  const moduleLabel =
-                    course.modules?.[0]?.title ||
-                    `${course.category || 'Computer Science'} • ${course.level || 'BEGINNER'}`;
-
-                  return (
-                    <div key={course._id} className="dash-course-item">
-                      {/* Gradient Course Icon / Thumbnail */}
-                      <div className={`dash-course-thumb thumb-grad-${(idx % 3) + 1}`}>
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2">
-                          <polygon points="12 2 2 7 12 12 22 7 12 2" />
-                          <polyline points="2 17 12 22 22 17" />
-                          <polyline points="2 12 12 17 22 12" />
-                        </svg>
-                      </div>
-
-                      {/* Course Details & Progress */}
-                      <div className="dash-course-details">
-                        <div className="dash-course-meta-top">
-                          <h4 className="dash-course-name">{course.title}</h4>
-                          <span className="dash-course-pct">{course.progressPercent}%</span>
-                        </div>
-                        <p className="dash-course-sub">{moduleLabel}</p>
-
-                        <div className="dash-progress-track">
-                          <div
-                            className="dash-progress-fill"
-                            style={{ width: `${course.progressPercent}%` }}
-                          />
-                        </div>
-                      </div>
-
-                      {/* Resume / Play Button */}
-                      <Link
-                        to={`/courses/${course._id}/learn`}
-                        className="dash-course-play-btn"
-                        title={`Resume ${course.title}`}
-                        aria-label={`Resume ${course.title}`}
-                      >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-                          <polygon points="5 3 19 12 5 21 5 3" />
-                        </svg>
-                      </Link>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Right Column: Your Progress (Real-time SVG Doughnut & Breakdown) */}
-        <div className="dash-card-panel dash-col-progress">
-          <div className="dash-panel-header">
-            <h2 className="dash-panel-title">Your Progress</h2>
-          </div>
-
-          <div className="dash-panel-body dash-progress-panel-body">
-            {/* Circular Progress Ring */}
-            <div className="dash-doughnut-wrapper">
-              <svg className="dash-doughnut-svg" width="130" height="130" viewBox="0 0 130 130">
-                {/* Background Ring */}
-                <circle
-                  cx="65"
-                  cy="65"
-                  r={radius}
-                  fill="transparent"
-                  stroke="#EAEAFF"
-                  strokeWidth="11"
-                />
-                {/* Active Progress Ring */}
-                <circle
-                  cx="65"
-                  cy="65"
-                  r={radius}
-                  fill="transparent"
-                  stroke="url(#dashDoughnutGradient)"
-                  strokeWidth="11"
-                  strokeDasharray={circumference}
-                  strokeDashoffset={strokeDashoffset}
-                  strokeLinecap="round"
-                  transform="rotate(-90 65 65)"
-                  style={{ transition: 'strokeDashoffset 0.8s cubic-bezier(0.16, 1, 0.3, 1)' }}
-                />
-                <defs>
-                  <linearGradient id="dashDoughnutGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#815CF4" />
-                    <stop offset="100%" stopColor="#6338E8" />
-                  </linearGradient>
-                </defs>
-              </svg>
-
-              <div className="dash-doughnut-center">
-                <span className="dash-center-number">{stats.overallPct}%</span>
-                <span className="dash-center-label">Overall</span>
-              </div>
-            </div>
-
-            {/* Breakdown Legend */}
-            <div className="dash-legend-list">
-              <div className="dash-legend-row">
-                <div className="dash-legend-label">
-                  <span className="dash-legend-dot dot-purple" />
-                  <span>Learning</span>
-                </div>
-                <span className="dash-legend-value">{stats.learningPct}%</span>
-              </div>
-
-              <div className="dash-legend-row">
-                <div className="dash-legend-label">
-                  <span className="dash-legend-dot dot-mint" />
-                  <span>Coding</span>
-                </div>
-                <span className="dash-legend-value">{stats.codingPct}%</span>
-              </div>
-
-              <div className="dash-legend-row">
-                <div className="dash-legend-label">
-                  <span className="dash-legend-dot dot-amber" />
-                  <span>Assessments</span>
-                </div>
-                <span className="dash-legend-value">{stats.assessmentPct}%</span>
-              </div>
-
-              <div className="dash-legend-row">
-                <div className="dash-legend-label">
-                  <span className="dash-legend-dot dot-blue" />
-                  <span>Participation</span>
-                </div>
-                <span className="dash-legend-value">{stats.participationPct}%</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. My Assignments Strip */}
-      <section className="dash-card-panel" style={{ marginTop: '1.25rem' }}>
-        <div className="dash-panel-header">
-          <h2 className="dash-panel-title">Assignments</h2>
-          <div style={{ display: 'flex', gap: '0.65rem', alignItems: 'center' }}>
-            {canCreateAssignment && (
-              <Link to="/assignments/create" className="btn-primary" style={{ padding: '0.4rem 0.85rem', fontSize: '0.82rem' }}>
-                + Create Assignment
-              </Link>
-            )}
-            <Link to="/courses" className="dash-view-all-link">
-              Courses →
-            </Link>
-          </div>
-        </div>
-        <div className="dash-panel-body">
-          {myAssignments.length === 0 ? (
-            <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-              No published assignments assigned to your enrolled courses right now.
-            </p>
+              )}
+            </>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.85rem' }}>
-              {myAssignments.slice(0, 6).map((ass) => (
-                <Link
-                  key={ass._id}
-                  to={`/assignments/${ass._id}`}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '0.35rem',
-                    padding: '0.9rem',
-                    borderRadius: '12px',
-                    border: '1px solid var(--border-color)',
-                    textDecoration: 'none',
-                    color: 'inherit'
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-                    <strong style={{ fontSize: '0.92rem' }}>{ass.title}</strong>
-                    <span className="badge" style={{ fontSize: '0.7rem' }}>
-                      {ass.mySubmission ? 'Submitted' : ass.status === 'cancelled' ? 'Cancelled' : 'Pending'}
-                    </span>
-                  </div>
-                  <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                    {ass.courseId?.title || 'Course'} • Max {ass.maxScore} pts
-                  </span>
-                  <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                    Due: {new Date(ass.dueAt).toLocaleString()}
-                  </span>
-                </Link>
-              ))}
-            </div>
+            <>
+              <Link to="/passport" className="btn btn-outline btn-sm">
+                <Award size={15} />
+                <span>Career Passport</span>
+              </Link>
+              <Link to="/coding" className="btn btn-primary btn-sm">
+                <Code2 size={15} />
+                <span>Practice Coding</span>
+              </Link>
+            </>
           )}
         </div>
       </section>
+
+      {error && (
+        <div className="alert-banner alert-error" role="alert" style={{ marginBottom: '1rem' }}>
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <LoadingState message="Loading your SpaceOne workspace..." />
+      ) : viewMode === 'teacher' ? (
+        /* ================= TEACHER / AUTHORING WORKSPACE ================= */
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          <section className="dash-stat-cards-grid">
+            <StatCard
+              label="Authored Courses"
+              value={authoredCourses.length}
+              subtitle={`${authoredCourses.filter((c) => c.status === 'published').length} published`}
+              icon={BookOpen}
+            />
+            <StatCard
+              label="Managed Assignments"
+              value={managedAssignments.length}
+              subtitle={`${managedAssignments.filter((a) => a.status === 'published').length} active`}
+              icon={ClipboardList}
+            />
+            <StatCard
+              label="Available Exams"
+              value={exams.length}
+              subtitle="Across your catalog"
+              icon={FileCheck2}
+            />
+            <StatCard
+              label="Problems Solved"
+              value={stats.totalSolved}
+              subtitle={`${stats.totalSubmissions} personal submissions`}
+              icon={Code2}
+            />
+          </section>
+
+          <div className="dash-two-col-layout">
+            {/* Managed Assignments Queue */}
+            <section className="card" style={{ padding: '1.25rem' }}>
+              <div className="dash-panel-header" style={{ marginBottom: '0.85rem' }}>
+                <h2 className="dash-panel-title" style={{ margin: 0 }}>
+                  Managed Assignments Queue
+                </h2>
+                {canCreateAssignment && (
+                  <Link to="/assignments/create" className="btn btn-outline btn-sm">
+                    <Plus size={14} />
+                    <span>Create</span>
+                  </Link>
+                )}
+              </div>
+
+              {managedAssignments.length === 0 ? (
+                <EmptyState
+                  icon={ClipboardList}
+                  title="No managed assignments yet"
+                  description="Create and publish an assignment inside one of your courses to collect student submissions."
+                  action={
+                    canCreateAssignment && (
+                      <Link to="/assignments/create" className="btn btn-primary btn-sm">
+                        Create Assignment
+                      </Link>
+                    )
+                  }
+                />
+              ) : (
+                <div>
+                  {managedAssignments.slice(0, 6).map((ass) => (
+                    <div key={ass._id} className="so-section-list-row">
+                      <div style={{ minWidth: 0 }}>
+                        <Link
+                          to={`/assignments/${ass._id}`}
+                          style={{
+                            fontWeight: 600,
+                            color: 'var(--color-text-primary)',
+                            display: 'block'
+                          }}
+                        >
+                          {ass.title}
+                        </Link>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)', marginTop: '0.15rem' }}>
+                          {ass.courseId?.title || 'Course'} • Due {formatDate(ass.dueAt)}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <StatusBadge status={ass.status} />
+                        <Link to={`/assignments/${ass._id}`} className="btn btn-ghost btn-sm">
+                          Open
+                        </Link>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Authored Courses Studio List */}
+            <section className="card" style={{ padding: '1.25rem' }}>
+              <div className="dash-panel-header" style={{ marginBottom: '0.85rem' }}>
+                <h2 className="dash-panel-title" style={{ margin: 0 }}>
+                  Your Authored Courses
+                </h2>
+                <Link to="/courses" className="btn btn-ghost btn-sm">
+                  View Catalog
+                </Link>
+              </div>
+
+              {authoredCourses.length === 0 ? (
+                <EmptyState
+                  icon={Layers}
+                  title="No authored courses yet"
+                  description="Build structured modules and lessons in Course Studio."
+                  action={
+                    canCreateCourse && (
+                      <Link to="/courses/create" className="btn btn-primary btn-sm">
+                        Create Course
+                      </Link>
+                    )
+                  }
+                />
+              ) : (
+                <div>
+                  {authoredCourses.slice(0, 6).map((course) => (
+                    <div key={course._id} className="so-section-list-row">
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>
+                          {course.title}
+                        </div>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)', marginTop: '0.15rem' }}>
+                          {formatStatusLabel(course.scope)} • {course.category || 'General'}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                        <StatusBadge status={course.status} />
+                        <Link to={`/courses/${course._id}/manage`} className="btn btn-outline btn-sm">
+                          Manage
+                        </Link>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        </div>
+      ) : (
+        /* ================= STUDENT / LEARNER WORKSPACE ================= */
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          <section className="dash-stat-cards-grid">
+            <StatCard
+              label="Courses in Progress"
+              value={stats.totalEnrolled}
+              subtitle={
+                stats.totalEnrolled > 0
+                  ? `${stats.avgLearningPct}% average completion`
+                  : 'Browse course catalog'
+              }
+              icon={BookOpen}
+            />
+            <StatCard
+              label="Coding Solved"
+              value={stats.totalSolved}
+              subtitle={stats.solvedDetail}
+              icon={Code2}
+            />
+            <StatCard
+              label="Pending Assignments"
+              value={stats.pendingAssignments}
+              subtitle={`${myAssignments.length} total assigned`}
+              icon={ClipboardList}
+            />
+            <StatCard
+              label="Available Exams"
+              value={stats.totalExams}
+              subtitle="Assessments ready"
+              icon={FileCheck2}
+            />
+          </section>
+
+          <div className="dash-two-col-layout">
+            {/* Continue Learning */}
+            <section className="card" style={{ padding: '1.25rem' }}>
+              <div className="dash-panel-header" style={{ marginBottom: '0.85rem' }}>
+                <h2 className="dash-panel-title" style={{ margin: 0 }}>
+                  Continue Learning
+                </h2>
+                <Link to="/courses" className="btn btn-ghost btn-sm">
+                  Browse All
+                </Link>
+              </div>
+
+              {enrolledCourses.length === 0 ? (
+                <EmptyState
+                  icon={BookOpen}
+                  title="No active enrollments yet"
+                  description="Enroll in a published course to track lesson completion and unlock assignments."
+                  action={
+                    <Link to="/courses" className="btn btn-primary btn-sm">
+                      Explore Courses
+                    </Link>
+                  }
+                />
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                  {enrolledCourses.slice(0, 4).map((course) => (
+                    <div
+                      key={course._id}
+                      style={{
+                        padding: '0.9rem 1rem',
+                        borderRadius: 'var(--radius-md)',
+                        border: '1px solid var(--color-border-subtle)',
+                        background: 'var(--color-surface-subtle)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.55rem'
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem' }}>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>
+                            {course.title}
+                          </div>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--color-text-secondary)' }}>
+                            {course.category || 'Course'} • {course.progressPercent}% completed
+                          </div>
+                        </div>
+                        <Link to={`/courses/${course._id}/learn`} className="btn btn-primary btn-sm">
+                          <PlayCircle size={14} />
+                          <span>Resume</span>
+                        </Link>
+                      </div>
+                      <div
+                        style={{
+                          height: 6,
+                          borderRadius: 999,
+                          background: 'var(--color-border)',
+                          overflow: 'hidden'
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: `${Math.min(100, Math.max(0, course.progressPercent))}%`,
+                            height: '100%',
+                            background: 'var(--color-primary)'
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Right Column: Assignments + Exams */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+              <section className="card" style={{ padding: '1.25rem' }}>
+                <div className="dash-panel-header" style={{ marginBottom: '0.85rem' }}>
+                  <h2 className="dash-panel-title" style={{ margin: 0 }}>
+                    Upcoming Assignments
+                  </h2>
+                </div>
+
+                {myAssignments.length === 0 ? (
+                  <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--color-text-secondary)' }}>
+                    No assignments published for your enrolled courses yet.
+                  </p>
+                ) : (
+                  <div>
+                    {myAssignments.slice(0, 4).map((ass) => (
+                      <div key={ass._id} className="so-section-list-row">
+                        <div style={{ minWidth: 0 }}>
+                          <Link
+                            to={`/assignments/${ass._id}`}
+                            style={{ fontWeight: 600, color: 'var(--color-text-primary)', display: 'block' }}
+                          >
+                            {ass.title}
+                          </Link>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', gap: '0.35rem', marginTop: '0.15rem' }}>
+                            <Clock size={12} />
+                            <span>Due {formatDate(ass.dueAt)}</span>
+                          </div>
+                        </div>
+                        {ass.mySubmission ? (
+                          <span className="status-badge status-success">
+                            <CheckCircle2 size={12} />
+                            <span>{formatStatusLabel(ass.mySubmission.status || 'SUBMITTED')}</span>
+                          </span>
+                        ) : (
+                          <Link to={`/assignments/${ass._id}`} className="btn btn-outline btn-sm">
+                            Submit
+                          </Link>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <section className="card" style={{ padding: '1.25rem' }}>
+                <div className="dash-panel-header" style={{ marginBottom: '0.85rem' }}>
+                  <h2 className="dash-panel-title" style={{ margin: 0 }}>
+                    Assessments &amp; Quick Links
+                  </h2>
+                  <Link to="/exams" className="btn btn-ghost btn-sm">
+                    All Exams
+                  </Link>
+                </div>
+
+                {exams.length === 0 ? (
+                  <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--color-text-secondary)' }}>
+                    No published exams available right now.
+                  </p>
+                ) : (
+                  <div>
+                    {exams.slice(0, 3).map((exam) => (
+                      <div key={exam._id} className="so-section-list-row">
+                        <div>
+                          <div style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>
+                            {exam.title}
+                          </div>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--color-text-secondary)' }}>
+                            {exam.durationMinutes} min • Passing {exam.passingPercentage ?? 50}%
+                          </div>
+                        </div>
+                        <Link to="/exams" className="btn btn-outline btn-sm">
+                          Open
+                        </Link>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div
+                  style={{
+                    marginTop: '0.9rem',
+                    paddingTop: '0.9rem',
+                    borderTop: '1px solid var(--color-border-subtle)',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: '0.5rem'
+                  }}
+                >
+                  <span style={{ fontSize: '0.82rem', color: 'var(--color-text-secondary)' }}>
+                    <strong>{stats.totalSubmissions}</strong> Coding Arena submissions
+                  </span>
+                  <div style={{ display: 'flex', gap: '0.5rem' }}>
+                    <Link to="/coding/progress" className="btn btn-ghost btn-sm">
+                      Submission History
+                    </Link>
+                    <Link to="/passport" className="btn btn-ghost btn-sm">
+                      Career Passport
+                    </Link>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

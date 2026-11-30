@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { adminAPI } from '../../services/api';
+import { formatRoleLabel, formatStatusLabel } from '../../utils/formatters';
 import { AdminSkeleton, AdminToast } from '../../components/admin/AdminUI';
 
 const AdminPermissionsPage = () => {
@@ -7,6 +8,7 @@ const AdminPermissionsPage = () => {
   const [modules, setModules] = useState([]);
   const [matrix, setMatrix] = useState(null);
   const [viewMode, setViewMode] = useState('explorer');
+  const [showApiRoutes, setShowApiRoutes] = useState(false);
   const [filters, setFilters] = useState({ q: '', module: '', scope: '', sensitivity: '' });
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
@@ -106,6 +108,16 @@ const AdminPermissionsPage = () => {
             <option value="high">High</option>
             <option value="critical">Critical</option>
           </select>
+          {viewMode === 'explorer' && (
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>
+              <input
+                type="checkbox"
+                checked={showApiRoutes}
+                onChange={(e) => setShowApiRoutes(e.target.checked)}
+              />
+              <span>Show API routes</span>
+            </label>
+          )}
         </div>
 
         {loading ? (
@@ -121,8 +133,8 @@ const AdminPermissionsPage = () => {
                     <th>Permission</th>
                     <th>Module</th>
                     <th>Sensitivity / Scope</th>
-                    <th>Predefined Roles</th>
-                    <th>Backend Operations</th>
+                    <th>Assigned Roles</th>
+                    {showApiRoutes && <th>Backend Operations</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -130,12 +142,11 @@ const AdminPermissionsPage = () => {
                     <tr key={perm.key}>
                       <td>
                         <div style={{ fontWeight: 600 }}>{perm.label}</div>
-                        <code style={{ fontSize: '0.75rem' }}>{perm.key}</code>
                         <div style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)', marginTop: '2px' }}>
                           {perm.description}
                         </div>
                       </td>
-                      <td><span className="adm-badge">{perm.module}</span></td>
+                      <td><span className="adm-badge">{formatStatusLabel(perm.module)}</span></td>
                       <td>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                           <span
@@ -147,10 +158,10 @@ const AdminPermissionsPage = () => {
                                 : ''
                             }`}
                           >
-                            {perm.sensitivity}
+                            {formatStatusLabel(perm.sensitivity)}
                           </span>
                           <span style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
-                            {perm.scope}
+                            {formatStatusLabel(perm.scope)}
                             {perm.platformAdminOnly ? ' • Platform Admin only' : ''}
                           </span>
                         </div>
@@ -158,15 +169,17 @@ const AdminPermissionsPage = () => {
                       <td>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
                           {(perm.roles || []).map((r) => (
-                            <span key={r} className="adm-badge adm-badge-accent">{r}</span>
+                            <span key={r} className="adm-badge adm-badge-accent">{formatRoleLabel(r)}</span>
                           ))}
                         </div>
                       </td>
-                      <td style={{ fontSize: '0.74rem', maxWidth: '280px' }}>
-                        {(perm.usedBy || []).length > 0
-                          ? perm.usedBy.map((u) => <div key={u}><code>{u}</code></div>)
-                          : '—'}
-                      </td>
+                      {showApiRoutes && (
+                        <td style={{ fontSize: '0.74rem', maxWidth: '280px' }}>
+                          {(perm.usedBy || []).length > 0
+                            ? perm.usedBy.map((u) => <div key={u}><code>{u}</code></div>)
+                            : '—'}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -174,20 +187,26 @@ const AdminPermissionsPage = () => {
             </div>
           )
         ) : (
-          <div className="adm-table-wrap">
+          <div className="adm-table-wrap" style={{ maxHeight: '68vh', overflow: 'auto' }}>
             <table className="adm-table">
               <thead>
                 <tr>
-                  <th>Permission Key</th>
+                  <th style={{ position: 'sticky', left: 0, top: 0, zIndex: 3, background: 'var(--adm-surface)' }}>
+                    Permission
+                  </th>
                   {roleKeys.map((rk) => (
-                    <th key={rk}>{rk}</th>
+                    <th key={rk} style={{ position: 'sticky', top: 0, zIndex: 2, background: 'var(--adm-surface)' }}>
+                      {formatRoleLabel(rk)}
+                    </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {permissions.map((perm) => (
                   <tr key={perm.key}>
-                    <td><code>{perm.key}</code></td>
+                    <td style={{ position: 'sticky', left: 0, zIndex: 1, background: 'var(--adm-surface)' }}>
+                      <div style={{ fontWeight: 600 }}>{perm.label}</div>
+                    </td>
                     {roleKeys.map((rk) => {
                       const granted = (matrix?.rolePermissions?.[rk] || []).includes(perm.key);
                       return (

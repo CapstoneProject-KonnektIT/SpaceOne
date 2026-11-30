@@ -129,16 +129,21 @@ const OAuthCallbackPage = () => {
   ]);
 
   return (
-    <div className="auth-page-wrapper">
-      <div className="auth-card-modern" style={{ textAlign: 'center' }}>
-        <div className="auth-logo-badge">SpaceOne OAuth</div>
+    <div className="so-auth-container so-auth-wide">
+      <div className="so-auth-card" style={{ textAlign: 'center' }}>
+        <div className="so-auth-hairline" />
+        <div style={{ display: 'inline-flex', marginBottom: '1rem' }}>
+          <span className="status-badge status-primary">SpaceOne OAuth</span>
+        </div>
         {error ? (
           <>
-            <h2 className="auth-title">Authentication Failed</h2>
-            <div className="banner banner-error" style={{ marginTop: '1rem' }}>
+            <h1 className="auth-title" style={{ marginTop: 0 }}>
+              Authentication Failed
+            </h1>
+            <div className="alert-banner alert-error" style={{ marginTop: '0.85rem', textAlign: 'left' }}>
               {error}
             </div>
-            <div style={{ marginTop: '1.25rem', display: 'flex', gap: '0.75rem', justifyContent: 'center' }}>
+            <div style={{ marginTop: '1.25rem', display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
               <Link to="/login" className="btn btn-primary">
                 Back to Sign In
               </Link>
@@ -149,13 +154,13 @@ const OAuthCallbackPage = () => {
           </>
         ) : (
           <>
-            <h2 className="auth-title">
+            <h1 className="auth-title" style={{ marginTop: 0 }}>
               {mode === 'link' ? 'Completing Account Link...' : 'Completing Sign In...'}
-            </h2>
+            </h1>
             <p className="auth-subtitle">
               Verifying identity and establishing your SpaceOne session.
             </p>
-            <div className="spinner" style={{ margin: '1.5rem auto' }} />
+            <div className="spinner" style={{ margin: '1.5rem auto 0.25rem' }} />
           </>
         )}
       </div>

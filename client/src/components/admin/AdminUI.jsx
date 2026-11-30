@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-export const AdminStatCard = ({ label, value, subtitle, tone = 'default' }) => {
+export const AdminStatCard = ({ label, value, subtitle, tone = 'default', icon: Icon }) => {
   const toneClass =
     tone === 'success'
       ? 'adm-badge-success'
@@ -12,7 +12,14 @@ export const AdminStatCard = ({ label, value, subtitle, tone = 'default' }) => {
 
   return (
     <div className="adm-stat-card">
-      <div className="adm-stat-label">{label}</div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+        <div className="adm-stat-label">{label}</div>
+        {Icon && (
+          <span style={{ color: 'var(--color-primary)', display: 'inline-flex' }} aria-hidden="true">
+            <Icon size={16} strokeWidth={1.9} />
+          </span>
+        )}
+      </div>
       <div className="adm-stat-value">{value ?? '—'}</div>
       {subtitle && (
         <div className="adm-stat-sub">
@@ -91,6 +98,7 @@ export const AdminConfirmModal = ({
   confirmLabel = 'Confirm',
   danger = false,
   requireReason = false,
+  requireAck = danger,
   reasonLabel = 'Reason (required)',
   onConfirm,
   onCancel,
@@ -101,7 +109,10 @@ export const AdminConfirmModal = ({
 
   if (!open) return null;
 
-  const canSubmit = (!requireReason || reason.trim().length >= 3) && checked && !loading;
+  const canSubmit =
+    (!requireReason || reason.trim().length >= 3) &&
+    (!requireAck || checked) &&
+    !loading;
 
   const handleConfirm = async () => {
     await onConfirm(reason.trim());
@@ -139,14 +150,16 @@ export const AdminConfirmModal = ({
           </div>
         )}
 
-        <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.82rem', marginBottom: '1rem', cursor: 'pointer' }}>
-          <input
-            type="checkbox"
-            checked={checked}
-            onChange={(e) => setChecked(e.target.checked)}
-          />
-          <span>I confirm this administrative action will be recorded in the security audit log.</span>
-        </label>
+        {requireAck && (
+          <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.82rem', marginBottom: '1rem', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={checked}
+              onChange={(e) => setChecked(e.target.checked)}
+            />
+            <span>I confirm this administrative action will be recorded in the security audit log.</span>
+          </label>
+        )}
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
           <button type="button" className="adm-btn" onClick={handleCancel} disabled={loading}>

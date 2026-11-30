@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { authAPI, userAPI, setAccessToken } from '../services/api';
+import { authAPI, userAPI, setAccessToken, setActiveInstitutionHeader } from '../services/api';
 
 const AuthContext = createContext(null);
 
@@ -31,10 +31,15 @@ export const AuthProvider = ({ children }) => {
 
   const clearAuthState = useCallback(() => {
     setAccessToken(null);
+    setActiveInstitutionHeader(null);
     setUser(null);
     setRbac(null);
     setActiveInstitutionId(null);
   }, []);
+
+  useEffect(() => {
+    setActiveInstitutionHeader(activeInstitutionId);
+  }, [activeInstitutionId]);
 
   const refreshSession = useCallback(
     async ({ shouldCommit = () => true } = {}) => {
@@ -113,6 +118,14 @@ export const AuthProvider = ({ children }) => {
   const logout = async () => {
     try {
       await authAPI.logout();
+    } finally {
+      clearAuthState();
+    }
+  };
+
+  const logoutAll = async () => {
+    try {
+      await authAPI.logoutAll();
     } finally {
       clearAuthState();
     }
@@ -207,6 +220,7 @@ export const AuthProvider = ({ children }) => {
     login,
     register,
     logout,
+    logoutAll,
     updateProfile,
     changePassword,
     startOAuthLogin,

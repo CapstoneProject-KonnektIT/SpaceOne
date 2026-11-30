@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { adminAPI } from '../../services/api';
 import { usePermission } from '../../hooks/usePermission';
 import { PERMISSIONS } from '../../constants/rbac';
+import { formatStatusLabel } from '../../utils/formatters';
+import PaginationBar from '../../components/ui/PaginationBar';
 import {
   AdminSkeleton,
   AdminToast,
@@ -125,11 +127,11 @@ const AdminInstitutionsPage = () => {
                 value={createForm.institutionType}
                 onChange={(e) => setCreateForm((f) => ({ ...f, institutionType: e.target.value }))}
               >
-                <option value="UNIVERSITY">UNIVERSITY</option>
-                <option value="COLLEGE">COLLEGE</option>
-                <option value="HIGH_SCHOOL">HIGH_SCHOOL</option>
-                <option value="ORGANIZATION">ORGANIZATION</option>
-                <option value="OTHER">OTHER</option>
+                <option value="UNIVERSITY">University</option>
+                <option value="COLLEGE">College</option>
+                <option value="HIGH_SCHOOL">High School</option>
+                <option value="ORGANIZATION">Organization</option>
+                <option value="OTHER">Other</option>
               </select>
             </label>
             <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
@@ -176,9 +178,9 @@ const AdminInstitutionsPage = () => {
             onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value, page: 1 }))}
           >
             <option value="">All Statuses</option>
-            <option value="ACTIVE">ACTIVE</option>
-            <option value="SUSPENDED">SUSPENDED</option>
-            <option value="INACTIVE">INACTIVE</option>
+            <option value="ACTIVE">Active</option>
+            <option value="SUSPENDED">Suspended</option>
+            <option value="INACTIVE">Inactive</option>
           </select>
           <select
             className="adm-select"
@@ -186,9 +188,9 @@ const AdminInstitutionsPage = () => {
             onChange={(e) => setFilters((f) => ({ ...f, verificationStatus: e.target.value, page: 1 }))}
           >
             <option value="">All Verifications</option>
-            <option value="PENDING">PENDING</option>
-            <option value="VERIFIED">VERIFIED</option>
-            <option value="REJECTED">REJECTED</option>
+            <option value="PENDING">Pending</option>
+            <option value="VERIFIED">Verified</option>
+            <option value="REJECTED">Rejected</option>
           </select>
           <select
             className="adm-select"
@@ -196,10 +198,10 @@ const AdminInstitutionsPage = () => {
             onChange={(e) => setFilters((f) => ({ ...f, institutionType: e.target.value, page: 1 }))}
           >
             <option value="">All Types</option>
-            <option value="UNIVERSITY">UNIVERSITY</option>
-            <option value="COLLEGE">COLLEGE</option>
-            <option value="HIGH_SCHOOL">HIGH_SCHOOL</option>
-            <option value="ORGANIZATION">ORGANIZATION</option>
+            <option value="UNIVERSITY">University</option>
+            <option value="COLLEGE">College</option>
+            <option value="HIGH_SCHOOL">High School</option>
+            <option value="ORGANIZATION">Organization</option>
           </select>
         </div>
 
@@ -231,15 +233,15 @@ const AdminInstitutionsPage = () => {
                           {inst.slug}
                         </code>
                       </td>
-                      <td>{inst.institutionType}</td>
+                      <td>{formatStatusLabel(inst.institutionType)}</td>
                       <td>
                         <span className={`adm-badge ${statusBadgeClass(inst.status)}`}>
-                          {inst.status}
+                          {formatStatusLabel(inst.status)}
                         </span>
                       </td>
                       <td>
                         <span className={`adm-badge ${statusBadgeClass(inst.verificationStatus)}`}>
-                          {inst.verificationStatus}
+                          {formatStatusLabel(inst.verificationStatus)}
                         </span>
                       </td>
                       <td>
@@ -259,27 +261,13 @@ const AdminInstitutionsPage = () => {
                 </tbody>
               </table>
             </div>
-            <div className="adm-pagination">
-              <span>Page {meta.page} of {meta.pages} ({meta.total} total)</span>
-              <div style={{ display: 'flex', gap: '0.4rem' }}>
-                <button
-                  type="button"
-                  className="adm-btn adm-btn-sm"
-                  disabled={meta.page <= 1}
-                  onClick={() => setFilters((f) => ({ ...f, page: f.page - 1 }))}
-                >
-                  Previous
-                </button>
-                <button
-                  type="button"
-                  className="adm-btn adm-btn-sm"
-                  disabled={meta.page >= meta.pages}
-                  onClick={() => setFilters((f) => ({ ...f, page: f.page + 1 }))}
-                >
-                  Next
-                </button>
-              </div>
-            </div>
+            <PaginationBar
+              variant="admin"
+              page={meta.page}
+              pages={meta.pages}
+              total={meta.total}
+              onPageChange={(nextPage) => setFilters((f) => ({ ...f, page: nextPage }))}
+            />
           </>
         )}
       </div>

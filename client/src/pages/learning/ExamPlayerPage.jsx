@@ -1,6 +1,24 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
+import {
+  Clock,
+  CheckCircle2,
+  AlertTriangle,
+  Award,
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Flag
+} from 'lucide-react';
 import { learningAPI } from '../../services/api';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import LoadingState from '../../components/ui/LoadingState';
+
+const QUESTION_TYPE_LABELS = {
+  MCQ: 'Multiple Choice',
+  TRUE_FALSE: 'True / False',
+  SHORT_ANSWER: 'Short Answer'
+};
 
 const ExamPlayerPage = () => {
   const { examId } = useParams();
@@ -8,16 +26,17 @@ const ExamPlayerPage = () => {
   const [exam, setExam] = useState(null);
   const [attempt, setAttempt] = useState(null);
   const [evaluation, setEvaluation] = useState(null);
-  const [answers, setAnswers] = useState({}); // { [questionId]: response }
-  const [reviewed, setReviewed] = useState(new Set()); // Set of questionIds marked for review
+  const [answers, setAnswers] = useState({});
+  const [reviewed, setReviewed] = useState(new Set());
   const [currentQIndex, setCurrentQIndex] = useState(0);
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
   const [timeLeftSeconds, setTimeLeftSeconds] = useState(null);
   const [error, setError] = useState(null);
 
-  // Load Exam
+  // Load Exam definition
   useEffect(() => {
     let mounted = true;
     const fetchExam = async () => {
@@ -41,7 +60,6 @@ const ExamPlayerPage = () => {
     };
   }, [examId]);
 
-  // Flattened questions from all sections
   const questions = [];
   (exam?.sections || []).forEach((sec) => {
     (sec.questionRefs || []).forEach((q) => {
@@ -58,12 +76,13 @@ const ExamPlayerPage = () => {
 
       const answersArray = Object.entries(answers).map(([qId, resp]) => ({
         questionId: qId,
-        response: resp
+        response: String(resp ?? '')
       }));
 
       const res = await learningAPI.submitExamAttempt(attempt._id, answersArray);
       if (res.success && res.data) {
         setEvaluation(res.data.evaluation);
+        setConfirmSubmitOpen(false);
       }
     } catch (err) {
       setError(err.message || 'Submission failed');
@@ -72,7 +91,6 @@ const ExamPlayerPage = () => {
     }
   }, [attempt, answers, submitting]);
 
-  // Start attempt
   const handleStartAttempt = async () => {
     try {
       setLoading(true);
@@ -81,7 +99,6 @@ const ExamPlayerPage = () => {
       if (res.success && res.data) {
         setAttempt(res.data);
 
-        // Pre-fill existing answers if resuming
         const initialAnswers = {};
         (res.data.answers || []).forEach((ans) => {
           initialAnswers[ans.questionId] = ans.response;
@@ -97,7 +114,7 @@ const ExamPlayerPage = () => {
 
   // Timer countdown
   useEffect(() => {
-    if (!attempt?.endsAt || evaluation) return;
+    if (!attempt?.endsAt || evaluation) return undefined;
 
     const interval = setInterval(() => {
       const remaining = Math.max(
@@ -115,15 +132,25 @@ const ExamPlayerPage = () => {
     return () => clearInterval(interval);
   }, [attempt, evaluation, handleSubmit]);
 
-  const handleSelectOption = (questionId, optionId) => {
-    const updated = { ...answers, [questionId]: optionId };
+  // Warn user before leaving active unsubmitted exam attempt
+  useEffect(() => {
+    if (!attempt || evaluation) return undefined;
+    const handleBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [attempt, evaluation]);
+
+  const handleSelectAnswer = (questionId, value) => {
+    const updated = { ...answers, [questionId]: value };
     setAnswers(updated);
 
-    // Save draft answers asynchronously
     if (attempt?._id) {
       const answersArray = Object.entries(updated).map(([qId, resp]) => ({
         questionId: qId,
-        response: resp
+        response: String(resp ?? '')
       }));
       learningAPI.saveDraftAnswers(attempt._id, answersArray).catch(() => {});
     }
@@ -149,20 +176,18 @@ const ExamPlayerPage = () => {
   };
 
   if (loading) {
-    return (
-      <div className="dash-loading-placeholder">
-        <span className="dash-spinner" />
-        <p>Initializing assessment environment...</p>
-      </div>
-    );
+    return <LoadingState message="Initializing assessment environment..." />;
   }
 
   if (error && !exam) {
     return (
       <div className="dash-container">
-        <div className="dash-alert-error">{error}</div>
-        <Link to="/exams" className="dash-primary-btn" style={{ display: 'inline-block', width: 'fit-content' }}>
-          ← Back to Exams
+        <div className="alert-banner alert-error" role="alert" style={{ marginBottom: '1rem' }}>
+          {error}
+        </div>
+        <Link to="/exams" className="btn btn-outline">
+          <ArrowLeft size={15} />
+          <span>Back to Exams</span>
         </Link>
       </div>
     );
@@ -171,109 +196,230 @@ const ExamPlayerPage = () => {
   // Pre-attempt start screen
   if (!attempt && !evaluation) {
     return (
-      <div className="dash-card-panel" style={{ maxWidth: '640px', margin: '2rem auto' }}>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
-          <span className="dash-soon-pill">⏱ {exam.durationMinutes} Minutes</span>
-          <span className="dash-institution-pill">Passing: {exam.passingPercentage}%</span>
+      <div className="card" style={{ maxWidth: 640, margin: '2rem auto', padding: '1.75rem' }}>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
+          <span className="status-badge status-primary">
+            <Clock size={12} />
+            <span>{exam.durationMinutes} Minutes</span>
+          </span>
+          <span className="status-badge status-neutral">Passing: {exam.passingPercentage ?? 50}%</span>
+          <span className="status-badge status-neutral">{questions.length} Questions</span>
         </div>
-        <h1 style={{ fontSize: '1.6rem', margin: '0 0 0.5rem 0', color: '#17152A' }}>{exam.title}</h1>
-        <p style={{ color: '#77748B', lineHeight: '1.6', margin: '0 0 1.25rem 0' }}>{exam.description}</p>
 
-        <div style={{ backgroundColor: '#F4F2FC', borderRadius: '12px', padding: '1.25rem', marginBottom: '1.5rem' }}>
-          <h4 style={{ margin: '0 0 0.5rem 0', color: '#6338E8' }}>Assessment Instructions:</h4>
-          <ul style={{ margin: 0, paddingLeft: '1.25rem', color: '#17152A', lineHeight: '1.7', fontSize: '0.9rem' }}>
-            <li>This exam is timed on the server. Your timer starts immediately upon clicking Start.</li>
-            <li>Draft answers are saved automatically as you select options.</li>
-            <li>You can mark questions for review and return to them anytime before submission.</li>
-            <li>When time expires, your answers will be automatically evaluated.</li>
+        <h1 style={{ fontSize: '1.5rem', margin: '0 0 0.5rem', color: 'var(--color-text-primary)' }}>
+          {exam.title}
+        </h1>
+        <p style={{ color: 'var(--color-text-secondary)', lineHeight: 1.6, margin: '0 0 1.25rem' }}>
+          {exam.description || 'Timed SpaceOne assessment.'}
+        </p>
+
+        <div
+          style={{
+            background: 'var(--color-surface-subtle)',
+            border: '1px solid var(--color-border-subtle)',
+            borderRadius: '12px',
+            padding: '1.15rem 1.25rem',
+            marginBottom: '1.5rem'
+          }}
+        >
+          <h4 style={{ margin: '0 0 0.5rem', color: 'var(--color-primary)' }}>
+            Assessment Instructions
+          </h4>
+          <ul style={{ margin: 0, paddingLeft: '1.25rem', color: 'var(--color-text-primary)', lineHeight: 1.7, fontSize: '0.9rem' }}>
+            <li>This exam is timed on the server. Your timer starts immediately when you click Start.</li>
+            <li>Draft answers save automatically as you work through the questions.</li>
+            <li>You can flag questions for review and jump between items anytime before submission.</li>
+            <li>When the timer reaches zero, your latest saved answers submit automatically.</li>
           </ul>
         </div>
 
-        {error && <div className="dash-alert-error" style={{ marginBottom: '1rem' }}>{error}</div>}
+        {error && (
+          <div className="alert-banner alert-error" role="alert" style={{ marginBottom: '1rem' }}>
+            {error}
+          </div>
+        )}
 
-        <button
-          type="button"
-          onClick={handleStartAttempt}
-          className="dash-primary-btn"
-          style={{ width: '100%', padding: '0.85rem', fontSize: '1rem', cursor: 'pointer', textAlign: 'center' }}
-        >
-          I am Ready — Start Exam Now
-        </button>
+        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <Link to="/exams" className="btn btn-outline">
+            Cancel
+          </Link>
+          <button
+            type="button"
+            onClick={handleStartAttempt}
+            className="btn btn-primary"
+            style={{ flex: 1, justifyContent: 'center' }}
+          >
+            Start Assessment Now
+          </button>
+        </div>
       </div>
     );
   }
 
-  // Post-submission Result Screen
+  // Post-submission Result Screen (Stitch exam_results — real evaluation data only)
   if (evaluation) {
     const isPassed = Boolean(evaluation.passed);
+    const totalScore = evaluation.totalScore ?? 0;
+    const maxScore = evaluation.maxScore ?? 0;
+    const percentage = evaluation.percentage ?? 0;
+    const answeredCount = Object.values(answers).filter((v) => String(v || '').trim() !== '').length;
+
     return (
-      <div className="dash-card-panel" style={{ maxWidth: '600px', margin: '2rem auto', textAlign: 'center' }}>
-        <div style={{ fontSize: '3rem', marginBottom: '0.5rem' }}>
-          {isPassed ? '🏆' : '⚠️'}
+      <div className="card" style={{ maxWidth: 660, margin: '2rem auto', padding: '2rem' }}>
+        <div style={{ textAlign: 'center', marginBottom: '1.5rem' }}>
+          <div
+            style={{
+              width: 56,
+              height: 56,
+              borderRadius: 14,
+              background: isPassed ? 'var(--color-success-bg)' : 'var(--color-warning-bg)',
+              color: isPassed ? 'var(--color-success)' : 'var(--color-warning)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              marginBottom: '0.85rem'
+            }}
+          >
+            {isPassed ? <Award size={28} /> : <AlertTriangle size={28} />}
+          </div>
+          <h1 style={{ fontSize: '1.5rem', margin: '0 0 0.4rem', color: 'var(--color-text-primary)' }}>
+            {isPassed ? 'Assessment Passed' : 'Assessment Not Passed'}
+          </h1>
+          <p style={{ color: 'var(--color-text-secondary)', margin: 0 }}>
+            {exam.title} •{' '}
+            {isPassed
+              ? 'You met the passing score requirement for this attempt.'
+              : 'Your score did not reach the passing threshold for this attempt.'}
+          </p>
         </div>
-        <h2 style={{ fontSize: '1.6rem', margin: '0 0 0.5rem 0', color: '#17152A' }}>
-          {isPassed ? 'Assessment Passed!' : 'Assessment Not Passed'}
-        </h2>
-        <p style={{ color: '#77748B', margin: '0 0 1.5rem 0' }}>
-          {isPassed
-            ? 'Congratulations! You have satisfied the required passing score.'
-            : 'You did not achieve the required passing score for this attempt.'}
-        </p>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem', marginBottom: '1.5rem' }}>
-          <div style={{ background: '#FAFAFD', padding: '1rem', borderRadius: '12px', border: '1px solid #EAEAFF' }}>
-            <span style={{ fontSize: '0.78rem', color: '#77748B', display: 'block' }}>Your Score</span>
-            <strong style={{ fontSize: '1.4rem', color: '#17152A' }}>{evaluation.totalScore} / {evaluation.maxScore}</strong>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: '0.85rem', marginBottom: '1.5rem' }}>
+          <div
+            style={{
+              background: 'var(--color-surface-subtle)',
+              border: '1px solid var(--color-border-subtle)',
+              padding: '1rem',
+              borderRadius: '12px',
+              textAlign: 'center'
+            }}
+          >
+            <span style={{ fontSize: '0.76rem', color: 'var(--color-text-secondary)', display: 'block' }}>
+              Total Score
+            </span>
+            <strong style={{ fontSize: '1.35rem', color: 'var(--color-text-primary)' }}>
+              {totalScore} / {maxScore}
+            </strong>
           </div>
-          <div style={{ background: '#FAFAFD', padding: '1rem', borderRadius: '12px', border: '1px solid #EAEAFF' }}>
-            <span style={{ fontSize: '0.78rem', color: '#77748B', display: 'block' }}>Percentage</span>
-            <strong style={{ fontSize: '1.4rem', color: isPassed ? '#22A06B' : '#D9534F' }}>{evaluation.percentage}%</strong>
+
+          <div
+            style={{
+              background: 'var(--color-surface-subtle)',
+              border: '1px solid var(--color-border-subtle)',
+              padding: '1rem',
+              borderRadius: '12px',
+              textAlign: 'center'
+            }}
+          >
+            <span style={{ fontSize: '0.76rem', color: 'var(--color-text-secondary)', display: 'block' }}>
+              Percentage
+            </span>
+            <strong
+              style={{
+                fontSize: '1.35rem',
+                color: isPassed ? 'var(--color-success)' : 'var(--color-error)'
+              }}
+            >
+              {percentage}%
+            </strong>
           </div>
-          <div style={{ background: '#FAFAFD', padding: '1rem', borderRadius: '12px', border: '1px solid #EAEAFF' }}>
-            <span style={{ fontSize: '0.78rem', color: '#77748B', display: 'block' }}>Required</span>
-            <strong style={{ fontSize: '1.4rem', color: '#17152A' }}>{exam.passingPercentage}%</strong>
+
+          <div
+            style={{
+              background: 'var(--color-surface-subtle)',
+              border: '1px solid var(--color-border-subtle)',
+              padding: '1rem',
+              borderRadius: '12px',
+              textAlign: 'center'
+            }}
+          >
+            <span style={{ fontSize: '0.76rem', color: 'var(--color-text-secondary)', display: 'block' }}>
+              Passing Bar
+            </span>
+            <strong style={{ fontSize: '1.35rem', color: 'var(--color-text-primary)' }}>
+              {exam.passingPercentage ?? 50}%
+            </strong>
+          </div>
+
+          <div
+            style={{
+              background: 'var(--color-surface-subtle)',
+              border: '1px solid var(--color-border-subtle)',
+              padding: '1rem',
+              borderRadius: '12px',
+              textAlign: 'center'
+            }}
+          >
+            <span style={{ fontSize: '0.76rem', color: 'var(--color-text-secondary)', display: 'block' }}>
+              Answered
+            </span>
+            <strong style={{ fontSize: '1.35rem', color: 'var(--color-text-primary)' }}>
+              {answeredCount} / {questions.length}
+            </strong>
           </div>
         </div>
 
-        <Link to="/exams" className="dash-primary-btn" style={{ display: 'inline-block' }}>
-          Back to Assessments Catalogue
-        </Link>
+        <div style={{ display: 'flex', justifyContent: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <Link to="/exams" className="btn btn-primary">
+            Back to Assessments
+          </Link>
+          <Link to="/dashboard" className="btn btn-outline">
+            Dashboard
+          </Link>
+        </div>
       </div>
     );
   }
 
   const currentQ = questions[currentQIndex];
   const isReviewed = currentQ ? reviewed.has(currentQ._id) : false;
+  const answeredCount = questions.filter(
+    (q) => answers[q._id] !== undefined && String(answers[q._id]).trim() !== ''
+  ).length;
+  const qType = currentQ?.type || 'MCQ';
 
   return (
     <div className="exam-arena-wrapper">
       {/* Top Header Strip with Real Countdown Timer */}
       <div className="exam-top-strip">
         <div>
-          <span className="exam-status-tag">IN PROGRESS</span>
+          <span className="exam-status-tag">
+            IN PROGRESS • {answeredCount}/{questions.length} ANSWERED
+          </span>
           <h2 className="exam-heading">{exam.title}</h2>
         </div>
 
-        <div className={`exam-timer-pill ${timeLeftSeconds && timeLeftSeconds < 180 ? 'urgent' : ''}`}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <circle cx="12" cy="12" r="10" />
-            <polyline points="12 6 12 12 16 14" />
-          </svg>
-          <span>Time Left: <strong>{formatTimer(timeLeftSeconds)}</strong></span>
+        <div className={`exam-timer-pill ${timeLeftSeconds !== null && timeLeftSeconds < 180 ? 'urgent' : ''}`}>
+          <Clock size={17} />
+          <span>
+            Time Left: <strong style={{ fontFamily: 'var(--font-mono)' }}>{formatTimer(timeLeftSeconds)}</strong>
+          </span>
         </div>
       </div>
 
-      {error && <div className="dash-alert-error" style={{ marginBottom: '1rem' }}>{error}</div>}
+      {error && (
+        <div className="alert-banner alert-error" role="alert" style={{ marginBottom: '1rem' }}>
+          {error}
+        </div>
+      )}
 
-      {/* 2-Column Split: Question Grid Left, Active Question Right */}
+      {/* 2-Column Split: Question Navigator & Active Question */}
       <div className="exam-split-grid">
-        {/* Left Column: Question Grid Navigation */}
         <aside className="exam-nav-card">
-          <h3 className="exam-nav-title">Question List</h3>
+          <h3 className="exam-nav-title">Question Navigator</h3>
 
           <div className="exam-q-grid">
             {questions.map((q, idx) => {
-              const isAnswered = answers[q._id] !== undefined;
+              const isAnswered = answers[q._id] !== undefined && String(answers[q._id]).trim() !== '';
               const isQReviewed = reviewed.has(q._id);
               const isCurrent = idx === currentQIndex;
 
@@ -314,48 +460,70 @@ const ExamPlayerPage = () => {
           </div>
         </aside>
 
-        {/* Right Column: Question Viewer */}
         <main className="exam-question-card">
           {currentQ ? (
             <div>
               <div className="question-header">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-                  <h3 className="question-meta-title">Question {currentQIndex + 1} of {questions.length}</h3>
-                  <span className="question-tag">MCQ</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+                  <h3 className="question-meta-title">
+                    Question {currentQIndex + 1} of {questions.length}
+                  </h3>
+                  <span className="question-tag">
+                    {QUESTION_TYPE_LABELS[qType] || qType}
+                  </span>
                 </div>
-                <span className="question-marks-pill">{currentQ.points || 5} Marks</span>
+                <span className="question-marks-pill">
+                  {currentQ.marks ?? currentQ.points ?? 1}{' '}
+                  {(currentQ.marks ?? currentQ.points ?? 1) === 1 ? 'Mark' : 'Marks'}
+                </span>
               </div>
 
               <div className="question-prompt-box">
                 <p className="question-text">{currentQ.text || currentQ.prompt}</p>
               </div>
 
-              {/* Options Radio List */}
-              <div className="options-list">
-                {(currentQ.options || []).map((opt) => {
-                  const isSelected = answers[currentQ._id] === opt._id;
+              {/* Response UI based on question type */}
+              {qType === 'SHORT_ANSWER' || !(currentQ.options && currentQ.options.length > 0) ? (
+                <div className="form-group">
+                  <label className="form-label" htmlFor={`short-answer-${currentQ._id}`}>
+                    Your Answer
+                  </label>
+                  <textarea
+                    id={`short-answer-${currentQ._id}`}
+                    rows={5}
+                    className="form-input"
+                    value={answers[currentQ._id] || ''}
+                    onChange={(e) => handleSelectAnswer(currentQ._id, e.target.value)}
+                    placeholder="Type your response here..."
+                  />
+                </div>
+              ) : (
+                <div className="options-list">
+                  {currentQ.options.map((opt, optIdx) => {
+                    const optionValue = opt.id || opt._id || String(optIdx);
+                    const isSelected = answers[currentQ._id] === optionValue;
 
-                  return (
-                    <label
-                      key={opt._id}
-                      className={`option-card ${isSelected ? 'selected' : ''}`}
-                    >
-                      <input
-                        type="radio"
-                        name={`question-${currentQ._id}`}
-                        value={opt._id}
-                        checked={isSelected}
-                        onChange={() => handleSelectOption(currentQ._id, opt._id)}
-                        className="option-radio-input"
-                      />
-                      <span className="option-radio-custom" />
-                      <span className="option-text">{opt.text}</span>
-                    </label>
-                  );
-                })}
-              </div>
+                    return (
+                      <label
+                        key={optionValue}
+                        className={`option-card ${isSelected ? 'selected' : ''}`}
+                      >
+                        <input
+                          type="radio"
+                          name={`question-${currentQ._id}`}
+                          value={optionValue}
+                          checked={isSelected}
+                          onChange={() => handleSelectAnswer(currentQ._id, optionValue)}
+                          className="option-radio-input"
+                        />
+                        <span className="option-radio-custom" />
+                        <span className="option-text">{opt.text}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
 
-              {/* Mark for Review Checkbox */}
               <div className="review-check-row">
                 <label className="review-checkbox-label">
                   <input
@@ -364,40 +532,43 @@ const ExamPlayerPage = () => {
                     onChange={() => toggleMarkForReview(currentQ._id)}
                     className="review-checkbox"
                   />
+                  <Flag size={14} />
                   <span>Mark for Review</span>
                 </label>
               </div>
 
-              {/* Footer Controls */}
               <div className="question-footer">
                 <button
                   type="button"
                   onClick={() => setCurrentQIndex((prev) => Math.max(0, prev - 1))}
                   disabled={currentQIndex === 0}
-                  className="prob-secondary-btn"
+                  className="btn btn-outline"
                 >
-                  ‹ Previous
+                  <ChevronLeft size={15} />
+                  <span>Previous</span>
                 </button>
 
-                <div style={{ display: 'flex', gap: '0.75rem' }}>
-                  {currentQIndex < questions.length - 1 ? (
+                <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+                  {currentQIndex < questions.length - 1 && (
                     <button
                       type="button"
                       onClick={() => setCurrentQIndex((prev) => Math.min(questions.length - 1, prev + 1))}
-                      className="dash-primary-btn"
+                      className="btn btn-outline"
                     >
-                      Next ›
+                      <span>Next</span>
+                      <ChevronRight size={15} />
                     </button>
-                  ) : null}
+                  )}
 
                   <button
                     type="button"
-                    onClick={handleSubmit}
+                    onClick={() => setConfirmSubmitOpen(true)}
                     disabled={submitting}
-                    className="prob-primary-btn"
-                    style={{ backgroundColor: '#22A06B', borderColor: '#22A06B' }}
+                    className="btn btn-primary"
+                    style={{ background: 'var(--color-success)', borderColor: 'var(--color-success)' }}
                   >
-                    {submitting ? 'Submitting...' : '✓ Submit Exam'}
+                    <CheckCircle2 size={15} />
+                    <span>{submitting ? 'Submitting...' : 'Submit Exam'}</span>
                   </button>
                 </div>
               </div>
@@ -407,6 +578,16 @@ const ExamPlayerPage = () => {
           )}
         </main>
       </div>
+
+      <ConfirmDialog
+        open={confirmSubmitOpen}
+        title="Submit exam attempt?"
+        message={`You have answered ${answeredCount} of ${questions.length} questions. Once submitted, answers cannot be edited.`}
+        confirmLabel="Submit Exam"
+        loading={submitting}
+        onConfirm={handleSubmit}
+        onCancel={() => !submitting && setConfirmSubmitOpen(false)}
+      />
     </div>
   );
 };

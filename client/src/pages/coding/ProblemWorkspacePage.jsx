@@ -11,7 +11,10 @@ import { rust } from '@codemirror/lang-rust';
 import { go } from '@codemirror/lang-go';
 import { codingAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
 import { getLanguageTheme } from './codingThemes';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import ModalShell from '../../components/ui/ModalShell';
 
 const VERDICT_STYLE = {
   ACCEPTED: 'verdict-accepted',
@@ -54,6 +57,7 @@ const normalizeStarterCode = (raw) => {
 const ProblemWorkspacePage = () => {
   const { idOrSlug } = useParams();
   const { user } = useAuth();
+  const { isDark } = useTheme();
   const navigate = useNavigate();
 
   const [problem, setProblem] = useState(null);
@@ -67,11 +71,14 @@ const ProblemWorkspacePage = () => {
 
   const [running, setRunning] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [runResult, setRunResult] = useState(null);
   const [submissionResult, setSubmissionResult] = useState(null);
   const [execError, setExecError] = useState(null);
 
   const [history, setHistory] = useState([]);
+  const [inspectedSubmission, setInspectedSubmission] = useState(null);
+  const [loadingInspection, setLoadingInspection] = useState(false);
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState(null);
 
@@ -166,6 +173,21 @@ const ProblemWorkspacePage = () => {
     }
   };
 
+  const handleInspectSubmission = async (subId) => {
+    if (!subId) return;
+    setLoadingInspection(true);
+    try {
+      const res = await codingAPI.getSubmission(subId);
+      if (res.success && res.data?.submission) {
+        setInspectedSubmission(res.data.submission);
+      }
+    } catch {
+      // ignore inspection error
+    } finally {
+      setLoadingInspection(false);
+    }
+  };
+
   const currentCode = codeByLang[selectedLang] ?? '';
 
   const updateCurrentCode = (val) => {
@@ -180,6 +202,7 @@ const ProblemWorkspacePage = () => {
     const meta = languages.find((l) => l.key === selectedLang);
     const raw = problem.starterCode?.[selectedLang] || meta?.defaultStarter || '';
     updateCurrentCode(normalizeStarterCode(raw));
+    setConfirmResetOpen(false);
   };
 
   const handleRunCode = async () => {
@@ -190,6 +213,7 @@ const ProblemWorkspacePage = () => {
     try {
       setRunning(true);
       setExecError(null);
+      setIsExpanded(false);
       setConsoleTab('output');
       const res = await codingAPI.runCode({
         problemId: problem.id,
@@ -213,6 +237,7 @@ const ProblemWorkspacePage = () => {
     try {
       setSubmitting(true);
       setExecError(null);
+      setIsExpanded(false);
       setConsoleTab('verdict');
       const res = await codingAPI.submitSolution({
         problemId: problem.id,
@@ -253,7 +278,7 @@ const ProblemWorkspacePage = () => {
     return (
       <div className="coding-page-shell">
         <div className="coding-alert coding-alert-error">{pageError || 'Problem not found'}</div>
-        <Link to="/coding" className="btn-secondary">← Back to Coding Gym</Link>
+        <Link to="/coding" className="btn btn-outline">← Coding Arena</Link>
       </div>
     );
   }
@@ -262,14 +287,12 @@ const ProblemWorkspacePage = () => {
     problem.supportedLanguages?.includes(l.key)
   );
   const currentTheme = getLanguageTheme(selectedLang);
-  const activeMeta = languages.find((l) => l.key === selectedLang);
-  const activeCompilerLabel = activeMeta?.label || currentTheme.compiler || selectedLang;
 
   return (
     <div className="coding-workspace-root">
       <div className="coding-workspace-topbar">
         <div className="coding-ws-title-group">
-          <Link to="/coding" className="coding-back-link">← Problems</Link>
+          <Link to="/coding" className="coding-back-link">← Coding Arena</Link>
           <h2 className="coding-ws-title">{problem.title}</h2>
           <span className={`coding-diff-badge coding-diff-${problem.difficulty?.toLowerCase()}`}>
             {problem.difficulty}
@@ -388,7 +411,12 @@ const ProblemWorkspacePage = () => {
                   </thead>
                   <tbody>
                     {history.map((sub) => (
-                      <tr key={sub.id}>
+                      <tr
+                        key={sub.id}
+                        onClick={() => handleInspectSubmission(sub.id)}
+                        style={{ cursor: 'pointer' }}
+                        title="Click to inspect submission code"
+                      >
                         <td>
                           <span className={`coding-verdict-pill ${VERDICT_STYLE[sub.verdict] || ''}`}>
                             {sub.verdict}
@@ -438,21 +466,6 @@ const ProblemWorkspacePage = () => {
                   ))}
                 </select>
               </div>
-
-              <span
-                className="coding-runtime-chip"
-                style={{
-                  borderColor: currentTheme.border,
-                  color: currentTheme.color
-                }}
-                title={`Active compiler runtime: ${activeCompilerLabel}`}
-              >
-                <span
-                  className="coding-runtime-dot"
-                  style={{ backgroundColor: currentTheme.color }}
-                />
-                <span>{activeCompilerLabel}</span>
-              </span>
             </div>
 
             <div className="coding-toolbar-right">
@@ -492,7 +505,7 @@ const ProblemWorkspacePage = () => {
               <button
                 type="button"
                 className="coding-tb-btn coding-tb-secondary"
-                onClick={handleResetStarter}
+                onClick={() => setConfirmResetOpen(true)}
                 title="Reset code to default template"
               >
                 ↺ Reset
@@ -523,7 +536,7 @@ const ProblemWorkspacePage = () => {
             <CodeMirror
               value={currentCode}
               height="100%"
-              theme={oneDark}
+              theme={isDark ? oneDark : 'light'}
               extensions={editorExtensions}
               onChange={(val) => updateCurrentCode(val)}
               style={{
@@ -542,31 +555,6 @@ const ProblemWorkspacePage = () => {
                 history: true
               }}
             />
-          </div>
-
-          {/* Status Bar Footer */}
-          <div className="coding-editor-statusbar">
-            <div className="coding-statusbar-left">
-              <span>Ln {currentCode.split('\n').length}, Col {currentCode.length}</span>
-              <span>{currentCode.length} chars</span>
-              <span className="coding-statusbar-shortcut">Tab: 4 spaces</span>
-              <span className="coding-statusbar-shortcut">Ctrl+Enter: Run</span>
-            </div>
-            <div className="coding-statusbar-right">
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                <span
-                  style={{
-                    width: '6px',
-                    height: '6px',
-                    borderRadius: '50%',
-                    backgroundColor: currentTheme.color,
-                    display: 'inline-block'
-                  }}
-                />
-                <strong style={{ color: currentTheme.color }}>{currentTheme.label}</strong>
-              </span>
-              <span>UTF-8</span>
-            </div>
           </div>
 
           {/* Execution & Verdict Console */}
@@ -688,17 +676,27 @@ const ProblemWorkspacePage = () => {
 
                       <div className="coding-test-pills-grid">
                         {submissionResult.testResults?.map((tr) => (
-                          <div key={`tc-${tr.testIndex}`} className="coding-test-result-item">
-                            <span className="coding-tc-title">
-                              Test #{tr.testIndex + 1} {tr.hidden ? '(Hidden)' : '(Sample)'}
-                            </span>
-                            <span
-                              className={`coding-verdict-pill ${
-                                VERDICT_STYLE[tr.verdict] || ''
-                              }`}
-                            >
-                              {tr.verdict}
-                            </span>
+                          <div key={`tc-${tr.testIndex}`} className="coding-test-result-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '0.35rem' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                              <span className="coding-tc-title">
+                                Test #{tr.testIndex + 1} {tr.hidden ? '(Hidden)' : '(Sample)'}
+                              </span>
+                              <span
+                                className={`coding-verdict-pill ${
+                                  VERDICT_STYLE[tr.verdict] || ''
+                                }`}
+                              >
+                                {tr.verdict}
+                              </span>
+                            </div>
+                            {!tr.hidden && (tr.actualOutput || tr.output || tr.stderr || tr.error) && (
+                              <pre
+                                className="coding-spec-pre"
+                                style={{ margin: 0, fontSize: '0.74rem', padding: '0.45rem 0.6rem', maxHeight: 110, overflow: 'auto' }}
+                              >
+                                {tr.error || tr.stderr || tr.actualOutput || tr.output}
+                              </pre>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -710,6 +708,55 @@ const ProblemWorkspacePage = () => {
           </div>
         </section>
       </div>
+
+      <ModalShell
+        open={Boolean(inspectedSubmission) || loadingInspection}
+        onClose={() => setInspectedSubmission(null)}
+        title={
+          inspectedSubmission
+            ? `Submission • ${inspectedSubmission.verdict} (${inspectedSubmission.language})`
+            : 'Loading submission...'
+        }
+        subtitle={
+          inspectedSubmission?.createdAt
+            ? `Submitted ${new Date(inspectedSubmission.createdAt).toLocaleString()}`
+            : ''
+        }
+      >
+        {loadingInspection ? (
+          <p style={{ margin: 0, color: 'var(--color-text-secondary)' }}>Loading submission code...</p>
+        ) : inspectedSubmission ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', fontSize: '0.84rem' }}>
+              <span>Passed: <strong>{inspectedSubmission.passedCount}/{inspectedSubmission.totalCount}</strong></span>
+              {inspectedSubmission.executionTimeMs != null && (
+                <span>Runtime: <strong>{inspectedSubmission.executionTimeMs} ms</strong></span>
+              )}
+            </div>
+            {inspectedSubmission.compileError && (
+              <pre className="coding-spec-pre coding-stderr-pre" style={{ maxHeight: 140, overflow: 'auto' }}>
+                {inspectedSubmission.compileError}
+              </pre>
+            )}
+            <pre
+              className="coding-spec-pre"
+              style={{ maxHeight: 340, overflow: 'auto', fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}
+            >
+              {inspectedSubmission.code || '// Source code unavailable'}
+            </pre>
+          </div>
+        ) : null}
+      </ModalShell>
+
+      <ConfirmDialog
+        open={confirmResetOpen}
+        title="Reset Code to Starter Template"
+        message="This will replace your current code in the editor with the default starter template for this language."
+        confirmLabel="Reset Code"
+        danger
+        onConfirm={handleResetStarter}
+        onCancel={() => setConfirmResetOpen(false)}
+      />
     </div>
   );
 };

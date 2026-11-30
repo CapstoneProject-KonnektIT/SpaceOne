@@ -1,47 +1,35 @@
 import { Link } from 'react-router-dom';
+import StatusBadge from '../components/ui/StatusBadge';
 
 const CommunityPage = () => {
   return (
-    <div className="coming-soon-wrapper">
-      <div className="coming-soon-card">
-        <div className="coming-soon-icon">
-          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-            <circle cx="9" cy="7" r="4" />
-            <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-          </svg>
-        </div>
+    <div className="so-preview-page">
+      <StatusBadge tone="neutral" icon={false}>Coming soon</StatusBadge>
+      <h1 style={{ margin: '0.75rem 0 0.45rem', fontSize: '1.5rem', fontWeight: 700 }}>
+        SpaceOne Community
+      </h1>
+      <p style={{ color: 'var(--color-text-secondary)', fontSize: '0.92rem', lineHeight: 1.6 }}>
+        Technical discussion channels, peer code reviews, and mentor office hours scoped to your courses and institution.
+      </p>
 
-        <span className="coming-soon-pill">Community • Coming Soon</span>
-        <h1 className="coming-soon-title">SpaceOne Peer Community</h1>
-        <p className="coming-soon-desc">
-          Engage in technical discussions, share code reviews, participate in AMA sessions with engineering leads, and collaborate on open-source student initiatives.
-        </p>
-
-        <div className="coming-soon-features">
-          <div className="cs-feat-box">
-            <h4 className="cs-feat-title">💬 Technical Forums</h4>
-            <p className="cs-feat-desc">Categorized discussion channels covering algorithms, system architecture, and course projects.</p>
-          </div>
-          <div className="cs-feat-box">
-            <h4 className="cs-feat-title">🔍 Peer Code Reviews</h4>
-            <p className="cs-feat-desc">Get feedback on your solution approaches, refactoring tips, and complexity trade-offs.</p>
-          </div>
-          <div className="cs-feat-box">
-            <h4 className="cs-feat-title">🎓 Mentor Office Hours</h4>
-            <p className="cs-feat-desc">Scheduled live sessions with professors, senior teaching assistants, and alumni.</p>
-          </div>
+      <div className="so-preview-grid">
+        <div className="so-preview-item">
+          <h3>Technical forums</h3>
+          <p>Structured Q&amp;A threads for algorithms, coursework, and system design.</p>
         </div>
-
-        <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-          <Link to="/coding" className="prob-primary-btn">
-            Explore Coding Practice →
-          </Link>
-          <Link to="/courses" className="prob-secondary-btn">
-            View Courses
-          </Link>
+        <div className="so-preview-item">
+          <h3>Peer code reviews</h3>
+          <p>Constructive review feedback on solution structure and complexity.</p>
         </div>
+        <div className="so-preview-item">
+          <h3>Mentor office hours</h3>
+          <p>Scheduled sessions with instructors, TAs, and alumni mentors.</p>
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap' }}>
+        <Link to="/coding" className="btn btn-primary">Open Coding Arena</Link>
+        <Link to="/courses" className="btn btn-secondary">Browse courses</Link>
       </div>
     </div>
   );

@@ -1027,6 +1027,21 @@ const retryAssignmentNotifications = async (assignmentId, user, { ipAddress = ''
 };
 
 /**
+ * Strip targeting PII and internal notification retry payloads when serving assignments to students.
+ */
+const sanitizeAssignmentForStudent = (ass) => {
+  if (!ass || typeof ass !== 'object') return ass;
+  const { notificationState: _ignoredNotificationState, ...rest } = ass;
+  if (rest.targetAudience && typeof rest.targetAudience === 'object') {
+    rest.targetAudience = {
+      mode: rest.targetAudience.mode,
+      batchTag: rest.targetAudience.batchTag || ''
+    };
+  }
+  return rest;
+};
+
+/**
  * List assignments for a specific course (filters drafts & non-targeted assignments out for students).
  */
 const listAssignments = async (courseId, user = null) => {
@@ -1050,15 +1065,18 @@ const listAssignments = async (courseId, user = null) => {
     .sort({ dueAt: 1 })
     .lean();
 
-  if (canSeeDrafts || !user) {
+  if (canSeeDrafts) {
     return assignments;
+  }
+  if (!user) {
+    return assignments.map(sanitizeAssignmentForStudent);
   }
 
   // Filter strictly to assignments targeting this student
   const visible = [];
   for (const ass of assignments) {
     if (await isUserTargetedByAssignment(ass, course, user)) {
-      visible.push(ass);
+      visible.push(sanitizeAssignmentForStudent(ass));
     }
   }
   return visible;
@@ -1105,8 +1123,12 @@ const getAssignmentById = async (assignmentId, user) => {
     userId: user._id
   }).lean();
 
+  const safeAssignment = !canManage && !isSupportReader
+    ? sanitizeAssignmentForStudent(assignment)
+    : assignment;
+
   return {
-    ...assignment,
+    ...safeAssignment,
     canManage,
     mySubmission: mySubmission || null
   };
@@ -1159,7 +1181,7 @@ const listMyAssignments = async (user) => {
   const subMap = new Map(mySubs.map((s) => [s.assignmentId.toString(), s]));
 
   return visible.map((a) => ({
-    ...a,
+    ...sanitizeAssignmentForStudent(a),
     mySubmission: subMap.get(a._id.toString()) || null
   }));
 };

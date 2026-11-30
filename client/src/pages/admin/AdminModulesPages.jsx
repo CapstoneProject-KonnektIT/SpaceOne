@@ -4,6 +4,7 @@ import { adminAPI, codingAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { usePermission } from '../../hooks/usePermission';
 import { PERMISSIONS } from '../../constants/rbac';
+import PaginationBar from '../../components/ui/PaginationBar';
 import {
   AdminComingSoon,
   AdminConfirmModal,
@@ -17,6 +18,7 @@ import {
 export const AdminLearningPage = () => {
   const { rbac } = useAuth();
   const { hasPermission } = usePermission();
+  const canCreateCourse = hasPermission(PERMISSIONS.LEARNING_CREATE_COURSE);
   const canUpdateCourse = hasPermission(PERMISSIONS.LEARNING_UPDATE_COURSE);
   const canCreateAssignment = hasPermission(PERMISSIONS.ASSIGNMENTS_CREATE);
   const isSuperAdmin = Boolean(rbac?.isPlatformSuperAdmin);
@@ -27,6 +29,7 @@ export const AdminLearningPage = () => {
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [archiveTarget, setArchiveTarget] = useState(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -91,7 +94,9 @@ export const AdminLearningPage = () => {
               + Create Assignment
             </Link>
           )}
-          <Link to="/courses/create" className="adm-btn adm-btn-primary">+ Course Builder</Link>
+          {canCreateCourse && (
+            <Link to="/courses/create" className="adm-btn adm-btn-primary">+ Course Builder</Link>
+          )}
         </div>
       </div>
 
@@ -160,14 +165,16 @@ export const AdminLearningPage = () => {
                     <td>{c.enrollmentCount} / {c.assignmentCount}</td>
                     <td>
                       <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
-                        <Link to={`/courses/${c._id}/manage`} className="adm-btn adm-btn-sm">Manage</Link>
+                        {canUpdateCourse && (
+                          <Link to={`/courses/${c._id}/manage`} className="adm-btn adm-btn-sm">Manage</Link>
+                        )}
                         {canUpdateCourse && c.status !== 'published' && (
                           <button type="button" className="adm-btn adm-btn-sm adm-btn-primary" onClick={() => handleStatusChange(c._id, 'published')}>
                             Publish
                           </button>
                         )}
                         {canUpdateCourse && c.status !== 'archived' && (
-                          <button type="button" className="adm-btn adm-btn-sm" onClick={() => handleStatusChange(c._id, 'archived')}>
+                          <button type="button" className="adm-btn adm-btn-sm" onClick={() => setArchiveTarget(c)}>
                             Archive
                           </button>
                         )}
@@ -184,7 +191,31 @@ export const AdminLearningPage = () => {
             </table>
           </div>
         )}
+        <PaginationBar
+          variant="admin"
+          page={data?.meta?.page || filters.page}
+          pages={data?.meta?.pages || 1}
+          total={data?.meta?.total || 0}
+          onPageChange={(nextPage) => setFilters((f) => ({ ...f, page: nextPage }))}
+        />
       </div>
+
+      <AdminConfirmModal
+        open={Boolean(archiveTarget)}
+        title="Archive Course"
+        message={archiveTarget ? `Archive "${archiveTarget.title}"? Learners will no longer see it in active listings.` : ''}
+        confirmLabel="Archive Course"
+        danger
+        loading={busy}
+        onCancel={() => setArchiveTarget(null)}
+        onConfirm={async () => {
+          if (!archiveTarget) return;
+          setBusy(true);
+          await handleStatusChange(archiveTarget._id, 'archived');
+          setArchiveTarget(null);
+          setBusy(false);
+        }}
+      />
 
       <AdminConfirmModal
         open={Boolean(deleteTarget)}
@@ -217,6 +248,7 @@ export const AdminAssessmentsPage = () => {
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [archiveTarget, setArchiveTarget] = useState(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -350,7 +382,7 @@ export const AdminAssessmentsPage = () => {
                             </button>
                           )}
                           {canUpdateExam && ex.status !== 'archived' && (
-                            <button type="button" className="adm-btn adm-btn-sm" onClick={() => handleStatusChange(ex._id, 'archived')}>
+                            <button type="button" className="adm-btn adm-btn-sm" onClick={() => setArchiveTarget(ex)}>
                               Archive
                             </button>
                           )}
@@ -368,7 +400,31 @@ export const AdminAssessmentsPage = () => {
             </table>
           </div>
         )}
+        <PaginationBar
+          variant="admin"
+          page={data?.meta?.page || filters.page}
+          pages={data?.meta?.pages || 1}
+          total={data?.meta?.total || 0}
+          onPageChange={(nextPage) => setFilters((f) => ({ ...f, page: nextPage }))}
+        />
       </div>
+
+      <AdminConfirmModal
+        open={Boolean(archiveTarget)}
+        title="Archive Exam"
+        message={archiveTarget ? `Archive "${archiveTarget.title}"? Existing attempt history will be preserved.` : ''}
+        confirmLabel="Archive Exam"
+        danger
+        loading={busy}
+        onCancel={() => setArchiveTarget(null)}
+        onConfirm={async () => {
+          if (!archiveTarget) return;
+          setBusy(true);
+          await handleStatusChange(archiveTarget._id, 'archived');
+          setArchiveTarget(null);
+          setBusy(false);
+        }}
+      />
 
       <AdminConfirmModal
         open={Boolean(deleteTarget)}
@@ -392,6 +448,7 @@ export const AdminAssessmentsPage = () => {
 export const AdminCodingPage = () => {
   const { rbac } = useAuth();
   const { hasPermission } = usePermission();
+  const canCreateProblem = hasPermission(PERMISSIONS.CODING_CREATE_PROBLEM);
   const canUpdateProblem = hasPermission(PERMISSIONS.CODING_UPDATE_PROBLEM);
   const isSuperAdmin = Boolean(rbac?.isPlatformSuperAdmin);
 
@@ -401,6 +458,7 @@ export const AdminCodingPage = () => {
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [archiveTarget, setArchiveTarget] = useState(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -462,8 +520,12 @@ export const AdminCodingPage = () => {
           </p>
         </div>
         <div style={{ display: 'flex', gap: '0.45rem' }}>
-          <Link to="/admin/coding/quota" className="adm-btn">Quota Ledger →</Link>
-          <Link to="/coding/problems/new" className="adm-btn adm-btn-primary">+ New Problem</Link>
+          {(hasPermission(PERMISSIONS.CODING_MANAGE_QUOTA) || isSuperAdmin) && (
+            <Link to="/admin/coding/quota" className="adm-btn">Quota Ledger →</Link>
+          )}
+          {canCreateProblem && (
+            <Link to="/coding/problems/new" className="adm-btn adm-btn-primary">+ New Problem</Link>
+          )}
         </div>
       </div>
 
@@ -533,14 +595,16 @@ export const AdminCodingPage = () => {
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
-                        <Link to={`/coding/problems/${p._id}/edit`} className="adm-btn adm-btn-sm">Edit</Link>
+                        {canUpdateProblem && (
+                          <Link to={`/coding/problems/${p._id}/edit`} className="adm-btn adm-btn-sm">Edit</Link>
+                        )}
                         {canUpdateProblem && p.status !== 'PUBLISHED' && (
                           <button type="button" className="adm-btn adm-btn-sm adm-btn-primary" onClick={() => handleStatusChange(p._id, 'PUBLISHED')}>
                             Publish
                           </button>
                         )}
                         {canUpdateProblem && p.status !== 'ARCHIVED' && (
-                          <button type="button" className="adm-btn adm-btn-sm" onClick={() => handleStatusChange(p._id, 'ARCHIVED')}>
+                          <button type="button" className="adm-btn adm-btn-sm" onClick={() => setArchiveTarget(p)}>
                             Archive
                           </button>
                         )}
@@ -557,7 +621,31 @@ export const AdminCodingPage = () => {
             </table>
           </div>
         )}
+        <PaginationBar
+          variant="admin"
+          page={data?.meta?.page || filters.page}
+          pages={data?.meta?.pages || 1}
+          total={data?.meta?.total || 0}
+          onPageChange={(nextPage) => setFilters((f) => ({ ...f, page: nextPage }))}
+        />
       </div>
+
+      <AdminConfirmModal
+        open={Boolean(archiveTarget)}
+        title="Archive Coding Problem"
+        message={archiveTarget ? `Archive "${archiveTarget.title}"? Historical submissions will be preserved.` : ''}
+        confirmLabel="Archive Problem"
+        danger
+        loading={busy}
+        onCancel={() => setArchiveTarget(null)}
+        onConfirm={async () => {
+          if (!archiveTarget) return;
+          setBusy(true);
+          await handleStatusChange(archiveTarget._id, 'ARCHIVED');
+          setArchiveTarget(null);
+          setBusy(false);
+        }}
+      />
 
       <AdminConfirmModal
         open={Boolean(deleteTarget)}
@@ -584,8 +672,9 @@ export const AdminCodingQuotaPage = () => {
   const [discrepancies, setDiscrepancies] = useState([]);
   const [reloadKey, setReloadKey] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [sweeping, setSweeping] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
+  const [confirmAction, setConfirmAction] = useState({ open: false });
 
   useEffect(() => {
     let cancelled = false;
@@ -595,7 +684,7 @@ export const AdminCodingQuotaPage = () => {
         const [qRes, rRes, dRes] = await Promise.all([
           codingAPI.getAdminQuota(),
           codingAPI.listAdminReservations({ limit: 50 }),
-          codingAPI.listAdminDiscrepancies({ limit: 50 })
+          codingAPI.listAdminDiscrepancies({ status: 'OPEN', limit: 50 })
         ]);
         if (!cancelled) {
           setQuota(qRes.data);
@@ -613,18 +702,23 @@ export const AdminCodingQuotaPage = () => {
     };
   }, [reloadKey]);
 
-  const handleSweep = async () => {
-    setSweeping(true);
+  const executeConfirmedQuotaAction = async (reason) => {
+    if (!confirmAction.onExecute) return;
+    setBusy(true);
     try {
-      await codingAPI.triggerQuotaSweep({});
-      setToast({ type: 'success', text: 'Quota recovery sweep completed.' });
+      await confirmAction.onExecute(reason);
+      setConfirmAction({ open: false });
       setReloadKey((k) => k + 1);
     } catch (err) {
-      setToast({ type: 'error', text: err.message || 'Sweep failed' });
+      setToast({ type: 'error', text: err.message || 'Quota operation failed' });
     } finally {
-      setSweeping(false);
+      setBusy(false);
     }
   };
+
+  const monthlyUsed = quota?.usage?.monthlyRuns ?? quota?.usage?.monthlyUsed ?? 0;
+  const dailyUsed = quota?.usage?.dailyRuns ?? quota?.usage?.dailyUsed ?? 0;
+  const openDiscCount = quota?.usage?.openDiscrepanciesCount ?? discrepancies.length;
 
   return (
     <div>
@@ -632,13 +726,36 @@ export const AdminCodingQuotaPage = () => {
         <div>
           <h1 className="adm-page-title">Coding Execution Quota &amp; Provider Ledger</h1>
           <p className="adm-page-sub">
-            Authoritative OnlineCompiler.io quota ledger, active reservations, recovery sweeper, and discrepancies
+            Authoritative execution quota usage, uncertain reservation settlement, recovery sweeper, and discrepancies
           </p>
         </div>
         <div style={{ display: 'flex', gap: '0.45rem' }}>
-          <button type="button" className="adm-btn" onClick={() => setReloadKey((k) => k + 1)}>Refresh</button>
-          <button type="button" className="adm-btn adm-btn-primary" disabled={sweeping} onClick={handleSweep}>
-            {sweeping ? 'Sweeping...' : 'Run Recovery Sweep'}
+          <button type="button" className="adm-btn" onClick={() => setReloadKey((k) => k + 1)}>
+            Refresh
+          </button>
+          <button
+            type="button"
+            className="adm-btn adm-btn-primary"
+            disabled={busy}
+            onClick={() =>
+              setConfirmAction({
+                open: true,
+                title: 'Run Quota Recovery Sweep',
+                message: 'Scan stale or uncertain execution reservations and reconcile ledger conservation invariants now?',
+                confirmLabel: 'Run Recovery Sweep',
+                danger: false,
+                onExecute: async () => {
+                  const res = await codingAPI.triggerQuotaSweep({});
+                  const rep = res.data?.report || {};
+                  setToast({
+                    type: 'success',
+                    text: `Sweep completed: scanned ${rep.scannedEntries || 0}, settled ${rep.settled || 0}, purged ${rep.purged || 0}.`
+                  });
+                }
+              })
+            }
+          >
+            {busy ? 'Processing...' : 'Run Recovery Sweep'}
           </button>
         </div>
       </div>
@@ -652,42 +769,123 @@ export const AdminCodingQuotaPage = () => {
           <div className="adm-stat-grid">
             <AdminStatCard
               label="Monthly Usage"
-              value={`${quota?.usage?.monthlyUsed ?? 0} / ${quota?.limits?.monthlyQuota ?? '—'}`}
-              subtitle={quota?.usage?.monthKey || 'Current cycle'}
+              value={`${monthlyUsed} / ${quota?.limits?.monthlyQuota ?? '—'}`}
+              subtitle={quota?.month || quota?.usage?.monthKey || 'Current cycle'}
             />
             <AdminStatCard
               label="Daily Usage"
-              value={`${quota?.usage?.dailyUsed ?? 0} / ${quota?.limits?.dailyLimit ?? '—'}`}
-              subtitle={quota?.limits?.quotaTimezone || 'Asia/Kolkata'}
+              value={`${dailyUsed} / ${quota?.limits?.dailyLimit ?? '—'}`}
+              subtitle={quota?.date || quota?.limits?.quotaTimezone || 'Asia/Kolkata'}
             />
-            <AdminStatCard label="In-Flight Reservations" value={quota?.usage?.inFlightCount ?? 0} />
-            <AdminStatCard label="Open Discrepancies" value={discrepancies.length} tone={discrepancies.length > 0 ? 'warn' : 'success'} />
+            <AdminStatCard
+              label="In-Flight Reservations"
+              value={quota?.usage?.inFlightCount ?? 0}
+              subtitle={`${quota?.usage?.ledgerEntryCount ?? 0} ledger entries`}
+            />
+            <AdminStatCard
+              label="Open Discrepancies"
+              value={openDiscCount}
+              tone={openDiscCount > 0 ? 'warn' : 'success'}
+            />
           </div>
 
           <div className="adm-card">
-            <h3 className="adm-card-title">Open / Recent Reservations ({reservations.length})</h3>
+            <h3 className="adm-card-title">Open &amp; Uncertain Reservations ({reservations.length})</h3>
             {reservations.length === 0 ? (
-              <div className="adm-empty">No open execution reservations.</div>
+              <div className="adm-empty">No open or uncertain execution reservations.</div>
             ) : (
               <div className="adm-table-wrap">
                 <table className="adm-table">
                   <thead>
                     <tr>
-                      <th>Reservation ID</th>
-                      <th>State</th>
-                      <th>Units</th>
+                      <th>Reservation</th>
+                      <th>Type</th>
+                      <th>Status</th>
+                      <th>Reserved Runs</th>
+                      <th>Reason</th>
                       <th>Created</th>
+                      <th>Settlement</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {reservations.map((r) => (
-                      <tr key={r._id || r.reservationId}>
-                        <td><code>{r.reservationId || r._id}</code></td>
-                        <td><span className={`adm-badge ${statusBadgeClass(r.state)}`}>{r.state}</span></td>
-                        <td>{r.reservedUnits ?? r.units ?? '—'}</td>
-                        <td>{formatDateTime(r.createdAt)}</td>
-                      </tr>
-                    ))}
+                    {reservations.map((r) => {
+                      const resId = r.reservationId || r._id;
+                      const resStatus = r.status || r.state || 'OPEN';
+                      const runs = r.reservedRuns ?? r.reservedUnits ?? r.units ?? 0;
+                      const canSettle = resStatus === 'UNCERTAIN' || resStatus === 'RESERVED';
+                      return (
+                        <tr key={resId}>
+                          <td><code title={resId}>{String(resId).slice(0, 12)}...</code></td>
+                          <td>{r.type || '—'}</td>
+                          <td><span className={`adm-badge ${statusBadgeClass(resStatus)}`}>{resStatus}</span></td>
+                          <td>{runs}</td>
+                          <td>{r.uncertainMeta?.reason || '—'}</td>
+                          <td>{formatDateTime(r.createdAt)}</td>
+                          <td>
+                            {canSettle ? (
+                              <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                                <button
+                                  type="button"
+                                  className="adm-btn adm-btn-sm adm-btn-primary"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    setConfirmAction({
+                                      open: true,
+                                      title: 'Bill All Reserved Runs',
+                                      message: `Settle reservation ${String(resId).slice(0, 12)}... as dispatched and bill all ${runs} reserved run(s)?`,
+                                      confirmLabel: `Bill All (${runs})`,
+                                      danger: true,
+                                      requireReason: true,
+                                      onExecute: async (note) => {
+                                        await codingAPI.adminSettleReservation(resId, {
+                                          month: r.month || quota?.month,
+                                          billedRuns: runs,
+                                          dispatched: true,
+                                          note,
+                                          resolveConflict: Boolean(r.conflict)
+                                        });
+                                        setToast({ type: 'success', text: `Settled reservation (billed ${runs} runs).` });
+                                      }
+                                    })
+                                  }
+                                >
+                                  Bill All ({runs})
+                                </button>
+                                <button
+                                  type="button"
+                                  className="adm-btn adm-btn-sm"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    setConfirmAction({
+                                      open: true,
+                                      title: 'Refund All Reserved Runs',
+                                      message: `Settle reservation ${String(resId).slice(0, 12)}... as undispatched and refund all ${runs} run(s)?`,
+                                      confirmLabel: 'Refund All',
+                                      danger: true,
+                                      requireReason: true,
+                                      onExecute: async (note) => {
+                                        await codingAPI.adminSettleReservation(resId, {
+                                          month: r.month || quota?.month,
+                                          billedRuns: 0,
+                                          dispatched: false,
+                                          note,
+                                          resolveConflict: Boolean(r.conflict)
+                                        });
+                                        setToast({ type: 'success', text: 'Reservation refunded (0 runs billed).' });
+                                      }
+                                    })
+                                  }
+                                >
+                                  Refund All
+                                </button>
+                              </div>
+                            ) : (
+                              <span style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>Settled</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -695,7 +893,7 @@ export const AdminCodingQuotaPage = () => {
           </div>
 
           <div className="adm-card">
-            <h3 className="adm-card-title">Quota Discrepancies ({discrepancies.length})</h3>
+            <h3 className="adm-card-title">Open Discrepancies ({discrepancies.length})</h3>
             {discrepancies.length === 0 ? (
               <div className="adm-empty">Zero ledger discrepancies detected. Conservation invariant holds.</div>
             ) : (
@@ -703,16 +901,18 @@ export const AdminCodingQuotaPage = () => {
                 <table className="adm-table">
                   <thead>
                     <tr>
-                      <th>ID</th>
-                      <th>Type / Reason</th>
+                      <th>Code / Type</th>
+                      <th>Reservation</th>
+                      <th>Cycle</th>
                       <th>Recorded</th>
                     </tr>
                   </thead>
                   <tbody>
                     {discrepancies.map((d) => (
                       <tr key={d._id}>
-                        <td><code>{d._id}</code></td>
-                        <td>{d.reason || d.type || 'Discrepancy'}</td>
+                        <td><strong>{d.code || d.reason || d.type || 'Discrepancy'}</strong></td>
+                        <td><code title={d.reservationId}>{d.reservationId ? `${String(d.reservationId).slice(0, 12)}...` : '—'}</code></td>
+                        <td>{d.month || '—'}</td>
                         <td>{formatDateTime(d.createdAt)}</td>
                       </tr>
                     ))}
@@ -723,6 +923,18 @@ export const AdminCodingQuotaPage = () => {
           </div>
         </>
       )}
+
+      <AdminConfirmModal
+        open={confirmAction.open}
+        title={confirmAction.title}
+        message={confirmAction.message}
+        confirmLabel={confirmAction.confirmLabel}
+        danger={confirmAction.danger}
+        requireReason={confirmAction.requireReason}
+        loading={busy}
+        onConfirm={executeConfirmedQuotaAction}
+        onCancel={() => setConfirmAction({ open: false })}
+      />
     </div>
   );
 };

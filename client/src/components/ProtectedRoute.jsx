@@ -7,7 +7,8 @@ const ProtectedRoute = ({
   requiredPermissions = [],
   requiredRoles = [],
   requiredPlatformRoles = [],
-  requiredInstitutionRoles = []
+  requiredInstitutionRoles = [],
+  requireAnyScope = false
 }) => {
   const { user, isLoading, activeInstitutionId } = useAuth();
   const { hasAnyPermission } = usePermission();
@@ -26,14 +27,16 @@ const ProtectedRoute = ({
     return <Navigate to="/login" replace />;
   }
 
+  const scopeTarget = requireAnyScope ? null : activeInstitutionId;
+
   const permsOk =
-    requiredPermissions.length === 0 || hasAnyPermission(requiredPermissions, activeInstitutionId);
+    requiredPermissions.length === 0 || hasAnyPermission(requiredPermissions, scopeTarget);
   const rolesOk =
-    requiredRoles.length === 0 || hasRole(requiredRoles, activeInstitutionId);
+    requiredRoles.length === 0 || hasRole(requiredRoles, scopeTarget);
   const platOk =
     requiredPlatformRoles.length === 0 || hasPlatformRole(requiredPlatformRoles);
   const instOk =
-    requiredInstitutionRoles.length === 0 || hasInstitutionRole(requiredInstitutionRoles, activeInstitutionId);
+    requiredInstitutionRoles.length === 0 || hasInstitutionRole(requiredInstitutionRoles, scopeTarget);
 
   if (!permsOk || !rolesOk || !platOk || !instOk) {
     return <Navigate to="/forbidden" replace />;

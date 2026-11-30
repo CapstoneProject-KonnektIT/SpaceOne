@@ -4,6 +4,8 @@ import { adminAPI } from '../../services/api';
 import { usePermission } from '../../hooks/usePermission';
 import { useRole } from '../../hooks/useRole';
 import { PERMISSIONS } from '../../constants/rbac';
+import { formatRoleLabel, formatStatusLabel } from '../../utils/formatters';
+import PaginationBar from '../../components/ui/PaginationBar';
 import {
   AdminConfirmModal,
   AdminSkeleton,
@@ -187,10 +189,10 @@ const AdminUsersPage = () => {
                 value={createForm.platformRole}
                 onChange={(e) => setCreateForm((f) => ({ ...f, platformRole: e.target.value }))}
               >
-                <option value="USER">INDIVIDUAL_USER (USER)</option>
-                <option value="PLATFORM_SUPPORT">PLATFORM_SUPPORT</option>
-                {isPlatformSuperAdmin && <option value="PLATFORM_ADMIN">PLATFORM_ADMIN</option>}
-                {isPlatformSuperAdmin && <option value="PLATFORM_SUPER_ADMIN">PLATFORM_SUPER_ADMIN</option>}
+                <option value="USER">Learner</option>
+                <option value="PLATFORM_SUPPORT">Support</option>
+                {isPlatformSuperAdmin && <option value="PLATFORM_ADMIN">Platform Admin</option>}
+                {isPlatformSuperAdmin && <option value="PLATFORM_SUPER_ADMIN">Super Admin</option>}
               </select>
             </label>
             <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.82rem' }}>
@@ -286,12 +288,12 @@ const AdminUsersPage = () => {
                         </td>
                         <td>
                           <span className="adm-badge adm-badge-accent">
-                            {u.canonicalPlatformRole || u.platformRole}
+                            {formatRoleLabel(u.canonicalPlatformRole || u.platformRole)}
                           </span>
                         </td>
                         <td>
                           <span className={`adm-badge ${statusBadgeClass(u.status)}`}>
-                            {u.status}
+                            {formatStatusLabel(u.status)}
                           </span>
                         </td>
                         <td>
@@ -323,27 +325,13 @@ const AdminUsersPage = () => {
               </table>
             </div>
 
-            <div className="adm-pagination">
-              <span>Page {meta.page} of {meta.pages} ({meta.total} total)</span>
-              <div style={{ display: 'flex', gap: '0.4rem' }}>
-                <button
-                  type="button"
-                  className="adm-btn adm-btn-sm"
-                  disabled={meta.page <= 1}
-                  onClick={() => updateFilter('page', meta.page - 1)}
-                >
-                  Previous
-                </button>
-                <button
-                  type="button"
-                  className="adm-btn adm-btn-sm"
-                  disabled={meta.page >= meta.pages}
-                  onClick={() => updateFilter('page', meta.page + 1)}
-                >
-                  Next
-                </button>
-              </div>
-            </div>
+            <PaginationBar
+              variant="admin"
+              page={meta.page}
+              pages={meta.pages}
+              total={meta.total}
+              onPageChange={(nextPage) => updateFilter('page', nextPage)}
+            />
           </>
         )}
       </div>

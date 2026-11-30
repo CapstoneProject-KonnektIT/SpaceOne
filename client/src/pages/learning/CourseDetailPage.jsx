@@ -136,17 +136,28 @@ const CourseDetailPage = () => {
     );
   }
 
+  const uid = String(user?._id || user?.id || '');
   const isOwnerOrInstructor =
-    user &&
+    Boolean(uid) &&
     course &&
-    (course.ownerId?._id === user.id ||
-      course.instructors?.some((inst) => inst._id === user.id) ||
+    (String(course.ownerId?._id || course.ownerId || '') === uid ||
+      course.instructors?.some((inst) => String(inst?._id || inst || '') === uid) ||
       isPlatformAdmin);
 
   const isEnrolled = !!progress;
 
   return (
     <div className="course-detail-container">
+      {error && (
+        <div className="alert-banner alert-error" role="alert" style={{ marginBottom: '1rem' }}>
+          {error}
+        </div>
+      )}
+      {reviewSuccess && (
+        <div className="alert-banner alert-success" role="status" style={{ marginBottom: '1rem' }}>
+          Review submitted successfully.
+        </div>
+      )}
       {/* Course Hero Banner */}
       <div className="course-hero">
         <div className="hero-content">

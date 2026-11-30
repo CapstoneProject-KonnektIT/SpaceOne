@@ -6,6 +6,12 @@ import { usePermission } from '../../hooks/usePermission';
 import { useRole } from '../../hooks/useRole';
 import { PERMISSIONS } from '../../constants/rbac';
 import {
+  formatAuditAction,
+  formatRoleLabel,
+  formatStatusLabel,
+  formatUserAgent
+} from '../../utils/formatters';
+import {
   AdminConfirmModal,
   AdminSkeleton,
   AdminStatCard,
@@ -32,6 +38,7 @@ const AdminUserDetailPage = () => {
 
   const [roleTarget, setRoleTarget] = useState('USER');
   const [instForm, setInstForm] = useState({ institutionId: '', role: 'STUDENT' });
+  const [activeTab, setActiveTab] = useState('overview');
   const [modalState, setModalState] = useState({ open: false });
   const [modalBusy, setModalBusy] = useState(false);
 
@@ -138,13 +145,11 @@ const AdminUserDetailPage = () => {
             ← Back to Users
           </Link>
           <h1 className="adm-page-title" style={{ marginTop: '0.25rem' }}>{target.name}</h1>
-          <p className="adm-page-sub">
-            {target.email} • ID: <code>{target._id || target.id}</code>
-          </p>
+          <p className="adm-page-sub">{target.email}</p>
         </div>
         <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
-          <span className="adm-badge adm-badge-accent">{target.canonicalPlatformRole || target.platformRole}</span>
-          <span className={`adm-badge ${statusBadgeClass(target.status)}`}>{target.status}</span>
+          <span className="adm-badge adm-badge-accent">{formatRoleLabel(target.canonicalPlatformRole || target.platformRole)}</span>
+          <span className={`adm-badge ${statusBadgeClass(target.status)}`}>{formatStatusLabel(target.status)}</span>
           <span className={`adm-badge ${target.isEmailVerified ? 'adm-badge-success' : 'adm-badge-warn'}`}>
             {target.isEmailVerified ? 'Email Verified' : 'Unverified'}
           </span>
@@ -154,12 +159,33 @@ const AdminUserDetailPage = () => {
       <AdminToast toast={toast} onDismiss={() => setToast(null)} />
 
       <div className="adm-stat-grid">
-        <AdminStatCard label="Active Sessions" value={detail.activeSessionCount} subtitle={`tokenVersion: ${target.tokenVersion ?? 0}`} />
+        <AdminStatCard label="Active Sessions" value={detail.activeSessionCount} subtitle="Signed-in devices" />
         <AdminStatCard label="Memberships" value={detail.memberships?.length || 0} subtitle="Institution scopes" />
         <AdminStatCard label="Enrollments" value={detail.learningActivity?.enrollments || 0} subtitle={`${detail.learningActivity?.examAttempts || 0} exam attempts`} />
-        <AdminStatCard label="Coding Arena" value={detail.codingActivity?.solvedProblems || 0} subtitle={`${detail.codingActivity?.totalSubmissions || 0} submissions (${detail.codingActivity?.acceptedSubmissions || 0} AC)`} />
+        <AdminStatCard label="Coding Arena" value={detail.codingActivity?.solvedProblems || 0} subtitle={`${detail.codingActivity?.totalSubmissions || 0} submissions (${detail.codingActivity?.acceptedSubmissions || 0} accepted)`} />
       </div>
 
+      <div className="adm-tabs" role="tablist" aria-label="User governance sections">
+        {[
+          { id: 'overview', label: 'Overview & Profile' },
+          { id: 'memberships', label: `Memberships & Roles (${detail.memberships?.length || 0})` },
+          { id: 'sessions', label: `Sessions (${sessions.length})` },
+          { id: 'audit', label: `Audit Events (${detail.recentAuditEvents?.length || 0})` }
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            className={`adm-tab ${activeTab === tab.id ? 'active' : ''}`}
+            onClick={() => setActiveTab(tab.id)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'overview' && (
       <div className="adm-grid-2">
         {/* Profile Edit */}
         <div className="adm-card">
@@ -224,10 +250,10 @@ const AdminUserDetailPage = () => {
                   disabled={!canModifyTarget}
                   onChange={(e) => setRoleTarget(e.target.value)}
                 >
-                  <option value="USER">USER (INDIVIDUAL_USER)</option>
-                  <option value="PLATFORM_SUPPORT">PLATFORM_SUPPORT</option>
-                  {isPlatformSuperAdmin && <option value="PLATFORM_ADMIN">PLATFORM_ADMIN</option>}
-                  {isPlatformSuperAdmin && <option value="PLATFORM_SUPER_ADMIN">PLATFORM_SUPER_ADMIN</option>}
+                  <option value="USER">Learner</option>
+                  <option value="PLATFORM_SUPPORT">Support</option>
+                  {isPlatformSuperAdmin && <option value="PLATFORM_ADMIN">Platform Admin</option>}
+                  {isPlatformSuperAdmin && <option value="PLATFORM_SUPER_ADMIN">Super Admin</option>}
                 </select>
                 <button
                   type="button"
@@ -237,7 +263,7 @@ const AdminUserDetailPage = () => {
                     setModalState({
                       open: true,
                       title: 'Confirm Platform Role Change',
-                      message: `Change ${target.email} from ${target.platformRole} to ${roleTarget}? Active JWTs and refresh sessions will be immediately invalidated.`,
+                      message: `Change ${target.email} from ${formatRoleLabel(target.platformRole)} to ${formatRoleLabel(roleTarget)}? Active sessions will be immediately signed out.`,
                       confirmLabel: 'Apply Role Change',
                       requireReason: true,
                       onExecute: async (reason) => {
@@ -246,7 +272,7 @@ const AdminUserDetailPage = () => {
                           confirm: true,
                           reason
                         });
-                        setToast({ type: 'success', text: `Platform role updated to ${roleTarget}.` });
+                        setToast({ type: 'success', text: `Platform role updated to ${formatRoleLabel(roleTarget)}.` });
                       }
                     })
                   }
@@ -363,8 +389,10 @@ const AdminUserDetailPage = () => {
           )}
         </div>
       </div>
+      )}
 
       {/* Institution Memberships */}
+      {activeTab === 'memberships' && (
       <div className="adm-card">
         <h3 className="adm-card-title">Institution Memberships</h3>
         {canManageRoles && (
@@ -384,10 +412,10 @@ const AdminUserDetailPage = () => {
               value={instForm.role}
               onChange={(e) => setInstForm((f) => ({ ...f, role: e.target.value }))}
             >
-              <option value="STUDENT">STUDENT</option>
-              <option value="INSTITUTION_MODERATOR">INSTITUTION_MODERATOR</option>
-              <option value="INSTITUTION_TEACHER">INSTITUTION_TEACHER</option>
-              <option value="INSTITUTION_ADMIN">INSTITUTION_ADMIN</option>
+              <option value="STUDENT">Student</option>
+              <option value="INSTITUTION_MODERATOR">Moderator</option>
+              <option value="INSTITUTION_TEACHER">Teacher</option>
+              <option value="INSTITUTION_ADMIN">Institution Admin</option>
             </select>
             <button type="submit" className="adm-btn adm-btn-primary" disabled={!instForm.institutionId}>
               Assign Membership
@@ -417,8 +445,8 @@ const AdminUserDetailPage = () => {
                         <Link to={`/admin/institutions/${m.institution.id}`}>{m.institution.name}</Link>
                       ) : '—'}
                     </td>
-                    <td><span className="adm-badge adm-badge-accent">{m.role}</span></td>
-                    <td><span className={`adm-badge ${statusBadgeClass(m.status)}`}>{m.status}</span></td>
+                    <td><span className="adm-badge adm-badge-accent">{formatRoleLabel(m.role)}</span></td>
+                    <td><span className={`adm-badge ${statusBadgeClass(m.status)}`}>{formatStatusLabel(m.status)}</span></td>
                     <td>{formatDateTime(m.joinedAt)}</td>
                     <td>
                       {canManageRoles && m.institution && m.status !== 'REMOVED' && (
@@ -454,10 +482,12 @@ const AdminUserDetailPage = () => {
           </div>
         )}
       </div>
+      )}
 
       {/* Active & Historical Sessions */}
+      {activeTab === 'sessions' && (
       <div className="adm-card">
-        <h3 className="adm-card-title">Refresh Sessions ({sessions.length})</h3>
+        <h3 className="adm-card-title">Sessions ({sessions.length})</h3>
         {sessions.length === 0 ? (
           <div className="adm-empty">No session records found for this user.</div>
         ) : (
@@ -465,9 +495,8 @@ const AdminUserDetailPage = () => {
             <table className="adm-table">
               <thead>
                 <tr>
-                  <th>Session</th>
                   <th>Status</th>
-                  <th>IP / User Agent</th>
+                  <th>Device &amp; IP</th>
                   <th>Created</th>
                   <th>Expires</th>
                   <th>Action</th>
@@ -476,16 +505,15 @@ const AdminUserDetailPage = () => {
               <tbody>
                 {sessions.map((s) => (
                   <tr key={s._id}>
-                    <td><code>{String(s._id).slice(-8)}</code></td>
                     <td>
                       <span className={`adm-badge ${s.isRevoked ? 'adm-badge-danger' : 'adm-badge-success'}`}>
-                        {s.isRevoked ? `Revoked (${s.revokedReason || 'n/a'})` : 'Active'}
+                        {s.isRevoked ? `Revoked${s.revokedReason ? ` (${formatStatusLabel(s.revokedReason)})` : ''}` : 'Active'}
                       </span>
                     </td>
-                    <td style={{ maxWidth: '280px', fontSize: '0.76rem' }}>
-                      <div>{s.ipAddress || '—'}</div>
-                      <div style={{ color: 'var(--adm-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {s.userAgent || '—'}
+                    <td style={{ maxWidth: '280px', fontSize: '0.78rem' }}>
+                      <div style={{ fontWeight: 500 }}>{formatUserAgent(s.userAgent)}</div>
+                      <div style={{ color: 'var(--adm-text-muted)' }}>
+                        {s.ipAddress || '—'}
                       </div>
                     </td>
                     <td>{formatDateTime(s.createdAt)}</td>
@@ -495,15 +523,20 @@ const AdminUserDetailPage = () => {
                         <button
                           type="button"
                           className="adm-btn adm-btn-sm adm-btn-danger"
-                          onClick={async () => {
-                            try {
-                              await adminAPI.revokeUserSession(userId, s._id, 'Revoked via User Detail');
-                              setToast({ type: 'success', text: 'Session revoked.' });
-                              await loadUser();
-                            } catch (err) {
-                              setToast({ type: 'error', text: err.message });
-                            }
-                          }}
+                          onClick={() =>
+                            setModalState({
+                              open: true,
+                              title: 'Revoke Session',
+                              message: `Sign out ${target.email} from ${formatUserAgent(s.userAgent)}?`,
+                              confirmLabel: 'Revoke Session',
+                              danger: true,
+                              requireReason: false,
+                              onExecute: async (reason) => {
+                                await adminAPI.revokeUserSession(userId, s._id, reason || 'Revoked via User Detail');
+                                setToast({ type: 'success', text: 'Session revoked.' });
+                              }
+                            })
+                          }
                         >
                           Revoke
                         </button>
@@ -516,8 +549,10 @@ const AdminUserDetailPage = () => {
           </div>
         )}
       </div>
+      )}
 
       {/* Recent Audit Events */}
+      {activeTab === 'audit' && (
       <div className="adm-card">
         <h3 className="adm-card-title">Recent Security &amp; Audit Events</h3>
         {(detail.recentAuditEvents || []).length === 0 ? (
@@ -537,9 +572,9 @@ const AdminUserDetailPage = () => {
               <tbody>
                 {detail.recentAuditEvents.map((log) => (
                   <tr key={log._id}>
-                    <td><code>{log.action}</code></td>
+                    <td>{formatAuditAction(log.action)}</td>
                     <td>{log.actorId?.email || 'System'}</td>
-                    <td><span className={`adm-badge ${statusBadgeClass(log.status)}`}>{log.status}</span></td>
+                    <td><span className={`adm-badge ${statusBadgeClass(log.status)}`}>{formatStatusLabel(log.status)}</span></td>
                     <td>{log.ipAddress || '—'}</td>
                     <td>{formatDateTime(log.createdAt)}</td>
                   </tr>
@@ -549,6 +584,7 @@ const AdminUserDetailPage = () => {
           </div>
         )}
       </div>
+      )}
 
       <AdminConfirmModal
         open={modalState.open}

@@ -1,7 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { adminAPI } from '../../services/api';
+import { usePermission } from '../../hooks/usePermission';
+import { PERMISSIONS } from '../../constants/rbac';
+import PaginationBar from '../../components/ui/PaginationBar';
 import {
+  formatAuditAction,
+  formatStatusLabel,
+  formatUserAgent
+} from '../../utils/formatters';
+import {
+  AdminConfirmModal,
   AdminSkeleton,
   AdminStatCard,
   AdminToast,
@@ -13,24 +22,32 @@ export const AdminSecurityPage = () => {
   const [data, setData] = useState(null);
   const [category, setCategory] = useState('');
   const [status, setStatus] = useState('');
+  const [page, setPage] = useState(1);
+  const [reloadKey, setReloadKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await adminAPI.listSecurityEvents({ category, status, limit: 40 });
-      setData(res.data);
-    } catch (err) {
-      setToast({ type: 'error', text: err.message || 'Failed to load security events' });
-    } finally {
-      setLoading(false);
-    }
-  }, [category, status]);
-
   useEffect(() => {
-    load();
-  }, [load]);
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      try {
+        const res = await adminAPI.listSecurityEvents({ category, status, page, limit: 30 });
+        if (!cancelled) setData(res.data);
+      } catch (err) {
+        if (!cancelled) {
+          setToast({ type: 'error', text: err.message || 'Failed to load security events' });
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [category, status, page, reloadKey]);
+
+  const meta = data?.meta || { page, pages: 1, total: (data?.events || []).length };
 
   return (
     <div>
@@ -38,7 +55,7 @@ export const AdminSecurityPage = () => {
         <div>
           <h1 className="adm-page-title">Security Events &amp; Threat Telemetry</h1>
           <p className="adm-page-sub">
-            Real authentication failures, role changes, suspensions, session revocations, and refresh-token reuse alerts
+            Authentication failures, role changes, suspensions, session revocations, and token reuse alerts
           </p>
         </div>
         <Link to="/admin/sessions" className="adm-btn">Active Sessions →</Link>
@@ -65,7 +82,6 @@ export const AdminSecurityPage = () => {
               <thead>
                 <tr>
                   <th>User</th>
-                  <th>Family</th>
                   <th>IP</th>
                   <th>Reason</th>
                   <th>Detected</th>
@@ -75,9 +91,8 @@ export const AdminSecurityPage = () => {
                 {data.reuseAlerts.map((r) => (
                   <tr key={r._id}>
                     <td>{r.userId?.email || '—'}</td>
-                    <td><code>{String(r.family || '').slice(0, 12)}</code></td>
                     <td>{r.ipAddress || '—'}</td>
-                    <td><span className="adm-badge adm-badge-danger">{r.revokedReason}</span></td>
+                    <td><span className="adm-badge adm-badge-danger">{formatStatusLabel(r.revokedReason)}</span></td>
                     <td>{formatDateTime(r.updatedAt)}</td>
                   </tr>
                 ))}
@@ -89,7 +104,15 @@ export const AdminSecurityPage = () => {
 
       <div className="adm-card">
         <div className="adm-toolbar">
-          <select className="adm-select" value={category} onChange={(e) => setCategory(e.target.value)}>
+          <select
+            className="adm-select"
+            aria-label="Filter security category"
+            value={category}
+            onChange={(e) => {
+              setCategory(e.target.value);
+              setPage(1);
+            }}
+          >
             <option value="">All Security Categories</option>
             <option value="failed_logins">Failed Logins</option>
             <option value="role_changes">Role Changes</option>
@@ -97,12 +120,22 @@ export const AdminSecurityPage = () => {
             <option value="sessions">Session Revocations</option>
             <option value="oauth">OAuth Activity</option>
           </select>
-          <select className="adm-select" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <select
+            className="adm-select"
+            aria-label="Filter security result"
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setPage(1);
+            }}
+          >
             <option value="">All Results</option>
-            <option value="SUCCESS">SUCCESS</option>
-            <option value="FAILURE">FAILURE</option>
+            <option value="SUCCESS">Success</option>
+            <option value="FAILURE">Failure</option>
           </select>
-          <button type="button" className="adm-btn" onClick={load}>Refresh</button>
+          <button type="button" className="adm-btn" onClick={() => setReloadKey((k) => k + 1)}>
+            Refresh
+          </button>
         </div>
 
         {loading ? (
@@ -110,32 +143,42 @@ export const AdminSecurityPage = () => {
         ) : (data?.events || []).length === 0 ? (
           <div className="adm-empty">No recorded security events matched the filter.</div>
         ) : (
-          <div className="adm-table-wrap">
-            <table className="adm-table">
-              <thead>
-                <tr>
-                  <th>Action</th>
-                  <th>Actor</th>
-                  <th>Target</th>
-                  <th>Result</th>
-                  <th>IP</th>
-                  <th>Timestamp</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.events.map((ev) => (
-                  <tr key={ev._id}>
-                    <td><code>{ev.action}</code></td>
-                    <td>{ev.actorId?.email || 'System'}</td>
-                    <td>{ev.targetUserId?.email || '—'}</td>
-                    <td><span className={`adm-badge ${statusBadgeClass(ev.status)}`}>{ev.status}</span></td>
-                    <td>{ev.ipAddress || '—'}</td>
-                    <td>{formatDateTime(ev.createdAt)}</td>
+          <>
+            <div className="adm-table-wrap">
+              <table className="adm-table">
+                <thead>
+                  <tr>
+                    <th>Action</th>
+                    <th>Actor</th>
+                    <th>Target</th>
+                    <th>Result</th>
+                    <th>IP</th>
+                    <th>Timestamp</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {data.events.map((ev) => (
+                    <tr key={ev._id}>
+                      <td>{formatAuditAction(ev.action)}</td>
+                      <td>{ev.actorId?.email || 'System'}</td>
+                      <td>{ev.targetUserId?.email || '—'}</td>
+                      <td><span className={`adm-badge ${statusBadgeClass(ev.status)}`}>{formatStatusLabel(ev.status)}</span></td>
+                      <td>{ev.ipAddress || '—'}</td>
+                      <td>{formatDateTime(ev.createdAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <PaginationBar
+              variant="admin"
+              page={meta.page}
+              pages={meta.pages}
+              total={meta.total}
+              onPageChange={setPage}
+            />
+          </>
         )}
       </div>
     </div>
@@ -143,39 +186,56 @@ export const AdminSecurityPage = () => {
 };
 
 export const AdminSessionsPage = () => {
+  const { hasPermission } = usePermission();
+  const canRevokeSessions = hasPermission(PERMISSIONS.SECURITY_REVOKE_SESSIONS);
+
   const [sessions, setSessions] = useState([]);
   const [meta, setMeta] = useState({ page: 1, pages: 1, total: 0 });
   const [status, setStatus] = useState('active');
   const [page, setPage] = useState(1);
+  const [reloadKey, setReloadKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await adminAPI.listSessions({ status, page, limit: 30 });
-      setSessions(res.data?.sessions || []);
-      setMeta(res.data?.meta || { page: 1, pages: 1, total: 0 });
-    } catch (err) {
-      setToast({ type: 'error', text: err.message || 'Failed to load sessions' });
-    } finally {
-      setLoading(false);
-    }
-  }, [status, page]);
+  const [revokeTarget, setRevokeTarget] = useState(null);
+  const [revoking, setRevoking] = useState(false);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      try {
+        const res = await adminAPI.listSessions({ status, page, limit: 30 });
+        if (!cancelled) {
+          setSessions(res.data?.sessions || []);
+          setMeta(res.data?.meta || { page, pages: 1, total: 0 });
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setToast({ type: 'error', text: err.message || 'Failed to load sessions' });
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [status, page, reloadKey]);
 
-  const handleRevoke = async (session) => {
-    const uid = session.userId?._id || session.userId;
+  const handleConfirmRevoke = async (reason) => {
+    if (!revokeTarget) return;
+    const uid = revokeTarget.userId?._id || revokeTarget.userId;
     if (!uid) return;
+    setRevoking(true);
     try {
-      await adminAPI.revokeUserSession(uid, session._id, 'Revoked via Sessions Console');
-      setToast({ type: 'success', text: 'Refresh session revoked in MongoDB.' });
-      await load();
+      await adminAPI.revokeUserSession(uid, revokeTarget._id, reason || 'Revoked via Sessions Console');
+      setToast({ type: 'success', text: 'Refresh session revoked.' });
+      setRevokeTarget(null);
+      setReloadKey((k) => k + 1);
     } catch (err) {
       setToast({ type: 'error', text: err.message || 'Failed to revoke session' });
+    } finally {
+      setRevoking(false);
     }
   };
 
@@ -185,7 +245,7 @@ export const AdminSessionsPage = () => {
         <div>
           <h1 className="adm-page-title">Active &amp; Historical Sessions</h1>
           <p className="adm-page-sub">
-            Inspect RefreshSession metadata and revoke compromised sessions (raw tokens &amp; hashes are never exposed)
+            Inspect active sessions and revoke compromised sessions
           </p>
         </div>
         <span className="adm-badge adm-badge-accent">{meta.total} sessions</span>
@@ -197,6 +257,7 @@ export const AdminSessionsPage = () => {
         <div className="adm-toolbar">
           <select
             className="adm-select"
+            aria-label="Filter sessions by status"
             value={status}
             onChange={(e) => {
               setStatus(e.target.value);
@@ -207,7 +268,9 @@ export const AdminSessionsPage = () => {
             <option value="revoked">Revoked Sessions</option>
             <option value="all">All Sessions</option>
           </select>
-          <button type="button" className="adm-btn" onClick={load}>Refresh</button>
+          <button type="button" className="adm-btn" onClick={() => setReloadKey((k) => k + 1)}>
+            Refresh
+          </button>
         </div>
 
         {loading ? (
@@ -215,53 +278,80 @@ export const AdminSessionsPage = () => {
         ) : sessions.length === 0 ? (
           <div className="adm-empty">No sessions found for this filter.</div>
         ) : (
-          <div className="adm-table-wrap">
-            <table className="adm-table">
-              <thead>
-                <tr>
-                  <th>User</th>
-                  <th>Status</th>
-                  <th>IP / Agent</th>
-                  <th>Created</th>
-                  <th>Expires</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sessions.map((s) => (
-                  <tr key={s._id}>
-                    <td>
-                      {s.userId ? (
-                        <Link to={`/admin/users/${s.userId._id}`}>{s.userId.email}</Link>
-                      ) : '—'}
-                    </td>
-                    <td>
-                      <span className={`adm-badge ${s.isRevoked ? 'adm-badge-danger' : 'adm-badge-success'}`}>
-                        {s.isRevoked ? `Revoked (${s.revokedReason || 'n/a'})` : 'Active'}
-                      </span>
-                    </td>
-                    <td style={{ fontSize: '0.76rem', maxWidth: '280px' }}>
-                      <div>{s.ipAddress || '—'}</div>
-                      <div style={{ color: 'var(--adm-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {s.userAgent || '—'}
-                      </div>
-                    </td>
-                    <td>{formatDateTime(s.createdAt)}</td>
-                    <td>{formatDateTime(s.expiresAt)}</td>
-                    <td>
-                      {!s.isRevoked && (
-                        <button type="button" className="adm-btn adm-btn-sm adm-btn-danger" onClick={() => handleRevoke(s)}>
-                          Revoke
-                        </button>
-                      )}
-                    </td>
+          <>
+            <div className="adm-table-wrap">
+              <table className="adm-table">
+                <thead>
+                  <tr>
+                    <th>User</th>
+                    <th>Status</th>
+                    <th>IP / Device</th>
+                    <th>Created</th>
+                    <th>Expires</th>
+                    {canRevokeSessions && <th>Action</th>}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {sessions.map((s) => (
+                    <tr key={s._id}>
+                      <td>
+                        {s.userId ? (
+                          <Link to={`/admin/users/${s.userId._id}`}>{s.userId.email}</Link>
+                        ) : '—'}
+                      </td>
+                      <td>
+                        <span className={`adm-badge ${s.isRevoked ? 'adm-badge-danger' : 'adm-badge-success'}`}>
+                          {s.isRevoked ? `Revoked${s.revokedReason ? ` (${formatStatusLabel(s.revokedReason)})` : ''}` : 'Active'}
+                        </span>
+                      </td>
+                      <td style={{ fontSize: '0.78rem', maxWidth: '280px' }}>
+                        <div style={{ fontWeight: 500 }}>{formatUserAgent(s.userAgent)}</div>
+                        <div style={{ color: 'var(--adm-text-muted)' }}>
+                          {s.ipAddress || '—'}
+                        </div>
+                      </td>
+                      <td>{formatDateTime(s.createdAt)}</td>
+                      <td>{formatDateTime(s.expiresAt)}</td>
+                      {canRevokeSessions && (
+                        <td>
+                          {!s.isRevoked && (
+                            <button
+                              type="button"
+                              className="adm-btn adm-btn-sm adm-btn-danger"
+                              onClick={() => setRevokeTarget(s)}
+                            >
+                              Revoke
+                            </button>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <PaginationBar
+              variant="admin"
+              page={meta.page}
+              pages={meta.pages}
+              total={meta.total}
+              onPageChange={setPage}
+            />
+          </>
         )}
       </div>
+
+      <AdminConfirmModal
+        open={Boolean(revokeTarget)}
+        title="Revoke User Session"
+        message={`Immediately sign out ${revokeTarget?.userId?.email || 'this user'} from this session?`}
+        confirmLabel="Revoke Session"
+        danger
+        loading={revoking}
+        onConfirm={handleConfirmRevoke}
+        onCancel={() => setRevokeTarget(null)}
+      />
     </div>
   );
 };
