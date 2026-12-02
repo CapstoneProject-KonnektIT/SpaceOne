@@ -8,9 +8,11 @@
 
 const User = require('../../identity/models/User');
 const InstitutionMembership = require('../../identity/models/InstitutionMembership');
+const RecruiterMembership = require('../../recruitment/models/RecruiterMembership');
 const {
   normalizePlatformRole,
-  normalizeInstitutionRole
+  normalizeInstitutionRole,
+  normalizeRecruiterRole
 } = require('../roles');
 const {
   ROLE_PERMISSIONS,
@@ -20,9 +22,13 @@ const {
 } = require('../permissions');
 
 const getRoleAssignmentCounts = async () => {
-  const [userCounts, membershipCounts] = await Promise.all([
+  const [userCounts, membershipCounts, recruiterCounts] = await Promise.all([
     User.aggregate([{ $group: { _id: '$platformRole', count: { $sum: 1 } } }]),
     InstitutionMembership.aggregate([
+      { $match: { status: 'ACTIVE' } },
+      { $group: { _id: '$role', count: { $sum: 1 } } }
+    ]),
+    RecruiterMembership.aggregate([
       { $match: { status: 'ACTIVE' } },
       { $group: { _id: '$role', count: { $sum: 1 } } }
     ])
@@ -42,6 +48,13 @@ const getRoleAssignmentCounts = async () => {
 
   for (const row of membershipCounts) {
     const canonical = normalizeInstitutionRole(row._id);
+    if (canonical && Object.prototype.hasOwnProperty.call(counts, canonical)) {
+      counts[canonical] += row.count;
+    }
+  }
+
+  for (const row of recruiterCounts) {
+    const canonical = normalizeRecruiterRole(row._id);
     if (canonical && Object.prototype.hasOwnProperty.call(counts, canonical)) {
       counts[canonical] += row.count;
     }

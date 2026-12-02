@@ -109,6 +109,7 @@ export const AdminSettingsPage = () => {
         emailVerificationRequired: settings.emailVerificationRequired,
         defaultAccountPolicies: settings.defaultAccountPolicies,
         featureFlags: settings.featureFlags,
+        aiSettings: settings.aiSettings,
         notificationSettings: settings.notificationSettings
       });
       const updated = res.data?.settings || settings;
@@ -250,6 +251,75 @@ export const AdminSettingsPage = () => {
               </div>
             </div>
           </div>
+
+          {settings.aiSettings && (
+            <div className="adm-card" style={{ marginTop: '1rem' }}>
+              <h3 className="adm-card-title">AI Intelligence Governance &amp; Daily Quotas</h3>
+              <div className="adm-grid-3" style={{ gap: '0.75rem' }}>
+                <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+                  Student Daily Limit
+                  <input
+                    type="number"
+                    min={1}
+                    max={500}
+                    className="adm-input"
+                    style={{ width: '100%', marginTop: '0.25rem' }}
+                    disabled={!isPlatformSuperAdmin}
+                    value={settings.aiSettings.dailyLimits?.student ?? 40}
+                    onChange={(e) =>
+                      setSettings((s) => ({
+                        ...s,
+                        aiSettings: {
+                          ...s.aiSettings,
+                          dailyLimits: { ...(s.aiSettings?.dailyLimits || {}), student: Number(e.target.value) }
+                        }
+                      }))
+                    }
+                  />
+                </label>
+                <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+                  Teacher / Recruiter Daily Limit
+                  <input
+                    type="number"
+                    min={1}
+                    max={500}
+                    className="adm-input"
+                    style={{ width: '100%', marginTop: '0.25rem' }}
+                    disabled={!isPlatformSuperAdmin}
+                    value={settings.aiSettings.dailyLimits?.recruiter ?? 60}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      setSettings((s) => ({
+                        ...s,
+                        aiSettings: {
+                          ...s.aiSettings,
+                          dailyLimits: { ...(s.aiSettings?.dailyLimits || {}), recruiter: val, teacher: val }
+                        }
+                      }));
+                    }}
+                  />
+                </label>
+                <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+                  Conversation Retention (Days)
+                  <input
+                    type="number"
+                    min={7}
+                    max={365}
+                    className="adm-input"
+                    style={{ width: '100%', marginTop: '0.25rem' }}
+                    disabled={!isPlatformSuperAdmin}
+                    value={settings.aiSettings.conversationRetentionDays ?? 90}
+                    onChange={(e) =>
+                      setSettings((s) => ({
+                        ...s,
+                        aiSettings: { ...s.aiSettings, conversationRetentionDays: Number(e.target.value) }
+                      }))
+                    }
+                  />
+                </label>
+              </div>
+            </div>
+          )}
 
           {isPlatformSuperAdmin && (
             <button type="submit" className="adm-btn adm-btn-primary" disabled={saving}>

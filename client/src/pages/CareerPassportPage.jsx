@@ -8,7 +8,9 @@ import {
   CheckCircle2,
   ExternalLink,
   ShieldCheck,
-  Edit3
+  Edit3,
+  Eye,
+  Sparkles
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useRole } from '../hooks/useRole';
@@ -19,6 +21,7 @@ import StatCard from '../components/ui/StatCard';
 import StatusBadge from '../components/ui/StatusBadge';
 import EmptyState from '../components/ui/EmptyState';
 import LoadingState from '../components/ui/LoadingState';
+import '../styles/recruitment.css';
 
 const getInitials = (name = '', email = '') => {
   const source = (name || email || 'U').trim();
@@ -30,7 +33,7 @@ const getInitials = (name = '', email = '') => {
 };
 
 const CareerPassportPage = () => {
-  const { user, activeInstitutionId } = useAuth();
+  const { user, activeInstitutionId, updateProfile } = useAuth();
   const { accountType, canonicalPlatformRole, institutionScopes } = useRole();
 
   const [memberships, setMemberships] = useState([]);
@@ -38,6 +41,96 @@ const CareerPassportPage = () => {
   const [profileLinks, setProfileLinks] = useState([]);
   const [enrolledCourses, setEnrolledCourses] = useState([]);
   const [loading, setLoading] = useState(() => Boolean(user));
+  const [editOpen, setEditOpen] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileNotice, setProfileNotice] = useState('');
+  const [profileForm, setProfileForm] = useState({
+    headline: '',
+    location: '',
+    graduationYear: '',
+    experienceYears: 0,
+    skillsText: '',
+    eduInstitution: '',
+    eduDegree: '',
+    eduField: '',
+    projTitle: '',
+    projTech: '',
+    projRepo: ''
+  });
+
+  const openCareerEditor = () => {
+    const cp = user?.careerProfile || {};
+    const firstEdu = Array.isArray(cp.education) && cp.education[0] ? cp.education[0] : {};
+    const firstProj = Array.isArray(cp.projects) && cp.projects[0] ? cp.projects[0] : {};
+    setProfileForm({
+      headline: cp.headline || '',
+      location: cp.location || '',
+      graduationYear: cp.graduationYear || '',
+      experienceYears: cp.experienceYears ?? 0,
+      skillsText: Array.isArray(cp.skills) ? cp.skills.join(', ') : '',
+      eduInstitution: firstEdu.institution || '',
+      eduDegree: firstEdu.degree || '',
+      eduField: firstEdu.fieldOfStudy || '',
+      projTitle: firstProj.title || '',
+      projTech: Array.isArray(firstProj.techStack) ? firstProj.techStack.join(', ') : '',
+      projRepo: firstProj.repoUrl || ''
+    });
+    setEditOpen(true);
+    setProfileNotice('');
+  };
+
+  const handleSaveCareerProfile = async (e) => {
+    e.preventDefault();
+    setSavingProfile(true);
+    setProfileNotice('');
+    try {
+      const existingCp = user?.careerProfile || {};
+      const nextEducation = profileForm.eduInstitution.trim()
+        ? [
+            {
+              institution: profileForm.eduInstitution.trim(),
+              degree: profileForm.eduDegree.trim(),
+              fieldOfStudy: profileForm.eduField.trim(),
+              endYear: profileForm.graduationYear ? Number(profileForm.graduationYear) : null
+            },
+            ...(Array.isArray(existingCp.education) ? existingCp.education.slice(1) : [])
+          ]
+        : existingCp.education || [];
+      const nextProjects = profileForm.projTitle.trim()
+        ? [
+            {
+              title: profileForm.projTitle.trim(),
+              techStack: profileForm.projTech
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean),
+              repoUrl: profileForm.projRepo.trim()
+            },
+            ...(Array.isArray(existingCp.projects) ? existingCp.projects.slice(1) : [])
+          ]
+        : existingCp.projects || [];
+
+      await updateProfile({
+        careerProfile: {
+          ...existingCp,
+          headline: profileForm.headline,
+          location: profileForm.location,
+          graduationYear: profileForm.graduationYear ? Number(profileForm.graduationYear) : null,
+          experienceYears: Number(profileForm.experienceYears) || 0,
+          skills: profileForm.skillsText
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
+          education: nextEducation,
+          projects: nextProjects
+        }
+      });
+      setProfileNotice('Career Passport profile updated.');
+      setEditOpen(false);
+    } finally {
+      setSavingProfile(false);
+    }
+  };
 
   useEffect(() => {
     if (!user) return undefined;
@@ -197,17 +290,126 @@ const CareerPassportPage = () => {
           </div>
 
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <Link to="/profile?tab=coding" className="btn btn-outline btn-sm">
+            <button type="button" className="btn btn-primary btn-sm" onClick={openCareerEditor}>
               <Edit3 size={14} />
+              <span>Edit Career Profile</span>
+            </button>
+            <Link to="/careers/visibility" className="btn btn-secondary btn-sm">
+              <Eye size={14} />
+              <span>Visibility</span>
+            </Link>
+            <Link to="/profile?tab=coding" className="btn btn-outline btn-sm">
+              <ExternalLink size={14} />
               <span>Manage Links</span>
             </Link>
-            <Link to="/coding" className="btn btn-primary btn-sm">
+            <Link to="/coding" className="btn btn-outline btn-sm">
               <Code2 size={14} />
               <span>Coding Arena</span>
             </Link>
           </div>
         </div>
       </section>
+
+      {profileNotice && <div className="alert-success">{profileNotice}</div>}
+
+      {editOpen && (
+        <form className="card" style={{ padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.85rem' }} onSubmit={handleSaveCareerProfile}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h2 style={{ margin: 0, fontSize: '1.05rem' }}>Edit Structured Career Profile</h2>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditOpen(false)}>Cancel</button>
+          </div>
+          <div className="rec-grid-2">
+            <div className="form-group">
+              <label>Professional Headline</label>
+              <input value={profileForm.headline} onChange={(e) => setProfileForm((p) => ({ ...p, headline: e.target.value }))} placeholder="Final-year CS student specializing in distributed systems" />
+            </div>
+            <div className="form-group">
+              <label>Location</label>
+              <input value={profileForm.location} onChange={(e) => setProfileForm((p) => ({ ...p, location: e.target.value }))} placeholder="Bengaluru, India" />
+            </div>
+          </div>
+          <div className="rec-grid-3">
+            <div className="form-group">
+              <label>Graduation Year</label>
+              <input type="number" min="1970" max="2040" value={profileForm.graduationYear} onChange={(e) => setProfileForm((p) => ({ ...p, graduationYear: e.target.value }))} placeholder="2027" />
+            </div>
+            <div className="form-group">
+              <label>Experience (Years)</label>
+              <input type="number" step="0.5" min="0" max="60" value={profileForm.experienceYears} onChange={(e) => setProfileForm((p) => ({ ...p, experienceYears: e.target.value }))} />
+            </div>
+            <div className="form-group">
+              <label>Skills (comma-separated)</label>
+              <input value={profileForm.skillsText} onChange={(e) => setProfileForm((p) => ({ ...p, skillsText: e.target.value }))} placeholder="Java, Spring Boot, PostgreSQL, React" />
+            </div>
+          </div>
+          <div className="rec-grid-3">
+            <div className="form-group">
+              <label>Primary Institution / University</label>
+              <input value={profileForm.eduInstitution} onChange={(e) => setProfileForm((p) => ({ ...p, eduInstitution: e.target.value }))} />
+            </div>
+            <div className="form-group">
+              <label>Degree</label>
+              <input value={profileForm.eduDegree} onChange={(e) => setProfileForm((p) => ({ ...p, eduDegree: e.target.value }))} placeholder="B.Tech" />
+            </div>
+            <div className="form-group">
+              <label>Field of Study</label>
+              <input value={profileForm.eduField} onChange={(e) => setProfileForm((p) => ({ ...p, eduField: e.target.value }))} placeholder="Computer Science" />
+            </div>
+          </div>
+          <div className="rec-grid-3">
+            <div className="form-group">
+              <label>Featured Project Title</label>
+              <input value={profileForm.projTitle} onChange={(e) => setProfileForm((p) => ({ ...p, projTitle: e.target.value }))} />
+            </div>
+            <div className="form-group">
+              <label>Project Tech Stack (comma-separated)</label>
+              <input value={profileForm.projTech} onChange={(e) => setProfileForm((p) => ({ ...p, projTech: e.target.value }))} />
+            </div>
+            <div className="form-group">
+              <label>Project Repo URL</label>
+              <input type="url" value={profileForm.projRepo} onChange={(e) => setProfileForm((p) => ({ ...p, projRepo: e.target.value }))} placeholder="https://github.com/..." />
+            </div>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={savingProfile}>
+              {savingProfile ? 'Saving...' : 'Save Career Profile'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {(user.careerProfile?.headline ||
+        (user.careerProfile?.skills || []).length > 0 ||
+        (user.careerProfile?.projects || []).length > 0) && (
+        <section className="card" style={{ padding: '1.25rem 1.5rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem' }}>
+            <div>
+              {user.careerProfile?.headline && (
+                <div style={{ fontWeight: 600, fontSize: '0.96rem' }}>{user.careerProfile.headline}</div>
+              )}
+              <div style={{ fontSize: '0.82rem', color: 'var(--color-text-secondary)', marginTop: '0.2rem' }}>
+                {user.careerProfile?.location || 'Location unspecified'}
+                {user.careerProfile?.graduationYear ? ` • Class of ${user.careerProfile.graduationYear}` : ''}
+                {user.careerProfile?.experienceYears ? ` • ${user.careerProfile.experienceYears} yr(s) exp` : ''}
+              </div>
+            </div>
+            <Link to="/careers/opportunities" className="btn btn-outline btn-sm">Browse Opportunities</Link>
+          </div>
+          {(user.careerProfile?.skills || []).length > 0 && (
+            <div className="rec-chip-row" style={{ marginTop: '0.75rem' }}>
+              {user.careerProfile.skills.map((s) => (
+                <span key={s} className="rec-chip rec-chip-accent">{s}</span>
+              ))}
+            </div>
+          )}
+          {(user.careerProfile?.projects || []).length > 0 && (
+            <div style={{ marginTop: '0.75rem', fontSize: '0.84rem', color: 'var(--color-text-secondary)' }}>
+              <strong>Projects:</strong>{' '}
+              {user.careerProfile.projects.map((p) => p.title).join(', ')}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* 4 Live Verified Metrics */}
       <section className="dash-stat-cards-grid">
@@ -323,8 +525,22 @@ const CareerPassportPage = () => {
             </section>
           </div>
 
-          {/* Right Column: User-Managed Coding Profiles */}
-          <section className="card" style={{ padding: '1.35rem 1.5rem', alignSelf: 'start' }} aria-label="Coding Profiles">
+          {/* Right Column: User-Managed Coding Profiles + AI Career Coach Summary */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', alignSelf: 'start' }}>
+          <section className="card" style={{ padding: '1.35rem 1.5rem' }} aria-label="AI Career Coach">
+            <div className="dash-panel-header" style={{ marginBottom: '0.5rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                <Sparkles size={16} style={{ color: 'var(--color-primary)' }} />
+                <h2 className="dash-panel-title" style={{ margin: 0 }}>AI Career Coach</h2>
+              </div>
+              <Link to="/intelligence" className="btn btn-primary btn-sm">Open Coach</Link>
+            </div>
+            <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
+              Analyze your skills, generate course recommendations, or build a custom learning roadmap on demand.
+            </p>
+          </section>
+
+          <section className="card" style={{ padding: '1.35rem 1.5rem' }} aria-label="Coding Profiles">
             <div className="dash-panel-header" style={{ marginBottom: '0.85rem' }}>
               <div>
                 <h2 className="dash-panel-title" style={{ margin: 0 }}>
@@ -376,6 +592,7 @@ const CareerPassportPage = () => {
               </div>
             )}
           </section>
+          </div>
         </div>
       )}
     </div>

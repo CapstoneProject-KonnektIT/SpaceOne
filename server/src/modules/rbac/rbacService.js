@@ -11,16 +11,30 @@ const UserTenant = require('../../models/userTenantModel');
 const {
   PLATFORM_ROLES,
   INSTITUTION_ROLES,
+  RECRUITER_ROLES,
   ACCOUNT_TYPES,
   PLATFORM_ROLE_HIERARCHY,
   INSTITUTION_ROLE_HIERARCHY,
+  RECRUITER_ROLE_HIERARCHY,
   normalizePlatformRole,
   normalizeInstitutionRole,
+  normalizeRecruiterRole,
   isPlatformPrivilegedRole,
   isPlatformAdminRole,
   isSuperAdminRole
 } = require('./roles');
 const { PERMISSIONS, ALL_PERMISSIONS, ROLE_PERMISSIONS } = require('./permissions');
+
+const getRecruiterModels = () => {
+  try {
+    return {
+      RecruiterMembership: require('../recruitment/models/RecruiterMembership'),
+      RecruiterOrganization: require('../recruitment/models/RecruiterOrganization')
+    };
+  } catch {
+    return { RecruiterMembership: null, RecruiterOrganization: null };
+  }
+};
 
 const getPermissionsForRole = (normalizedRole) => {
   if (!normalizedRole) return [];
@@ -226,7 +240,96 @@ const hasPermission = async (user, requiredPermission, scope = {}) => {
     }
   }
 
+  if (scope.recruiterOrganizationId) {
+    const recPerms = await getRecruiterOrganizationPermissions(
+      user,
+      scope.recruiterOrganizationId
+    );
+    if (recPerms.includes(requiredPermission)) {
+      return true;
+    }
+  }
+
   return false;
+};
+
+const resolveRecruiterMembershipPermissions = (membership) => {
+  if (!membership) return [];
+  const canonicalRole = normalizeRecruiterRole(membership.role);
+  if (!canonicalRole) return [];
+  const rolePerms = getPermissionsForRole(canonicalRole);
+  if (
+    canonicalRole === RECRUITER_ROLES.RECRUITER &&
+    Array.isArray(membership.assignedPermissions) &&
+    membership.assignedPermissions.length > 0
+  ) {
+    const allowedSet = new Set(membership.assignedPermissions);
+    return rolePerms.filter((perm) => allowedSet.has(perm));
+  }
+  return [...rolePerms];
+};
+
+const getActiveRecruiterMembership = async (userId, organizationId) => {
+  if (!userId || !organizationId || !mongoose.isValidObjectId(organizationId)) {
+    return null;
+  }
+  const { RecruiterMembership } = getRecruiterModels();
+  if (!RecruiterMembership) return null;
+  return RecruiterMembership.findOne({
+    userId,
+    organizationId,
+    status: 'ACTIVE'
+  }).lean();
+};
+
+const listActiveRecruiterMemberships = async (userId) => {
+  if (!userId) return [];
+  const { RecruiterMembership } = getRecruiterModels();
+  if (!RecruiterMembership) return [];
+  return RecruiterMembership.find({
+    userId,
+    status: 'ACTIVE'
+  }).lean();
+};
+
+const getRecruiterOrganizationPermissions = async (user, organizationId) => {
+  const platformPerms = getPlatformPermissions(user);
+  if (!user || !organizationId) {
+    return platformPerms;
+  }
+  const membership = await getActiveRecruiterMembership(user._id, organizationId);
+  if (!membership) {
+    return platformPerms;
+  }
+  return [...new Set([...platformPerms, ...resolveRecruiterMembershipPermissions(membership)])];
+};
+
+const satisfiesRecruiterRole = (membershipRole, allowedRoles, { exact = false } = {}) => {
+  const normalizedMember = normalizeRecruiterRole(membershipRole);
+  if (!normalizedMember) return false;
+
+  const normalizedAllowed = allowedRoles
+    .map((r) => normalizeRecruiterRole(r))
+    .filter(Boolean);
+
+  if (normalizedAllowed.includes(normalizedMember)) {
+    return true;
+  }
+  if (exact) return false;
+
+  const memberRank = RECRUITER_ROLE_HIERARCHY[normalizedMember] || 0;
+  if (memberRank === 0) return false;
+
+  return normalizedAllowed.some((allowed) => {
+    const reqRank = RECRUITER_ROLE_HIERARCHY[allowed] || 0;
+    return reqRank > 0 && memberRank >= reqRank;
+  });
+};
+
+const hasAnyActiveRecruiterRole = async (userId, allowedRoles) => {
+  if (!userId) return false;
+  const memberships = await listActiveRecruiterMemberships(userId);
+  return memberships.some((m) => satisfiesRecruiterRole(m.role, allowedRoles));
 };
 
 /**
@@ -261,13 +364,15 @@ const getEffectiveAuthorizationContext = async (user) => {
       ...identity,
       platformPermissions,
       institutionScopes: [],
-      tenantScopes: []
+      tenantScopes: [],
+      recruiterScopes: []
     };
   }
 
-  const [instMemberships, tenantMemberships] = await Promise.all([
+  const [instMemberships, tenantMemberships, recruiterMemberships] = await Promise.all([
     listActiveInstitutionMemberships(user._id),
-    listActiveTenantMemberships(user._id)
+    listActiveTenantMemberships(user._id),
+    listActiveRecruiterMemberships(user._id)
   ]);
 
   const institutionScopes = instMemberships.map((m) => {
@@ -292,18 +397,52 @@ const getEffectiveAuthorizationContext = async (user) => {
     };
   });
 
+  let orgMap = new Map();
+  if (recruiterMemberships.length > 0) {
+    const { RecruiterOrganization } = getRecruiterModels();
+    if (RecruiterOrganization) {
+      const orgIds = recruiterMemberships.map((m) => m.organizationId);
+      const orgs = await RecruiterOrganization.find({ _id: { $in: orgIds } })
+        .select('companyName slug verificationStatus logoUrl')
+        .lean();
+      orgMap = new Map(orgs.map((o) => [o._id.toString(), o]));
+    }
+  }
+
+  const recruiterScopes = recruiterMemberships
+    .filter((m) => {
+      const org = orgMap.get(m.organizationId.toString());
+      return !org || org.verificationStatus !== 'SUSPENDED';
+    })
+    .map((m) => {
+      const canonicalRole = normalizeRecruiterRole(m.role);
+      const org = orgMap.get(m.organizationId.toString());
+      return {
+        membershipId: m._id.toString(),
+        organizationId: m.organizationId.toString(),
+        organizationName: org?.companyName || '',
+        organizationSlug: org?.slug || '',
+        verificationStatus: org?.verificationStatus || 'PENDING',
+        rawRole: m.role,
+        role: canonicalRole,
+        permissions: resolveRecruiterMembershipPermissions(m)
+      };
+    });
+
   return {
     ...identity,
     isSuperAdminWildcard: identity.isPlatformSuperAdmin,
     platformPermissions,
     institutionScopes,
-    tenantScopes
+    tenantScopes,
+    recruiterScopes
   };
 };
 
 module.exports = {
   PLATFORM_ROLES,
   INSTITUTION_ROLES,
+  RECRUITER_ROLES,
   ACCOUNT_TYPES,
   PERMISSIONS,
   getPermissionsForRole,
@@ -311,13 +450,19 @@ module.exports = {
   getPlatformPermissions,
   getActiveInstitutionMembership,
   getActiveTenantMembership,
+  getActiveRecruiterMembership,
   listActiveInstitutionMemberships,
   listActiveTenantMemberships,
+  listActiveRecruiterMemberships,
   getInstitutionPermissions,
   getTenantPermissions,
+  getRecruiterOrganizationPermissions,
+  resolveRecruiterMembershipPermissions,
   satisfiesPlatformRole,
   satisfiesInstitutionRole,
+  satisfiesRecruiterRole,
   hasPermission,
   hasAnyActiveInstitutionRole,
+  hasAnyActiveRecruiterRole,
   getEffectiveAuthorizationContext
 };

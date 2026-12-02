@@ -9,6 +9,11 @@ import {
   Building2,
   FileCheck2,
   Settings,
+  Briefcase,
+  FileText,
+  Send,
+  Eye,
+  Sparkles,
   PanelLeftClose,
   PanelLeftOpen
 } from 'lucide-react';
@@ -55,6 +60,14 @@ const NAV_ITEMS = [
     to: '/passport',
     matchPrefixes: ['/passport'],
     icon: Award
+  },
+  {
+    key: 'intelligence',
+    label: 'SpaceOne Intelligence',
+    to: '/intelligence',
+    matchPrefixes: ['/intelligence'],
+    icon: Sparkles,
+    authOnly: true
   }
 ];
 
@@ -64,12 +77,13 @@ const Sidebar = ({
   onToggleCollapse = () => {},
   onClose = () => {}
 }) => {
-  const { user, activeInstitutionId } = useAuth();
+  const { user, activeInstitutionId, activeRecruiterOrgId } = useAuth();
   const {
     isPlatformPrivileged,
     canonicalPlatformRole,
     accountType,
-    institutionScopes
+    institutionScopes,
+    recruiterScopes
   } = useRole();
   const { hasPermission } = usePermission();
   const location = useLocation();
@@ -102,8 +116,11 @@ const Sidebar = ({
     canonicalPlatformRole,
     accountType,
     institutionScopes,
-    activeInstitutionId
+    activeInstitutionId,
+    recruiterScopes,
+    activeRecruiterOrgId
   });
+  const hasRecruiterScope = Array.isArray(recruiterScopes) && recruiterScopes.length > 0;
   const userInitial = user?.name ? user.name.charAt(0).toUpperCase() : 'U';
 
   return (
@@ -134,7 +151,7 @@ const Sidebar = ({
 
         <nav className="sidebar-nav-list" aria-label="Main Navigation">
           {!collapsed && <div className="so-sidebar-group-label">Platform</div>}
-          {NAV_ITEMS.map((item) => {
+          {NAV_ITEMS.filter((item) => !item.authOnly || user).map((item) => {
             const active = isItemActive(item);
             const targetUrl = !user && item.publicTo ? item.publicTo : item.to;
             const Icon = item.icon;
@@ -158,11 +175,73 @@ const Sidebar = ({
 
           {(isPlatformPrivileged || hasInstAdminScope || canManageDocuments || user) && (
             <>
+              {user && (
+                <>
+                  {!collapsed && (
+                    <div className="so-sidebar-group-label" style={{ marginTop: '0.75rem' }}>
+                      Careers
+                    </div>
+                  )}
+                  {[
+                    { to: '/careers/opportunities', label: 'Career Opportunities', icon: Briefcase },
+                    { to: '/careers/applications', label: 'My Applications', icon: FileText },
+                    { to: '/careers/invitations', label: 'Recruiter Invitations', icon: Send },
+                    { to: '/careers/visibility', label: 'Career Profile Visibility', icon: Eye }
+                  ].map((cItem) => {
+                    const active = location.pathname.startsWith(cItem.to);
+                    const CIcon = cItem.icon;
+                    return (
+                      <Link
+                        key={cItem.to}
+                        to={cItem.to}
+                        onClick={onClose}
+                        className={`sidebar-nav-link ${active ? 'active' : ''}`}
+                        aria-current={active ? 'page' : undefined}
+                        title={collapsed ? cItem.label : undefined}
+                      >
+                        <span className="sidebar-nav-icon">
+                          <CIcon size={18} strokeWidth={1.9} />
+                        </span>
+                        {!collapsed && <span className="sidebar-nav-label">{cItem.label}</span>}
+                      </Link>
+                    );
+                  })}
+                </>
+              )}
+
               {!collapsed && (
                 <div className="so-sidebar-group-label" style={{ marginTop: '0.75rem' }}>
                   Management
                 </div>
               )}
+
+              {hasRecruiterScope ? (
+                <Link
+                  to="/recruiter"
+                  onClick={onClose}
+                  className={`sidebar-nav-link ${location.pathname === '/recruiter' || (location.pathname.startsWith('/recruiter/') && !location.pathname.startsWith('/recruiter/onboarding')) ? 'active' : ''}`}
+                  aria-current={location.pathname.startsWith('/recruiter') ? 'page' : undefined}
+                  title={collapsed ? 'Recruiter Portal' : undefined}
+                >
+                  <span className="sidebar-nav-icon">
+                    <Briefcase size={18} strokeWidth={1.9} />
+                  </span>
+                  {!collapsed && <span className="sidebar-nav-label">Recruiter Portal</span>}
+                </Link>
+              ) : user ? (
+                <Link
+                  to="/recruiter/onboarding"
+                  onClick={onClose}
+                  className={`sidebar-nav-link ${location.pathname.startsWith('/recruiter/onboarding') ? 'active' : ''}`}
+                  aria-current={location.pathname.startsWith('/recruiter/onboarding') ? 'page' : undefined}
+                  title={collapsed ? 'For Recruiters' : undefined}
+                >
+                  <span className="sidebar-nav-icon">
+                    <Briefcase size={18} strokeWidth={1.9} />
+                  </span>
+                  {!collapsed && <span className="sidebar-nav-label">For Recruiters</span>}
+                </Link>
+              ) : null}
 
               {hasInstAdminScope && (
                 <Link

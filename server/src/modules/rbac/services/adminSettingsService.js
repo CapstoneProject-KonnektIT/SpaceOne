@@ -12,6 +12,7 @@ const auditService = require('../auditService');
 const oauthService = require('../../identity/services/oauthService');
 const emailService = require('../../identity/services/emailService');
 const { getCodingConfig } = require('../../coding/config/codingConfig');
+const { getAiProviderStatus } = require('../../../services/aiProviderService');
 
 const createHttpError = (message, statusCode) => {
   const err = new Error(message);
@@ -90,13 +91,78 @@ const updatePlatformSettings = async ({ updates = {}, actor, ipAddress = '' }) =
       'codingArenaEnabled',
       'communityEnabled',
       'hackathonsEnabled',
-      'careerPassportEnabled'
+      'careerPassportEnabled',
+      'recruitmentEnabled',
+      'aiEnabled'
     ];
     for (const flag of allowedFlags) {
       if (updates.featureFlags[flag] !== undefined) {
         doc.featureFlags[flag] = Boolean(updates.featureFlags[flag]);
         changedFields.push(`featureFlags.${flag}`);
       }
+    }
+  }
+
+  if (updates.aiSettings && typeof updates.aiSettings === 'object') {
+    const as = updates.aiSettings;
+    if (!doc.aiSettings) doc.aiSettings = {};
+    for (const boolKey of [
+      'enabled',
+      'studentAiEnabled',
+      'codingAiEnabled',
+      'recruiterAiEnabled',
+      'teacherAiEnabled',
+      'institutionAiEnabled',
+      'communityAiEnabled',
+      'adminAiEnabled'
+    ]) {
+      if (as[boolKey] !== undefined) {
+        doc.aiSettings[boolKey] = Boolean(as[boolKey]);
+        changedFields.push(`aiSettings.${boolKey}`);
+      }
+    }
+    if (as.dailyLimits && typeof as.dailyLimits === 'object') {
+      if (!doc.aiSettings.dailyLimits) doc.aiSettings.dailyLimits = {};
+      for (const limitKey of ['student', 'teacher', 'recruiter', 'institutionAdmin', 'platformAdmin']) {
+        if (as.dailyLimits[limitKey] !== undefined) {
+          const val = Number(as.dailyLimits[limitKey]);
+          const maxCap = limitKey === 'platformAdmin' ? 1000 : 500;
+          if (!Number.isInteger(val) || val < 1 || val > maxCap) {
+            throw createHttpError(`aiSettings.dailyLimits.${limitKey} must be an integer between 1 and ${maxCap}`, 400);
+          }
+          doc.aiSettings.dailyLimits[limitKey] = val;
+          changedFields.push(`aiSettings.dailyLimits.${limitKey}`);
+        }
+      }
+    }
+    if (as.conversationRetentionDays !== undefined) {
+      const days = Number(as.conversationRetentionDays);
+      if (!Number.isInteger(days) || days < 7 || days > 365) {
+        throw createHttpError('aiSettings.conversationRetentionDays must be an integer between 7 and 365', 400);
+      }
+      doc.aiSettings.conversationRetentionDays = days;
+      changedFields.push('aiSettings.conversationRetentionDays');
+    }
+  }
+
+  if (updates.recruitmentSettings && typeof updates.recruitmentSettings === 'object') {
+    const rs = updates.recruitmentSettings;
+    if (!doc.recruitmentSettings) doc.recruitmentSettings = {};
+    if (rs.requireOpportunityApproval !== undefined) {
+      doc.recruitmentSettings.requireOpportunityApproval = Boolean(rs.requireOpportunityApproval);
+      changedFields.push('recruitmentSettings.requireOpportunityApproval');
+    }
+    if (rs.aiTalentSearchEnabled !== undefined) {
+      doc.recruitmentSettings.aiTalentSearchEnabled = Boolean(rs.aiTalentSearchEnabled);
+      changedFields.push('recruitmentSettings.aiTalentSearchEnabled');
+    }
+    if (rs.maxDailyInvitationsPerOrg !== undefined) {
+      const val = Number(rs.maxDailyInvitationsPerOrg);
+      if (!Number.isInteger(val) || val < 1 || val > 500) {
+        throw createHttpError('maxDailyInvitationsPerOrg must be an integer between 1 and 500', 400);
+      }
+      doc.recruitmentSettings.maxDailyInvitationsPerOrg = val;
+      changedFields.push('recruitmentSettings.maxDailyInvitationsPerOrg');
     }
   }
 
@@ -143,6 +209,7 @@ const getIntegrationsStatus = () => {
   const github = safeInspect(() => oauthService.getGitHubConfig());
   const smtp = safeInspect(() => emailService.getSmtpConfig());
   const coding = safeInspect(() => getCodingConfig());
+  const aiStatus = getAiProviderStatus();
 
   const cloudinaryConfigured = Boolean(
     process.env.CLOUDINARY_CLOUD_NAME &&
@@ -217,6 +284,20 @@ const getIntegrationsStatus = () => {
         status: mongoose.connection.readyState === 1 ? 'CONNECTED' : 'DISCONNECTED',
         details: {
           readyState: mongoose.connection.readyState
+        }
+      },
+      {
+        id: 'gemini_ai',
+        name: 'Google Gemini AI Intelligence',
+        category: 'AI & Intelligence',
+        configured: aiStatus.configured,
+        status: aiStatus.configured ? 'CONFIGURED' : 'NOT_CONFIGURED',
+        details: {
+          provider: aiStatus.provider,
+          enabled: aiStatus.enabled,
+          model: aiStatus.model,
+          timeoutMs: aiStatus.timeoutMs,
+          mode: aiStatus.configured ? 'Gemini + Deterministic Engine' : 'Deterministic Fallback Only'
         }
       },
       {

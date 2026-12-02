@@ -19,6 +19,11 @@ const INSTITUTION_ROLES = Object.freeze({
   STUDENT: 'STUDENT'
 });
 
+const RECRUITER_ROLES = Object.freeze({
+  RECRUITER_ADMIN: 'RECRUITER_ADMIN',
+  RECRUITER: 'RECRUITER'
+});
+
 /**
  * Independent baseline identity / account type (never a privileged platform role).
  */
@@ -28,6 +33,7 @@ const ACCOUNT_TYPES = Object.freeze({
 
 const PLATFORM_ROLE_VALUES = Object.freeze(Object.values(PLATFORM_ROLES));
 const INSTITUTION_ROLE_VALUES = Object.freeze(Object.values(INSTITUTION_ROLES));
+const RECRUITER_ROLE_VALUES = Object.freeze(Object.values(RECRUITER_ROLES));
 
 /**
  * Persisted values accepted on User.platformRole (preserves legacy 'USER').
@@ -63,6 +69,16 @@ const INSTITUTION_ROLE_HIERARCHY = Object.freeze({
   [INSTITUTION_ROLES.INSTITUTION_MODERATOR]: 20,
   [INSTITUTION_ROLES.INSTITUTION_TEACHER]: 30,
   [INSTITUTION_ROLES.INSTITUTION_ADMIN]: 40
+});
+
+const RECRUITER_ROLE_HIERARCHY = Object.freeze({
+  [RECRUITER_ROLES.RECRUITER]: 10,
+  [RECRUITER_ROLES.RECRUITER_ADMIN]: 20
+});
+
+const LEGACY_RECRUITER_ROLE_MAP = Object.freeze({
+  RECRUITER: RECRUITER_ROLES.RECRUITER,
+  RECRUITER_ADMIN: RECRUITER_ROLES.RECRUITER_ADMIN
 });
 
 /**
@@ -150,22 +166,44 @@ const isInstitutionRole = (role) => {
   return normalized !== null && INSTITUTION_ROLE_VALUES.includes(normalized);
 };
 
+const normalizeRecruiterRole = (rawRole) => {
+  if (!rawRole || typeof rawRole !== 'string') {
+    return null;
+  }
+  const upper = rawRole.trim().toUpperCase();
+  if (Object.prototype.hasOwnProperty.call(LEGACY_RECRUITER_ROLE_MAP, upper)) {
+    return LEGACY_RECRUITER_ROLE_MAP[upper];
+  }
+  return null;
+};
+
+const isRecruiterRole = (role) => {
+  const normalized = normalizeRecruiterRole(role);
+  return normalized !== null && RECRUITER_ROLE_VALUES.includes(normalized);
+};
+
 module.exports = {
   PLATFORM_ROLES,
   INSTITUTION_ROLES,
+  RECRUITER_ROLES,
   ACCOUNT_TYPES,
   PLATFORM_ROLE_VALUES,
   INSTITUTION_ROLE_VALUES,
+  RECRUITER_ROLE_VALUES,
   USER_MODEL_ROLE_VALUES,
   MEMBERSHIP_MODEL_ROLE_VALUES,
   PLATFORM_ROLE_HIERARCHY,
   INSTITUTION_ROLE_HIERARCHY,
+  RECRUITER_ROLE_HIERARCHY,
   LEGACY_PLATFORM_ROLE_MAP,
   LEGACY_INSTITUTION_ROLE_MAP,
+  LEGACY_RECRUITER_ROLE_MAP,
   normalizePlatformRole,
   normalizeInstitutionRole,
+  normalizeRecruiterRole,
   isPlatformPrivilegedRole,
   isPlatformAdminRole,
   isSuperAdminRole,
-  isInstitutionRole
+  isInstitutionRole,
+  isRecruiterRole
 };

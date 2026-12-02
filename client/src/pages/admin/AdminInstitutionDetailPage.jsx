@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Users, BookOpen, FileCheck2, Code2, UserPlus, GraduationCap } from 'lucide-react';
-import { adminAPI } from '../../services/api';
+import { Users, BookOpen, FileCheck2, Code2, UserPlus, GraduationCap, Sparkles } from 'lucide-react';
+import { adminAPI, aiAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { usePermission } from '../../hooks/usePermission';
 import { useRole } from '../../hooks/useRole';
@@ -74,6 +74,8 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
   const [modalBusy, setModalBusy] = useState(false);
   const [previewDoc, setPreviewDoc] = useState(null);
   const [prevDefaultTab, setPrevDefaultTab] = useState(defaultTab);
+  const [aiInsights, setAiInsights] = useState(null);
+  const [aiInsightsBusy, setAiInsightsBusy] = useState(false);
 
   if (defaultTab !== prevDefaultTab) {
     setPrevDefaultTab(defaultTab);
@@ -407,6 +409,55 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
               )}
             </div>
           </div>
+
+          {hasPermission(PERMISSIONS.AI_INSTITUTION_INSIGHTS, institutionId) && (
+            <div className="adm-card" style={{ marginTop: '1rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap', marginBottom: '0.5rem' }}>
+                <h3 className="adm-card-title" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <Sparkles size={15} />
+                  <span>Institution AI Cohort Insights</span>
+                </h3>
+                <div style={{ display: 'flex', gap: '0.4rem' }}>
+                  <button
+                    type="button"
+                    className="adm-btn adm-btn-sm adm-btn-primary"
+                    disabled={aiInsightsBusy}
+                    onClick={async () => {
+                      setAiInsightsBusy(true);
+                      try {
+                        const res = await aiAPI.institutionInsights({ institutionId });
+                        setAiInsights(res.data || null);
+                      } catch (err) {
+                        setToast({ type: 'error', text: err.message || 'Unable to load cohort AI insights' });
+                      } finally {
+                        setAiInsightsBusy(false);
+                      }
+                    }}
+                  >
+                    {aiInsightsBusy ? 'Analyzing...' : 'Analyze Cohort Readiness'}
+                  </button>
+                  <Link to="/intelligence" className="adm-btn adm-btn-sm">Full Report Hub</Link>
+                </div>
+              </div>
+              {aiInsights?.verifiedData ? (
+                <div style={{ fontSize: '0.84rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                  <span style={{ color: 'var(--adm-text-muted)' }}>{aiInsights.verifiedData.privacyNotice}</span>
+                  <div>
+                    <strong>Active Students:</strong> {aiInsights.verifiedData.studentCount} •{' '}
+                    <strong>Avg Course Completion:</strong> {aiInsights.verifiedData.aggregates?.averageCourseCompletionPercent}% •{' '}
+                    <strong>Coding Acceptance:</strong> {aiInsights.verifiedData.aggregates?.codingAcceptanceRatePercent}%
+                  </div>
+                  {aiInsights.aiInsights?.executiveOverview && (
+                    <p style={{ margin: '0.25rem 0 0' }}>{aiInsights.aiInsights.executiveOverview}</p>
+                  )}
+                </div>
+              ) : (
+                <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--adm-text-muted)' }}>
+                  Run tenant-scoped AI cohort analytics (privacy minimum threshold of 5 students applies).
+                </p>
+              )}
+            </div>
+          )}
         </>
       )}
 

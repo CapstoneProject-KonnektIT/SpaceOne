@@ -1,5 +1,11 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { authAPI, userAPI, setAccessToken, setActiveInstitutionHeader } from '../services/api';
+import {
+  authAPI,
+  userAPI,
+  setAccessToken,
+  setActiveInstitutionHeader,
+  setActiveRecruiterOrgHeader
+} from '../services/api';
 
 const AuthContext = createContext(null);
 
@@ -7,6 +13,7 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [rbac, setRbac] = useState(null);
   const [activeInstitutionId, setActiveInstitutionId] = useState(null);
+  const [activeRecruiterOrgId, setActiveRecruiterOrgId] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [authError, setAuthError] = useState(null);
 
@@ -26,20 +33,33 @@ export const AuthProvider = ({ children }) => {
         }
         return scopes[0]?.institutionId || null;
       });
+      const recScopes = payload.rbac?.recruiterScopes || [];
+      setActiveRecruiterOrgId((prev) => {
+        if (prev && recScopes.some((s) => String(s.organizationId) === String(prev))) {
+          return prev;
+        }
+        return recScopes[0]?.organizationId || null;
+      });
     }
   }, []);
 
   const clearAuthState = useCallback(() => {
     setAccessToken(null);
     setActiveInstitutionHeader(null);
+    setActiveRecruiterOrgHeader(null);
     setUser(null);
     setRbac(null);
     setActiveInstitutionId(null);
+    setActiveRecruiterOrgId(null);
   }, []);
 
   useEffect(() => {
     setActiveInstitutionHeader(activeInstitutionId);
   }, [activeInstitutionId]);
+
+  useEffect(() => {
+    setActiveRecruiterOrgHeader(activeRecruiterOrgId);
+  }, [activeRecruiterOrgId]);
 
   const refreshSession = useCallback(
     async ({ shouldCommit = () => true } = {}) => {
@@ -213,6 +233,8 @@ export const AuthProvider = ({ children }) => {
     rbac,
     activeInstitutionId,
     setActiveInstitutionId,
+    activeRecruiterOrgId,
+    setActiveRecruiterOrgId,
     isLoading,
     authError,
     setAuthError,

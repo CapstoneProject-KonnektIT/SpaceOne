@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { learningAPI } from '../../services/api';
+import { aiAPI, learningAPI } from '../../services/api';
 import { useRole } from '../../hooks/useRole';
 import { isSafeExternalUrl } from '../../utils/codingProfileLinks';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
@@ -42,6 +42,9 @@ const AssignmentDetailPage = () => {
   const [gradeScore, setGradeScore] = useState('');
   const [gradeFeedback, setGradeFeedback] = useState('');
   const [grading, setGrading] = useState(false);
+  const [aiFeedbackBusy, setAiFeedbackBusy] = useState(false);
+  const [aiFeedbackDraft, setAiFeedbackDraft] = useState(null);
+  const [aiFeedbackErr, setAiFeedbackErr] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -685,7 +688,49 @@ const AssignmentDetailPage = () => {
                 />
               </div>
               <div className="form-group">
-                <label htmlFor="grade-feedback-input">Feedback &amp; Comments</label>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <label htmlFor="grade-feedback-input">Feedback &amp; Comments</label>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    disabled={aiFeedbackBusy}
+                    onClick={async () => {
+                      if (!selectedSubmission?._id) return;
+                      setAiFeedbackBusy(true);
+                      setAiFeedbackErr('');
+                      try {
+                        const res = await aiAPI.teacherAssignmentFeedback({ submissionId: selectedSubmission._id });
+                        setAiFeedbackDraft(res.data || null);
+                      } catch (err) {
+                        setAiFeedbackErr(err.message || 'Unable to draft advisory feedback.');
+                      } finally {
+                        setAiFeedbackBusy(false);
+                      }
+                    }}
+                  >
+                    {aiFeedbackBusy ? 'Drafting AI Feedback...' : 'Draft Advisory AI Feedback'}
+                  </button>
+                </div>
+                {aiFeedbackErr && (
+                  <div style={{ fontSize: '0.8rem', color: 'var(--color-danger)', marginTop: '0.25rem' }}>{aiFeedbackErr}</div>
+                )}
+                {aiFeedbackDraft && (
+                  <div style={{ margin: '0.45rem 0', padding: '0.65rem 0.8rem', borderRadius: 8, border: '1px solid var(--color-border)', background: 'var(--color-surface-subtle)', fontSize: '0.8rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.3rem' }}>
+                      <strong>Advisory Draft (Official Score Unchanged)</strong>
+                      {aiFeedbackDraft.aiInsights?.summary && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => setGradeFeedback(aiFeedbackDraft.aiInsights.summary)}
+                        >
+                          Insert Draft Text
+                        </button>
+                      )}
+                    </div>
+                    <p style={{ margin: 0 }}>{aiFeedbackDraft.aiInsights?.summary || aiFeedbackDraft.aiMeta?.notice}</p>
+                  </div>
+                )}
                 <textarea
                   id="grade-feedback-input"
                   rows="3"

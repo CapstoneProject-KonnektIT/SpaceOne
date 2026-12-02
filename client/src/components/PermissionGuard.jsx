@@ -5,6 +5,7 @@ const PermissionGuard = ({
   permissions = [],
   requireAll = false,
   institutionId = null,
+  recruiterOrgId = null,
   fallback = null,
   children
 }) => {
@@ -12,11 +13,11 @@ const PermissionGuard = ({
 
   let allowed = true;
   if (permission) {
-    allowed = hasPermission(permission, institutionId);
+    allowed = hasPermission(permission, institutionId, recruiterOrgId);
   } else if (Array.isArray(permissions) && permissions.length > 0) {
     allowed = requireAll
-      ? hasAllPermissions(permissions, institutionId)
-      : hasAnyPermission(permissions, institutionId);
+      ? hasAllPermissions(permissions, institutionId, recruiterOrgId)
+      : hasAnyPermission(permissions, institutionId, recruiterOrgId);
   }
 
   return allowed ? children : fallback;

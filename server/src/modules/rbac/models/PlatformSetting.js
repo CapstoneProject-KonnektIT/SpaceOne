@@ -60,7 +60,32 @@ const platformSettingSchema = new mongoose.Schema(
       codingArenaEnabled: { type: Boolean, default: true },
       communityEnabled: { type: Boolean, default: false },
       hackathonsEnabled: { type: Boolean, default: false },
-      careerPassportEnabled: { type: Boolean, default: false }
+      careerPassportEnabled: { type: Boolean, default: false },
+      recruitmentEnabled: { type: Boolean, default: true },
+      aiEnabled: { type: Boolean, default: true }
+    },
+    recruitmentSettings: {
+      requireOpportunityApproval: { type: Boolean, default: false },
+      aiTalentSearchEnabled: { type: Boolean, default: true },
+      maxDailyInvitationsPerOrg: { type: Number, min: 1, max: 500, default: 50 }
+    },
+    aiSettings: {
+      enabled: { type: Boolean, default: true },
+      studentAiEnabled: { type: Boolean, default: true },
+      codingAiEnabled: { type: Boolean, default: true },
+      recruiterAiEnabled: { type: Boolean, default: true },
+      teacherAiEnabled: { type: Boolean, default: true },
+      institutionAiEnabled: { type: Boolean, default: true },
+      communityAiEnabled: { type: Boolean, default: true },
+      adminAiEnabled: { type: Boolean, default: true },
+      dailyLimits: {
+        student: { type: Number, min: 1, max: 500, default: 40 },
+        teacher: { type: Number, min: 1, max: 500, default: 60 },
+        recruiter: { type: Number, min: 1, max: 500, default: 60 },
+        institutionAdmin: { type: Number, min: 1, max: 500, default: 40 },
+        platformAdmin: { type: Number, min: 1, max: 1000, default: 100 }
+      },
+      conversationRetentionDays: { type: Number, min: 7, max: 365, default: 90 }
     },
     notificationSettings: {
       securityAlertsEnabled: { type: Boolean, default: true },

@@ -3,6 +3,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
 import AppLayout from './layouts/AppLayout';
 import AdminLayout from './layouts/AdminLayout';
+import RecruiterLayout from './layouts/RecruiterLayout';
 import { AuthLayout, FocusLayout, PublicLayout } from './layouts/ShellLayouts';
 import ProtectedRoute from './components/ProtectedRoute';
 import { PERMISSIONS } from './constants/rbac';
@@ -28,18 +29,37 @@ import AdminInstitutionsPage from './pages/admin/AdminInstitutionsPage';
 import AdminInstitutionDetailPage from './pages/admin/AdminInstitutionDetailPage';
 import AdminMembershipsPage from './pages/admin/AdminMembershipsPage';
 import AdminDocumentsPage from './pages/admin/AdminDocumentsPage';
+import AdminRecruitmentPage from './pages/admin/AdminRecruitmentPage';
 import {
   AdminLearningPage,
   AdminAssessmentsPage,
   AdminCodingPage,
   AdminCodingQuotaPage,
   AdminCommunityPage,
-  AdminHackathonsPage,
-  AdminCareerPage
+  AdminHackathonsPage
 } from './pages/admin/AdminModulesPages';
+
+// Recruitment & Talent Marketplace Pages
+import RecruiterOnboardingPage from './pages/recruitment/RecruiterOnboardingPage';
+import RecruiterOverviewPage from './pages/recruitment/RecruiterOverviewPage';
+import RecruiterTalentSearchPage from './pages/recruitment/RecruiterTalentSearchPage';
+import RecruiterCandidateProfilePage from './pages/recruitment/RecruiterCandidateProfilePage';
+import RecruiterSavedCandidatesPage from './pages/recruitment/RecruiterSavedCandidatesPage';
+import RecruiterOpportunitiesPage from './pages/recruitment/RecruiterOpportunitiesPage';
+import RecruiterApplicationsPage from './pages/recruitment/RecruiterApplicationsPage';
+import RecruiterPipelinePage from './pages/recruitment/RecruiterPipelinePage';
+import RecruiterAiSearchPage from './pages/recruitment/RecruiterAiSearchPage';
+import RecruiterOrganizationPage from './pages/recruitment/RecruiterOrganizationPage';
+import RecruiterSettingsPage from './pages/recruitment/RecruiterSettingsPage';
+import CareerOpportunitiesPage from './pages/recruitment/CareerOpportunitiesPage';
+import MyApplicationsPage from './pages/recruitment/MyApplicationsPage';
+import RecruiterInvitationsPage from './pages/recruitment/RecruiterInvitationsPage';
+import CareerVisibilityPage from './pages/recruitment/CareerVisibilityPage';
 import { AdminSecurityPage, AdminSessionsPage } from './pages/admin/AdminSecurityPages';
 import AdminAuditLogsPage from './pages/admin/AdminAuditLogsPage';
 import { AdminIntegrationsPage, AdminSettingsPage } from './pages/admin/AdminConfigPages';
+import AdminAiUsagePage from './pages/admin/AdminAiUsagePage';
+import SpaceOneIntelligencePage from './pages/ai/SpaceOneIntelligencePage';
 
 // Module 2: Learning & Assessment Pages
 import CoursesPage from './pages/learning/CoursesPage';
@@ -99,7 +119,10 @@ function App() {
               <Route path="/unauthorized" element={<UnauthorizedPage />} />
             </Route>
 
-            {/* 3. Distraction-Free Focus Player Shell */}
+            {/* 3. Distraction-Free Focus Player & Coding IDE Shell */}
+            <Route element={<FocusLayout />}>
+              <Route path="/coding/problems/:idOrSlug" element={<ProblemWorkspacePage />} />
+            </Route>
             <Route element={<ProtectedRoute />}>
               <Route element={<FocusLayout />}>
                 <Route path="/courses/:courseId/learn" element={<CoursePlayerPage />} />
@@ -113,17 +136,60 @@ function App() {
               <Route path="/courses/:courseId" element={<CourseDetailPage />} />
               <Route path="/exams" element={<ExamsListPage />} />
               <Route path="/coding" element={<ProblemsPage />} />
-              <Route path="/coding/problems/:idOrSlug" element={<ProblemWorkspacePage />} />
               <Route path="/hackathons" element={<HackathonsPage />} />
               <Route path="/community" element={<CommunityPage />} />
               <Route path="/passport" element={<CareerPassportPage />} />
 
               <Route element={<ProtectedRoute />}>
                 <Route path="/dashboard" element={<DashboardPage />} />
+                <Route path="/intelligence" element={<SpaceOneIntelligencePage />} />
                 <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/settings" element={<ProfilePage />} />
                 <Route path="/assignments/:assignmentId" element={<AssignmentDetailPage />} />
                 <Route path="/coding/progress" element={<CodingProgressPage />} />
+
+                {/* Student Recruitment Marketplace Routes */}
+                <Route
+                  element={
+                    <ProtectedRoute
+                      requireAnyScope
+                      requiredPermissions={[PERMISSIONS.RECRUITMENT_OPPORTUNITIES_READ]}
+                    />
+                  }
+                >
+                  <Route path="/careers/opportunities" element={<CareerOpportunitiesPage />} />
+                </Route>
+                <Route
+                  element={
+                    <ProtectedRoute
+                      requireAnyScope
+                      requiredPermissions={[PERMISSIONS.RECRUITMENT_APPLICATIONS_READ_OWN]}
+                    />
+                  }
+                >
+                  <Route path="/careers/applications" element={<MyApplicationsPage />} />
+                </Route>
+                <Route
+                  element={
+                    <ProtectedRoute
+                      requireAnyScope
+                      requiredPermissions={[PERMISSIONS.RECRUITMENT_INVITATIONS_READ_OWN]}
+                    />
+                  }
+                >
+                  <Route path="/careers/invitations" element={<RecruiterInvitationsPage />} />
+                </Route>
+                <Route
+                  element={
+                    <ProtectedRoute
+                      requireAnyScope
+                      requiredPermissions={[PERMISSIONS.RECRUITMENT_VISIBILITY_READ_OWN]}
+                    />
+                  }
+                >
+                  <Route path="/careers/visibility" element={<CareerVisibilityPage />} />
+                </Route>
+                <Route path="/recruiter/onboarding" element={<RecruiterOnboardingPage />} />
 
                 {/* Permission-Guarded Authoring Routes */}
                 <Route
@@ -179,11 +245,13 @@ function App() {
                   <Route path="coding" element={<AdminCodingPage />} />
                   <Route path="community" element={<AdminCommunityPage />} />
                   <Route path="hackathons" element={<AdminHackathonsPage />} />
-                  <Route path="career" element={<AdminCareerPage />} />
+                  <Route path="career" element={<AdminRecruitmentPage />} />
+                  <Route path="recruitment" element={<AdminRecruitmentPage />} />
                   <Route path="security" element={<AdminSecurityPage />} />
                   <Route path="sessions" element={<AdminSessionsPage />} />
                   <Route path="audit-logs" element={<AdminAuditLogsPage />} />
                   <Route path="integrations" element={<AdminIntegrationsPage />} />
+                  <Route path="ai-usage" element={<AdminAiUsagePage />} />
                 </Route>
 
                 <Route element={<ProtectedRoute requiredPlatformRoles={PLATFORM_ADMIN_ROLES} />}>
@@ -224,6 +292,29 @@ function App() {
                 <Route path="custom-fields" element={<AdminInstitutionDetailPage defaultTab="customFields" scopedPortal />} />
                 <Route path="analytics" element={<AdminInstitutionDetailPage defaultTab="overview" scopedPortal />} />
                 <Route path="settings" element={<AdminInstitutionDetailPage defaultTab="settings" scopedPortal />} />
+              </Route>
+            </Route>
+
+            {/* 7. Standalone Recruiter Portal Shell (NEVER nested inside AppLayout or AdminLayout) */}
+            <Route
+              element={
+                <ProtectedRoute
+                  requireAnyScope
+                  requiredRecruiterRoles={['RECRUITER', 'RECRUITER_ADMIN']}
+                />
+              }
+            >
+              <Route path="/recruiter" element={<RecruiterLayout />}>
+                <Route index element={<RecruiterOverviewPage />} />
+                <Route path="talent" element={<RecruiterTalentSearchPage />} />
+                <Route path="talent/:candidateId" element={<RecruiterCandidateProfilePage />} />
+                <Route path="saved" element={<RecruiterSavedCandidatesPage />} />
+                <Route path="opportunities" element={<RecruiterOpportunitiesPage />} />
+                <Route path="applications" element={<RecruiterApplicationsPage />} />
+                <Route path="pipeline" element={<RecruiterPipelinePage />} />
+                <Route path="ai-search" element={<RecruiterAiSearchPage />} />
+                <Route path="organization" element={<RecruiterOrganizationPage />} />
+                <Route path="settings" element={<RecruiterSettingsPage />} />
               </Route>
             </Route>
 

@@ -152,4 +152,32 @@ describe('UX Audit Phase 1 & Phase 2 Regression Guards', () => {
     assert.equal(fs.existsSync(path.join(clientSrcDir, 'components/Navbar.jsx')), false);
     assert.equal(fs.existsSync(path.join(clientSrcDir, 'pages/AdminDashboardPage.jsx')), false);
   });
+
+  it('uses dedicated FocusLayout Coding IDE without technical execution limits in ProblemWorkspacePage', () => {
+    const appSrc = fs.readFileSync(path.join(clientSrcDir, 'App.jsx'), 'utf8');
+    const workspaceSrc = fs.readFileSync(
+      path.join(clientSrcDir, 'pages/coding/ProblemWorkspacePage.jsx'),
+      'utf8'
+    );
+
+    const focusIdx = appSrc.indexOf('<Route element={<FocusLayout />}>');
+    const appLayoutIdx = appSrc.indexOf('<Route element={<AppLayout />}>');
+    const codingRouteIdx = appSrc.indexOf('path="/coding/problems/:idOrSlug"');
+
+    assert.ok(focusIdx !== -1 && appLayoutIdx !== -1 && codingRouteIdx !== -1);
+    assert.ok(codingRouteIdx > focusIdx && codingRouteIdx < appLayoutIdx);
+
+    assert.match(workspaceSrc, /import '\.\.\/\.\.\/styles\/codingIde\.css'/);
+    assert.match(workspaceSrc, /spaceOneLightTheme/);
+    assert.match(workspaceSrc, /spaceOneDarkTheme/);
+    assert.match(workspaceSrc, /Test Results/);
+    assert.match(workspaceSrc, /Custom Input/);
+    assert.match(workspaceSrc, /Output/);
+    assert.match(workspaceSrc, /Submission Details/);
+
+    assert.doesNotMatch(workspaceSrc, /timeLimitSeconds/);
+    assert.doesNotMatch(workspaceSrc, /memoryLimitMb/);
+    assert.doesNotMatch(workspaceSrc, /problem\.checker/);
+    assert.doesNotMatch(workspaceSrc, /executionTimeMs/);
+  });
 });

@@ -1,0 +1,17 @@
+# SpaceOne — AI Intelligence Implementation Plan
+
+## Execution Phases
+- **Phase 0 — Audit & Architecture Documentation:** Inspect auth, RBAC, Learning, Coding, Recruitment, Admin, and UI shells; verify Gemini API v1beta schema capabilities & paid-tier privacy terms; publish the 5 governance/planning docs in `docs/`.
+- **Phase 1 — Centralized AI Foundation:** Add `ai:*` RBAC permissions, `PlatformSetting.aiSettings` + `featureFlags.aiEnabled`, 5 AI Mongoose models (`AIConversation`, `AIMessage`, `AIUsage`, `AIFeedback`, `AIRoadmap`), `geminiProvider.js`, `aiPermissionService.js`, `aiUsageService.js`, `aiGateway.js`, `promptService.js` + role prompts, `responseValidator.js`, `contextService.js`, `recommendationService.js`, `aiOrchestrator.js`, controllers & routes mounted at `/api/v1/ai` & `/api/ai`.
+- **Phase 2 (Flagship) — Student Intelligence (AI Career Coach & Study Assistant):** Insights, 7-dimension deterministic readiness score, real-catalog course recommendations, persistent adaptive roadmaps with milestone progress, and active-exam-guarded contextual study assistant.
+- **Phase 3 — Coding Arena AI Assistant:** Progressive hints (L1–L4), compiler/runtime error explanation, code review, approach improvement (strictly excluding hidden test cases and reference solutions).
+- **Phase 4 (Flagship) — Recruiter Intelligence:** Unify `aiTalentService` with centralized AI core; add conversational NL search refinement, Opportunity-to-Candidate Matching, and multi-candidate evidence comparison under verified-org & student-consent guarantees.
+- **Phase 5 — Teacher AI Academic Assistant:** Draft Assessment Generator (with duplicate check & `status: 'draft'`), Student Performance Intelligence, Advisory Assignment Feedback (read-only on grades), Course Assistant.
+- **Phase 6 — Institution AI Insights:** Tenant-scoped cohort skill analytics, coding/course trends, placement readiness, training recommendations, minimum cohort privacy threshold (`>= 5`), and narrative report generation.
+- **Phase 7 — Community/Hackathon & Platform Admin Intelligence:** Hackathon skill-gap & project helper, human-in-the-loop moderation triage, Platform AI usage & anomaly monitoring, and Platform operational summaries.
+- **Phase 8 — Unified Frontend UI, Embedded Widgets & Full Validation:** Reusable UI components (`client/src/components/ai/`), central **SpaceOne Intelligence** (`/intelligence`), contextual embeds in Career Passport, Coding Arena IDE, Recruiter AI Search, Course Builder, Assignment Grading, Institution Portal, and Admin Monitoring, plus comprehensive backend, frontend, lint, and production build checks.
+
+## Key Risks & Mitigations
+1. **Unconfigured Gemini API Key in local environments:** All deterministic endpoints return complete `verifiedData` plus transparent `aiMeta.status = 'NOT_CONFIGURED'` (never fabricated AI text), and tests inject deterministic provider stubs to verify live JSON parsing, schema rejection, 429 retry, and timeouts.
+2. **UI Navigation Regression Guards:** Existing frontend tests strictly assert 4 groups / 8 items in `PLATFORM_NAV_GROUPS`, 5 items in `INSTITUTION_NAV_ITEMS`, 9 items in `RecruiterLayout`, no `Coming Soon` pills in `Sidebar`, and zero execution metadata (`timeLimitSeconds`, `memoryLimitMb`, `problem.checker`, `executionTimeMs`) in `ProblemWorkspacePage`. New UI entry points respect every invariant.
+3. **Exam Integrity & Data Leakage:** Context loaders project whitelisted fields only and enforce active `ExamAttempt` blocks for both Study Assistant and Coding Assistant.

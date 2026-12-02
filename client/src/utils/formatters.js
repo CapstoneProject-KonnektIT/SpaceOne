@@ -13,6 +13,8 @@ const ROLE_LABELS = Object.freeze({
   INSTITUTION_ADMIN: 'Institution Admin',
   INSTITUTION_TEACHER: 'Teacher',
   INSTITUTION_MODERATOR: 'Moderator',
+  RECRUITER_ADMIN: 'Recruiter Admin',
+  RECRUITER: 'Recruiter',
   STUDENT: 'Student',
   INDIVIDUAL_USER: 'Learner',
   USER: 'Learner',
@@ -25,6 +27,7 @@ const STATUS_LABELS = Object.freeze({
   SUSPENDED: 'Suspended',
   DEACTIVATED: 'Deactivated',
   PENDING: 'Pending',
+  PENDING_APPROVAL: 'Pending Approval',
   VERIFIED: 'Verified',
   REJECTED: 'Rejected',
   INVITED: 'Invited',
@@ -32,8 +35,35 @@ const STATUS_LABELS = Object.freeze({
   REMOVED: 'Removed',
   DRAFT: 'Draft',
   PUBLISHED: 'Published',
+  CLOSED: 'Closed',
   ARCHIVED: 'Archived',
   CANCELLED: 'Cancelled',
+  PRIVATE: 'Private',
+  INSTITUTION_ONLY: 'Institution Only',
+  RECRUITER_DISCOVERABLE: 'Discoverable',
+  SUBMITTED: 'Submitted',
+  UNDER_REVIEW: 'Under Review',
+  SHORTLISTED: 'Shortlisted',
+  INTERVIEW: 'Interview',
+  SELECTED: 'Selected',
+  WITHDRAWN: 'Withdrawn',
+  DISCOVERED: 'Discovered',
+  CONTACTED: 'Contacted',
+  APPLICATION_RECEIVED: 'Applied',
+  SCREENING: 'Screening',
+  ACCEPTED: 'Accepted',
+  DECLINED: 'Declined',
+  REVOKED: 'Revoked',
+  INTERNSHIP: 'Internship',
+  FULL_TIME: 'Full Time',
+  PART_TIME: 'Part Time',
+  CONTRACT: 'Contract',
+  APPRENTICESHIP: 'Apprenticeship',
+  GRADUATE_PROGRAM: 'Graduate Program',
+  OTHER: 'Other',
+  REMOTE: 'Remote',
+  HYBRID: 'Hybrid',
+  ON_SITE: 'On-Site',
   CONFIGURED: 'Configured',
   NOT_CONFIGURED: 'Not Configured',
   CONNECTED: 'Connected',
@@ -54,7 +84,9 @@ const FEATURE_FLAG_LABELS = Object.freeze({
   codingArenaEnabled: 'Coding Arena',
   communityEnabled: 'Community',
   hackathonsEnabled: 'Hackathons & Events',
-  careerPassportEnabled: 'Career Passport'
+  careerPassportEnabled: 'Career Passport',
+  recruitmentEnabled: 'Recruitment & Talent Marketplace',
+  aiEnabled: 'SpaceOne Intelligence (AI)'
 });
 
 const DETAIL_KEY_LABELS = Object.freeze({
@@ -165,7 +197,9 @@ export const resolveDisplayRole = ({
   canonicalPlatformRole = null,
   accountType = null,
   institutionScopes = [],
-  activeInstitutionId = null
+  activeInstitutionId = null,
+  recruiterScopes = [],
+  activeRecruiterOrgId = null
 } = {}) => {
   if (canonicalPlatformRole) {
     return formatRoleLabel(canonicalPlatformRole);
@@ -176,6 +210,13 @@ export const resolveDisplayRole = ({
     institutionScopes[0];
   if (activeScope?.role) {
     return formatRoleLabel(activeScope.role);
+  }
+  const activeRecScope =
+    (activeRecruiterOrgId &&
+      recruiterScopes.find((s) => String(s.organizationId) === String(activeRecruiterOrgId))) ||
+    recruiterScopes[0];
+  if (activeRecScope?.role) {
+    return formatRoleLabel(activeRecScope.role);
   }
   return formatRoleLabel(accountType || 'INDIVIDUAL_USER');
 };

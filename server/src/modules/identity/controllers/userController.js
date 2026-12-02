@@ -14,11 +14,12 @@ const getProfile = async (req, res, next) => {
 
 const updateProfile = async (req, res, next) => {
   try {
-    const { name, bio, avatarUrl } = req.body;
+    const { name, bio, avatarUrl, careerProfile } = req.body;
     const user = await userService.updateUserProfile(req.user._id, {
       name,
       bio,
-      avatarUrl
+      avatarUrl,
+      careerProfile
     });
 
     return res.status(200).json({

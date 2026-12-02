@@ -39,5 +39,11 @@ module.exports = {
   CustomFieldValue,
 
   // Learning Module
-  ...require('../modules/learning/models')
+  ...require('../modules/learning/models'),
+
+  // Recruitment & Talent Marketplace Module
+  ...require('../modules/recruitment/models'),
+
+  // Centralized AI Intelligence Module
+  ...require('../modules/ai/models')
 };

@@ -90,7 +90,7 @@ const PLATFORM_NAV_GROUPS = [
         icon: 'institutions',
         platformOnly: true,
         anyPermission: [PERMISSIONS.INSTITUTIONS_READ, PERMISSIONS.INSTITUTIONS_MANAGE_DOCUMENTS],
-        matchPrefixes: ['/admin/institutions', '/admin/memberships', '/admin/documents']
+        matchPrefixes: ['/admin/institutions', '/admin/memberships', '/admin/documents', '/admin/recruitment']
       },
       {
         to: '/admin/roles',
@@ -144,8 +144,8 @@ const PLATFORM_NAV_GROUPS = [
         label: 'Settings & Integrations',
         icon: 'settings',
         platformOnly: true,
-        anyPermission: [PERMISSIONS.PLATFORM_MANAGE_SETTINGS, PERMISSIONS.INTEGRATIONS_READ],
-        matchPrefixes: ['/admin/settings', '/admin/integrations']
+        anyPermission: [PERMISSIONS.PLATFORM_MANAGE_SETTINGS, PERMISSIONS.INTEGRATIONS_READ, PERMISSIONS.AI_USAGE_READ],
+        matchPrefixes: ['/admin/settings', '/admin/integrations', '/admin/ai-usage']
       }
     ]
   }
@@ -157,11 +157,13 @@ const PLATFORM_HUB_TABS = [
     match: (path) =>
       path === '/admin/institutions' ||
       path === '/admin/memberships' ||
-      path === '/admin/documents',
+      path === '/admin/documents' ||
+      path.startsWith('/admin/recruitment'),
     tabs: [
       { to: '/admin/institutions', label: 'Institutions', end: true, permission: PERMISSIONS.INSTITUTIONS_READ, platformOnly: true },
       { to: '/admin/memberships', label: 'Memberships', permission: PERMISSIONS.USERS_READ, platformOnly: true },
-      { to: '/admin/documents', label: 'Documents', roles: ['PLATFORM_SUPPORT', 'PLATFORM_ADMIN', 'PLATFORM_SUPER_ADMIN', 'INSTITUTION_ADMIN', 'INSTITUTION_MODERATOR'] }
+      { to: '/admin/documents', label: 'Documents', roles: ['PLATFORM_SUPPORT', 'PLATFORM_ADMIN', 'PLATFORM_SUPER_ADMIN', 'INSTITUTION_ADMIN', 'INSTITUTION_MODERATOR'] },
+      { to: '/admin/recruitment', label: 'Recruitment', permission: PERMISSIONS.RECRUITMENT_ADMIN_READ, platformOnly: true }
     ]
   },
   {
@@ -202,10 +204,14 @@ const PLATFORM_HUB_TABS = [
   },
   {
     id: 'settings',
-    match: (path) => path.startsWith('/admin/settings') || path.startsWith('/admin/integrations'),
+    match: (path) =>
+      path.startsWith('/admin/settings') ||
+      path.startsWith('/admin/integrations') ||
+      path.startsWith('/admin/ai-usage'),
     tabs: [
       { to: '/admin/settings', label: 'Platform Settings', permission: PERMISSIONS.PLATFORM_MANAGE_SETTINGS, platformOnly: true, adminOnlyRoute: true },
-      { to: '/admin/integrations', label: 'Integrations', permission: PERMISSIONS.INTEGRATIONS_READ, platformOnly: true }
+      { to: '/admin/integrations', label: 'Integrations', permission: PERMISSIONS.INTEGRATIONS_READ, platformOnly: true },
+      { to: '/admin/ai-usage', label: 'AI Monitoring', permission: PERMISSIONS.AI_USAGE_READ, platformOnly: true }
     ]
   }
 ];
@@ -247,7 +253,9 @@ const BREADCRUMB_LABELS = Object.freeze({
   'institution-admin': 'Institution Portal',
   'audit-logs': 'Audit Logs',
   'custom-fields': 'Custom Fields',
-  quota: 'Execution Quota'
+  quota: 'Execution Quota',
+  recruitment: 'Recruitment',
+  'ai-usage': 'AI Monitoring'
 });
 
 const AdminLayout = ({ mode = 'platform' }) => {

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { adminAPI, learningAPI, userAPI } from '../../services/api';
+import { adminAPI, aiAPI, learningAPI, userAPI } from '../../services/api';
 import { useRole } from '../../hooks/useRole';
 import { INSTITUTION_ROLES, normalizeInstitutionRole } from '../../constants/rbac';
 
@@ -39,6 +39,11 @@ const CourseBuilderPage = () => {
   const [lessonContent, setLessonContent] = useState('');
   const [lessonDuration, setLessonDuration] = useState(15);
   const [savingLesson, setSavingLesson] = useState(false);
+
+  // Teacher AI Course Assistant state (draft only)
+  const [aiAssistBusy, setAiAssistBusy] = useState(false);
+  const [aiAssistDraft, setAiAssistDraft] = useState(null);
+  const [aiAssistErr, setAiAssistErr] = useState('');
 
   // Load authorized institutions for creating institution-scoped courses
   useEffect(() => {
@@ -326,6 +331,50 @@ const CourseBuilderPage = () => {
               placeholder="Describe prerequisites, key topics, and learning objectives..."
               className="input-field"
             />
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.45rem', alignItems: 'center' }}>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                disabled={aiAssistBusy}
+                onClick={async () => {
+                  setAiAssistBusy(true);
+                  setAiAssistErr('');
+                  try {
+                    const res = await aiAPI.teacherCourseAssistant({
+                      courseId: courseId || undefined,
+                      courseTitle: title || category,
+                      topic: title || category,
+                      mode: 'outline'
+                    });
+                    setAiAssistDraft(res.data || null);
+                  } catch (err) {
+                    setAiAssistErr(err.message || 'Unable to generate course draft.');
+                  } finally {
+                    setAiAssistBusy(false);
+                  }
+                }}
+              >
+                {aiAssistBusy ? 'Drafting AI Outline...' : 'AI Draft Outline & Description'}
+              </button>
+              {aiAssistErr && <span style={{ fontSize: '0.8rem', color: 'var(--color-danger)' }}>{aiAssistErr}</span>}
+            </div>
+            {aiAssistDraft && (
+              <div style={{ marginTop: '0.6rem', padding: '0.75rem', borderRadius: 8, border: '1px solid var(--color-border)', background: 'var(--color-surface-subtle)', fontSize: '0.82rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.35rem' }}>
+                  <strong>AI Draft Proposal ({aiAssistDraft.aiMeta?.source || 'DRAFT'})</strong>
+                  {aiAssistDraft.aiInsights?.draftContent && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setDescription(aiAssistDraft.aiInsights.draftContent)}
+                    >
+                      Apply to Description Draft
+                    </button>
+                  )}
+                </div>
+                <p style={{ margin: 0 }}>{aiAssistDraft.aiInsights?.draftContent || aiAssistDraft.aiMeta?.notice}</p>
+              </div>
+            )}
           </div>
 
           <div className="form-group">

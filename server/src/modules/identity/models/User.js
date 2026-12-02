@@ -89,6 +89,75 @@ const userSchema = new mongoose.Schema(
       maxlength: [500, 'Bio cannot exceed 500 characters'],
       default: ''
     },
+    careerProfile: {
+      headline: { type: String, trim: true, maxlength: 160, default: '' },
+      location: { type: String, trim: true, maxlength: 120, default: '' },
+      phone: { type: String, trim: true, maxlength: 40, default: '' },
+      graduationYear: { type: Number, min: 1980, max: 2040, default: null },
+      experienceYears: { type: Number, min: 0, max: 60, default: 0 },
+      skills: { type: [String], default: [] },
+      education: {
+        type: [
+          {
+            institution: { type: String, trim: true, maxlength: 160, default: '' },
+            degree: { type: String, trim: true, maxlength: 120, default: '' },
+            fieldOfStudy: { type: String, trim: true, maxlength: 120, default: '' },
+            startYear: { type: Number, min: 1980, max: 2040, default: null },
+            endYear: { type: Number, min: 1980, max: 2040, default: null },
+            grade: { type: String, trim: true, maxlength: 40, default: '' }
+          }
+        ],
+        default: []
+      },
+      experience: {
+        type: [
+          {
+            title: { type: String, trim: true, maxlength: 140, default: '' },
+            organization: { type: String, trim: true, maxlength: 140, default: '' },
+            location: { type: String, trim: true, maxlength: 120, default: '' },
+            startDate: { type: String, trim: true, maxlength: 30, default: '' },
+            endDate: { type: String, trim: true, maxlength: 30, default: '' },
+            current: { type: Boolean, default: false },
+            description: { type: String, trim: true, maxlength: 1000, default: '' }
+          }
+        ],
+        default: []
+      },
+      projects: {
+        type: [
+          {
+            title: { type: String, trim: true, maxlength: 140, default: '' },
+            description: { type: String, trim: true, maxlength: 1200, default: '' },
+            techStack: { type: [String], default: [] },
+            repoUrl: { type: String, trim: true, maxlength: 500, default: '' },
+            liveUrl: { type: String, trim: true, maxlength: 500, default: '' }
+          }
+        ],
+        default: []
+      },
+      achievements: {
+        type: [
+          {
+            title: { type: String, trim: true, maxlength: 160, default: '' },
+            issuer: { type: String, trim: true, maxlength: 140, default: '' },
+            date: { type: String, trim: true, maxlength: 40, default: '' },
+            description: { type: String, trim: true, maxlength: 600, default: '' }
+          }
+        ],
+        default: []
+      },
+      certifications: {
+        type: [
+          {
+            title: { type: String, trim: true, maxlength: 160, default: '' },
+            issuer: { type: String, trim: true, maxlength: 140, default: '' },
+            issueDate: { type: String, trim: true, maxlength: 40, default: '' },
+            credentialUrl: { type: String, trim: true, maxlength: 500, default: '' }
+          }
+        ],
+        default: []
+      }
+    },
     platformRole: {
       type: String,
       enum: {
@@ -129,6 +198,93 @@ const userSchema = new mongoose.Schema(
     authProviders: {
       type: [authProviderSchema],
       default: []
+    },
+    careerProfile: {
+      headline: { type: String, trim: true, maxlength: 160, default: '' },
+      location: { type: String, trim: true, maxlength: 120, default: '' },
+      phone: { type: String, trim: true, maxlength: 40, default: '' },
+      graduationYear: { type: Number, min: 1970, max: 2040, default: null },
+      experienceYears: { type: Number, min: 0, max: 60, default: 0 },
+      skills: {
+        type: [{ type: String, trim: true, maxlength: 60 }],
+        default: []
+      },
+      education: {
+        type: [
+          new mongoose.Schema(
+            {
+              institution: { type: String, trim: true, maxlength: 160, default: '' },
+              degree: { type: String, trim: true, maxlength: 120, default: '' },
+              fieldOfStudy: { type: String, trim: true, maxlength: 120, default: '' },
+              startYear: { type: Number, min: 1970, max: 2040, default: null },
+              endYear: { type: Number, min: 1970, max: 2045, default: null },
+              grade: { type: String, trim: true, maxlength: 40, default: '' }
+            },
+            { _id: false }
+          )
+        ],
+        default: []
+      },
+      experience: {
+        type: [
+          new mongoose.Schema(
+            {
+              title: { type: String, trim: true, maxlength: 140, default: '' },
+              organization: { type: String, trim: true, maxlength: 160, default: '' },
+              location: { type: String, trim: true, maxlength: 120, default: '' },
+              startDate: { type: String, trim: true, maxlength: 40, default: '' },
+              endDate: { type: String, trim: true, maxlength: 40, default: '' },
+              current: { type: Boolean, default: false },
+              description: { type: String, trim: true, maxlength: 1000, default: '' }
+            },
+            { _id: false }
+          )
+        ],
+        default: []
+      },
+      projects: {
+        type: [
+          new mongoose.Schema(
+            {
+              title: { type: String, trim: true, maxlength: 160, default: '' },
+              description: { type: String, trim: true, maxlength: 1200, default: '' },
+              techStack: { type: [{ type: String, trim: true, maxlength: 50 }], default: [] },
+              repoUrl: { type: String, trim: true, maxlength: 300, default: '' },
+              liveUrl: { type: String, trim: true, maxlength: 300, default: '' }
+            },
+            { _id: false }
+          )
+        ],
+        default: []
+      },
+      achievements: {
+        type: [
+          new mongoose.Schema(
+            {
+              title: { type: String, trim: true, maxlength: 160, default: '' },
+              issuer: { type: String, trim: true, maxlength: 120, default: '' },
+              date: { type: String, trim: true, maxlength: 40, default: '' },
+              description: { type: String, trim: true, maxlength: 600, default: '' }
+            },
+            { _id: false }
+          )
+        ],
+        default: []
+      },
+      certifications: {
+        type: [
+          new mongoose.Schema(
+            {
+              title: { type: String, trim: true, maxlength: 160, default: '' },
+              issuer: { type: String, trim: true, maxlength: 120, default: '' },
+              issueDate: { type: String, trim: true, maxlength: 40, default: '' },
+              credentialUrl: { type: String, trim: true, maxlength: 300, default: '' }
+            },
+            { _id: false }
+          )
+        ],
+        default: []
+      }
     }
   },
   {

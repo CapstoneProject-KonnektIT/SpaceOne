@@ -10,11 +10,14 @@ const rbacService = require('../modules/rbac/rbacService');
 const {
   PLATFORM_ROLES,
   INSTITUTION_ROLES,
+  RECRUITER_ROLES,
   ACCOUNT_TYPES,
   normalizePlatformRole,
   normalizeInstitutionRole,
+  normalizeRecruiterRole,
   isPlatformAdminRole
 } = require('../modules/rbac/roles');
+const { getPermissionsForRole } = require('../modules/rbac/rbacService');
 
 const createHttpError = (message, statusCode) => {
   const err = new Error(message);
@@ -301,6 +304,31 @@ const requireRole = (...args) => {
         }
       }
 
+      const allowedRecruiter = flat.filter((r) => normalizeRecruiterRole(r) !== null);
+      if (allowedRecruiter.length > 0) {
+        const recruiterOrgId = resolveRecruiterOrgIdFromRequest(req);
+        if (recruiterOrgId) {
+          if (!mongoose.isValidObjectId(recruiterOrgId)) {
+            throw createHttpError('Invalid recruiter organization ID', 400);
+          }
+          const membership = await rbacService.getActiveRecruiterMembership(userId, recruiterOrgId);
+          if (membership && rbacService.satisfiesRecruiterRole(membership.role, allowedRecruiter)) {
+            req.recruiterMembership = membership;
+            req.recruiterOrganizationId = String(recruiterOrgId);
+            req.recruiterRole = normalizeRecruiterRole(membership.role);
+            return next();
+          }
+          throw createHttpError('Forbidden: insufficient recruiter organization role permissions', 403);
+        }
+
+        if (!requireExplicitScope) {
+          const hasRecRole = await rbacService.hasAnyActiveRecruiterRole(userId, allowedRecruiter);
+          if (hasRecRole) {
+            return next();
+          }
+        }
+      }
+
       throw createHttpError(`Forbidden: requires one of [${flat.join(', ')}]`, 403);
     } catch (err) {
       return next(err);
@@ -326,7 +354,8 @@ const requirePermission = (...args) => {
 
       const institutionId = resolveInstitutionIdFromRequest(req);
       const tenantId = resolveTenantIdFromRequest(req);
-      const scope = { institutionId, tenantId };
+      const recruiterOrganizationId = resolveRecruiterOrgIdFromRequest(req);
+      const scope = { institutionId, tenantId, recruiterOrganizationId };
 
       if (requireAll) {
         for (const perm of flat) {
@@ -410,11 +439,159 @@ const requireOwnership = (resolveResource, options = {}) => {
   };
 };
 
+const resolveRecruiterOrgIdFromRequest = (req) => {
+  return (
+    req.recruiterOrganizationId ||
+    req.params?.orgId ||
+    req.params?.organizationId ||
+    req.headers?.['x-recruiter-org-id'] ||
+    null
+  );
+};
+
+/**
+ * Server-verified recruiter organization membership, status, verification, and permission guard.
+ * Never trusts client-supplied organization IDs without an active DB RecruiterMembership.
+ * Platform Admins do NOT bypass by default unless { allowPlatformAdmin: true }.
+ */
+const requireRecruiterAccess = (options = {}) => {
+  const {
+    roles = [],
+    permissions = [],
+    requireAllPermissions = false,
+    requireVerifiedOrg = false,
+    allowPlatformAdmin = false
+  } = options;
+
+  return async (req, res, next) => {
+    try {
+      const userId = ensureUser(req);
+
+      if (allowPlatformAdmin && isPlatformAdminRole(req.user.platformRole)) {
+        const requestedOrgId = resolveRecruiterOrgIdFromRequest(req);
+        if (requestedOrgId && mongoose.isValidObjectId(requestedOrgId)) {
+          const RecruiterOrganization = require('../modules/recruitment/models/RecruiterOrganization');
+          const org = await RecruiterOrganization.findById(requestedOrgId).lean();
+          if (org) {
+            req.recruiterOrganization = org;
+            req.recruiterOrganizationId = org._id.toString();
+          }
+        }
+        return next();
+      }
+
+      const RecruiterMembership = require('../modules/recruitment/models/RecruiterMembership');
+      const RecruiterOrganization = require('../modules/recruitment/models/RecruiterOrganization');
+
+      const explicitOrgId = resolveRecruiterOrgIdFromRequest(req);
+      let membership = null;
+
+      if (explicitOrgId) {
+        if (!mongoose.isValidObjectId(explicitOrgId)) {
+          throw createHttpError('Invalid recruiter organization ID', 400);
+        }
+        membership = await RecruiterMembership.findOne({
+          userId,
+          organizationId: explicitOrgId,
+          status: 'ACTIVE'
+        }).lean();
+      } else {
+        const activeMemberships = await RecruiterMembership.find({
+          userId,
+          status: 'ACTIVE'
+        })
+          .sort({ createdAt: 1 })
+          .lean();
+        if (activeMemberships.length === 1) {
+          membership = activeMemberships[0];
+        } else if (activeMemberships.length > 1) {
+          // Prefer verified active org if user belongs to multiple orgs without header
+          const orgIds = activeMemberships.map((m) => m.organizationId);
+          const verifiedOrg = await RecruiterOrganization.findOne({
+            _id: { $in: orgIds },
+            verificationStatus: 'VERIFIED'
+          })
+            .select('_id')
+            .lean();
+          membership =
+            (verifiedOrg &&
+              activeMemberships.find(
+                (m) => m.organizationId.toString() === verifiedOrg._id.toString()
+              )) ||
+            activeMemberships[0];
+        }
+      }
+
+      if (!membership) {
+        throw createHttpError('Forbidden: active recruiter organization membership required', 403);
+      }
+
+      const organization = await RecruiterOrganization.findById(membership.organizationId).lean();
+      if (!organization) {
+        throw createHttpError('Recruiter organization not found', 404);
+      }
+
+      if (organization.verificationStatus === 'SUSPENDED') {
+        throw createHttpError('Recruiter organization is suspended', 403);
+      }
+
+      if (requireVerifiedOrg && organization.verificationStatus !== 'VERIFIED') {
+        const err = createHttpError(
+          'Your recruiter organization must be verified before performing this action',
+          403
+        );
+        err.code = 'ORGANIZATION_NOT_VERIFIED';
+        throw err;
+      }
+
+      const canonicalRole = normalizeRecruiterRole(membership.role);
+      if (!canonicalRole) {
+        throw createHttpError('Forbidden: invalid recruiter membership role', 403);
+      }
+
+      if (roles.length > 0 && !rbacService.satisfiesRecruiterRole(canonicalRole, roles)) {
+        throw createHttpError(
+          `Forbidden: requires recruiter role [${roles.join(', ')}]`,
+          403
+        );
+      }
+
+      const effectivePerms = rbacService.resolveRecruiterMembershipPermissions(membership);
+      const explicitUserPerms = Array.isArray(req.user.grantedPermissions)
+        ? req.user.grantedPermissions
+        : [];
+      const permSet = new Set([...effectivePerms, ...explicitUserPerms]);
+
+      if (permissions.length > 0) {
+        const passed = requireAllPermissions
+          ? permissions.every((p) => permSet.has(p))
+          : permissions.some((p) => permSet.has(p));
+        if (!passed) {
+          throw createHttpError(
+            `Forbidden: missing required recruiter permission [${permissions.join(', ')}]`,
+            403
+          );
+        }
+      }
+
+      req.recruiterMembership = membership;
+      req.recruiterOrganization = organization;
+      req.recruiterOrganizationId = organization._id.toString();
+      req.recruiterRole = canonicalRole;
+      req.recruiterPermissions = [...permSet];
+      return next();
+    } catch (err) {
+      return next(err);
+    }
+  };
+};
+
 module.exports = {
   requireRole,
   requirePermission,
   requirePlatformRole,
   requireInstitutionRole,
   requireInstitutionAccess,
-  requireOwnership
+  requireOwnership,
+  requireRecruiterAccess
 };

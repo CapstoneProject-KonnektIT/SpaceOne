@@ -10,7 +10,16 @@ const NOTIFICATION_TYPES = Object.freeze([
   'EXAM_PUBLISHED',
   'HACKATHON_UPDATE',
   'ANNOUNCEMENT',
-  'SYSTEM'
+  'SYSTEM',
+  'RECRUITMENT_INVITATION_RECEIVED',
+  'RECRUITMENT_INVITATION_RESPONDED',
+  'RECRUITMENT_APPLICATION_RECEIVED',
+  'RECRUITMENT_APPLICATION_STATUS',
+  'RECRUITMENT_APPLICATION_WITHDRAWN',
+  'RECRUITMENT_CONTACT_REQUESTED',
+  'RECRUITMENT_CONTACT_RESPONDED',
+  'RECRUITMENT_OPPORTUNITY_PUBLISHED',
+  'RECRUITMENT_ORG_VERIFICATION'
 ]);
 
 const RESOURCE_TYPES = Object.freeze([
@@ -19,7 +28,12 @@ const RESOURCE_TYPES = Object.freeze([
   'exam',
   'hackathon',
   'announcement',
-  'system'
+  'system',
+  'opportunity',
+  'application',
+  'invitation',
+  'contact_request',
+  'recruiter_org'
 ]);
 
 const notificationSchema = new mongoose.Schema(

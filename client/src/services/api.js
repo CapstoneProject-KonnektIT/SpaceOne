@@ -21,6 +21,7 @@ export const buildApiUrl = (url) => {
 let inMemoryAccessToken = null;
 let inFlightRefreshPromise = null;
 let activeInstitutionHeader = null;
+let activeRecruiterOrgHeader = null;
 
 export const setAccessToken = (token) => {
   inMemoryAccessToken = token;
@@ -30,6 +31,10 @@ export const getAccessToken = () => inMemoryAccessToken;
 
 export const setActiveInstitutionHeader = (institutionId) => {
   activeInstitutionHeader = institutionId ? String(institutionId) : null;
+};
+
+export const setActiveRecruiterOrgHeader = (orgId) => {
+  activeRecruiterOrgHeader = orgId ? String(orgId) : null;
 };
 
 const NO_AUTO_REFRESH_PATHS = new Set([
@@ -136,6 +141,10 @@ export const apiRequest = async (url, options = {}) => {
 
   if (trusted && activeInstitutionHeader && !headers['X-Institution-Id'] && !headers['x-institution-id']) {
     headers['X-Institution-Id'] = activeInstitutionHeader;
+  }
+
+  if (trusted && activeRecruiterOrgHeader && !headers['X-Recruiter-Org-Id'] && !headers['x-recruiter-org-id']) {
+    headers['X-Recruiter-Org-Id'] = activeRecruiterOrgHeader;
   }
 
   const fetchOptions = {
@@ -660,4 +669,332 @@ export const codingAPI = {
       method: 'GET'
     });
   }
+};
+
+export const recruiterAPI = {
+  registerOrganization: (body) =>
+    apiRequest('/api/v1/recruitment/recruiter/organizations', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  listMyOrganizations: () =>
+    apiRequest('/api/v1/recruitment/recruiter/organizations/mine', { method: 'GET' }),
+  getOverview: () =>
+    apiRequest('/api/v1/recruitment/recruiter/overview', { method: 'GET' }),
+  getOrganization: () =>
+    apiRequest('/api/v1/recruitment/recruiter/organization', { method: 'GET' }),
+  updateOrganization: (body) =>
+    apiRequest('/api/v1/recruitment/recruiter/organization', {
+      method: 'PATCH',
+      body: JSON.stringify(body)
+    }),
+  getVerification: () =>
+    apiRequest('/api/v1/recruitment/recruiter/verification', { method: 'GET' }),
+  submitVerification: (body) =>
+    apiRequest('/api/v1/recruitment/recruiter/verification', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  listMembers: () =>
+    apiRequest('/api/v1/recruitment/recruiter/members', { method: 'GET' }),
+  addMember: (body) =>
+    apiRequest('/api/v1/recruitment/recruiter/members', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  updateMember: (memberId, body) =>
+    apiRequest(`/api/v1/recruitment/recruiter/members/${memberId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body)
+    }),
+  removeMember: (memberId) =>
+    apiRequest(`/api/v1/recruitment/recruiter/members/${memberId}`, { method: 'DELETE' }),
+  searchCandidates: (params = {}) =>
+    apiRequest(`/api/v1/recruitment/recruiter/candidates${toQueryString(params)}`, {
+      method: 'GET'
+    }),
+  getCandidateProfile: (candidateId) =>
+    apiRequest(`/api/v1/recruitment/recruiter/candidates/${candidateId}`, { method: 'GET' }),
+  requestContact: (candidateId, body = {}) =>
+    apiRequest(`/api/v1/recruitment/recruiter/candidates/${candidateId}/contact-requests`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  listShortlists: (params = {}) =>
+    apiRequest(`/api/v1/recruitment/recruiter/shortlists${toQueryString(params)}`, {
+      method: 'GET'
+    }),
+  saveCandidate: (body) =>
+    apiRequest('/api/v1/recruitment/recruiter/shortlists', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  removeShortlist: (candidateId) =>
+    apiRequest(`/api/v1/recruitment/recruiter/shortlists/${candidateId}`, { method: 'DELETE' }),
+  listOpportunities: (params = {}) =>
+    apiRequest(`/api/v1/recruitment/recruiter/opportunities${toQueryString(params)}`, {
+      method: 'GET'
+    }),
+  createOpportunity: (body) =>
+    apiRequest('/api/v1/recruitment/recruiter/opportunities', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  getOpportunity: (opportunityId) =>
+    apiRequest(`/api/v1/recruitment/recruiter/opportunities/${opportunityId}`, { method: 'GET' }),
+  updateOpportunity: (opportunityId, body) =>
+    apiRequest(`/api/v1/recruitment/recruiter/opportunities/${opportunityId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body)
+    }),
+  publishOpportunity: (opportunityId) =>
+    apiRequest(`/api/v1/recruitment/recruiter/opportunities/${opportunityId}/publish`, {
+      method: 'POST'
+    }),
+  closeOpportunity: (opportunityId) =>
+    apiRequest(`/api/v1/recruitment/recruiter/opportunities/${opportunityId}/close`, {
+      method: 'POST'
+    }),
+  archiveOpportunity: (opportunityId) =>
+    apiRequest(`/api/v1/recruitment/recruiter/opportunities/${opportunityId}/archive`, {
+      method: 'POST'
+    }),
+  listApplications: (params = {}) =>
+    apiRequest(`/api/v1/recruitment/recruiter/applications${toQueryString(params)}`, {
+      method: 'GET'
+    }),
+  updateApplicationStatus: (applicationId, body) =>
+    apiRequest(`/api/v1/recruitment/recruiter/applications/${applicationId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify(body)
+    }),
+  listInvitations: () =>
+    apiRequest('/api/v1/recruitment/recruiter/invitations', { method: 'GET' }),
+  sendInvitation: (body) =>
+    apiRequest('/api/v1/recruitment/recruiter/invitations', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  listPipeline: (params = {}) =>
+    apiRequest(`/api/v1/recruitment/recruiter/pipeline${toQueryString(params)}`, { method: 'GET' }),
+  addToPipeline: (body) =>
+    apiRequest('/api/v1/recruitment/recruiter/pipeline', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  updatePipelineEntry: (entryId, body) =>
+    apiRequest(`/api/v1/recruitment/recruiter/pipeline/${entryId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body)
+    }),
+  addPipelineNote: (entryId, body) =>
+    apiRequest(`/api/v1/recruitment/recruiter/pipeline/${entryId}/notes`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  listActivity: (params = {}) =>
+    apiRequest(`/api/v1/recruitment/recruiter/activity${toQueryString(params)}`, { method: 'GET' }),
+  aiSearch: (body) =>
+    apiRequest('/api/v1/recruitment/recruiter/ai/search', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    })
+};
+
+export const recruitmentAPI = {
+  listOpportunities: (params = {}) =>
+    apiRequest(`/api/v1/recruitment/opportunities${toQueryString(params)}`, { method: 'GET' }),
+  getOpportunity: (opportunityId) =>
+    apiRequest(`/api/v1/recruitment/opportunities/${opportunityId}`, { method: 'GET' }),
+  saveOpportunity: (opportunityId) =>
+    apiRequest(`/api/v1/recruitment/opportunities/${opportunityId}/save`, { method: 'POST' }),
+  unsaveOpportunity: (opportunityId) =>
+    apiRequest(`/api/v1/recruitment/opportunities/${opportunityId}/save`, { method: 'DELETE' }),
+  reportOpportunity: (opportunityId, body) =>
+    apiRequest(`/api/v1/recruitment/opportunities/${opportunityId}/report`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  applyToOpportunity: (opportunityId, body = {}) =>
+    apiRequest(`/api/v1/recruitment/opportunities/${opportunityId}/apply`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  listMyApplications: (params = {}) =>
+    apiRequest(`/api/v1/recruitment/applications/me${toQueryString(params)}`, { method: 'GET' }),
+  withdrawApplication: (applicationId) =>
+    apiRequest(`/api/v1/recruitment/applications/${applicationId}/withdraw`, {
+      method: 'POST'
+    }),
+  listMyInvitations: () =>
+    apiRequest('/api/v1/recruitment/invitations/me', { method: 'GET' }),
+  respondToInvitation: (invitationId, body) =>
+    apiRequest(`/api/v1/recruitment/invitations/${invitationId}/respond`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  listMyContactRequests: () =>
+    apiRequest('/api/v1/recruitment/contact-requests/me', { method: 'GET' }),
+  respondToContactRequest: (requestId, body) =>
+    apiRequest(`/api/v1/recruitment/contact-requests/${requestId}/respond`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  getMyVisibility: () =>
+    apiRequest('/api/v1/recruitment/visibility/me', { method: 'GET' }),
+  updateMyVisibility: (body) =>
+    apiRequest('/api/v1/recruitment/visibility/me', {
+      method: 'PATCH',
+      body: JSON.stringify(body)
+    }),
+  revokeOrgConsent: (organizationId) =>
+    apiRequest('/api/v1/recruitment/visibility/me/revoke-org', {
+      method: 'POST',
+      body: JSON.stringify({ organizationId })
+    }),
+  restoreOrgConsent: (organizationId) =>
+    apiRequest('/api/v1/recruitment/visibility/me/restore-org', {
+      method: 'POST',
+      body: JSON.stringify({ organizationId })
+    }),
+  listMyAccessHistory: (params = {}) =>
+    apiRequest(`/api/v1/recruitment/visibility/me/access-history${toQueryString(params)}`, {
+      method: 'GET'
+    })
+};
+
+export const adminRecruitmentAPI = {
+  getOverview: () =>
+    apiRequest('/api/v1/admin/recruitment/overview', { method: 'GET' }),
+  listOrganizations: (params = {}) =>
+    apiRequest(`/api/v1/admin/recruitment/organizations${toQueryString(params)}`, {
+      method: 'GET'
+    }),
+  reviewVerification: (orgId, body) =>
+    apiRequest(`/api/v1/admin/recruitment/organizations/${orgId}/verification`, {
+      method: 'PATCH',
+      body: JSON.stringify(body)
+    }),
+  listOpportunities: (params = {}) =>
+    apiRequest(`/api/v1/admin/recruitment/opportunities${toQueryString(params)}`, {
+      method: 'GET'
+    }),
+  moderateOpportunity: (opportunityId, body) =>
+    apiRequest(`/api/v1/admin/recruitment/opportunities/${opportunityId}/moderate`, {
+      method: 'PATCH',
+      body: JSON.stringify(body)
+    }),
+  listAuditLogs: (params = {}) =>
+    apiRequest(`/api/v1/admin/recruitment/audit-logs${toQueryString(params)}`, { method: 'GET' }),
+  getSettings: () =>
+    apiRequest('/api/v1/admin/recruitment/settings', { method: 'GET' }),
+  updateSettings: (body) =>
+    apiRequest('/api/v1/admin/recruitment/settings', {
+      method: 'PATCH',
+      body: JSON.stringify(body)
+    })
+};
+
+export const aiAPI = {
+  getStatus: () => apiRequest('/api/v1/ai/status', { method: 'GET' }),
+
+  // Student Career Coach & Study Assistant
+  getCareerInsights: () => apiRequest('/api/v1/ai/career/insights', { method: 'GET' }),
+  getCareerReadiness: () => apiRequest('/api/v1/ai/career/readiness', { method: 'GET' }),
+  getSavedCourseRecommendations: () =>
+    apiRequest('/api/v1/ai/career/recommendations?savedOnly=true', { method: 'GET' }),
+  generateCourseRecommendations: (body = {}) =>
+    apiRequest('/api/v1/ai/career/recommendations', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  getCourseRecommendations: (params = {}) =>
+    apiRequest(`/api/v1/ai/career/recommendations${toQueryString(params)}`, { method: 'GET' }),
+  listRoadmaps: () => apiRequest('/api/v1/ai/career/roadmaps', { method: 'GET' }),
+  createRoadmap: (body) =>
+    apiRequest('/api/v1/ai/career/roadmaps', { method: 'POST', body: JSON.stringify(body) }),
+  updateRoadmapProgress: (roadmapId, body) =>
+    apiRequest(`/api/v1/ai/career/roadmaps/${roadmapId}/progress`, {
+      method: 'PATCH',
+      body: JSON.stringify(body)
+    }),
+  toggleRoadmapMilestone: (roadmapId, milestoneId, completed) =>
+    apiRequest(`/api/v1/ai/career/roadmaps/${roadmapId}/milestones/${milestoneId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ completed })
+    }),
+  regenerateRoadmap: (roadmapId, body = {}) =>
+    apiRequest(`/api/v1/ai/career/roadmaps/${roadmapId}/regenerate`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  archiveRoadmap: (roadmapId) =>
+    apiRequest(`/api/v1/ai/career/roadmaps/${roadmapId}`, { method: 'DELETE' }),
+  studyAssist: (body) =>
+    apiRequest('/api/v1/ai/study/assist', { method: 'POST', body: JSON.stringify(body) }),
+
+  // Coding Arena AI Assistant
+  codingHint: (body) =>
+    apiRequest('/api/v1/ai/coding/hint', { method: 'POST', body: JSON.stringify(body) }),
+  codingExplainError: (body) =>
+    apiRequest('/api/v1/ai/coding/explain-error', { method: 'POST', body: JSON.stringify(body) }),
+  codingReview: (body) =>
+    apiRequest('/api/v1/ai/coding/review', { method: 'POST', body: JSON.stringify(body) }),
+  codingImprove: (body) =>
+    apiRequest('/api/v1/ai/coding/improve', { method: 'POST', body: JSON.stringify(body) }),
+
+  // Recruiter Intelligence
+  recruiterSearch: (body) =>
+    apiRequest('/api/v1/ai/recruiter/search', { method: 'POST', body: JSON.stringify(body) }),
+  recruiterMatch: (body) =>
+    apiRequest('/api/v1/ai/recruiter/match', { method: 'POST', body: JSON.stringify(body) }),
+  recruiterCompare: (body) =>
+    apiRequest('/api/v1/ai/recruiter/compare', { method: 'POST', body: JSON.stringify(body) }),
+
+  // Teacher Academic Assistant
+  teacherGenerateAssessment: (body) =>
+    apiRequest('/api/v1/ai/teacher/generate-assessment', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  teacherPerformance: (params = {}) =>
+    apiRequest(`/api/v1/ai/teacher/performance${toQueryString(params)}`, { method: 'GET' }),
+  teacherAssignmentFeedback: (body) =>
+    apiRequest('/api/v1/ai/teacher/assignment-feedback', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  teacherCourseAssistant: (body) =>
+    apiRequest('/api/v1/ai/teacher/course-assistant', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+
+  // Institution & Community/Admin AI
+  institutionInsights: (params = {}) =>
+    apiRequest(`/api/v1/ai/institution/insights${toQueryString(params)}`, { method: 'GET' }),
+  institutionReport: (body) =>
+    apiRequest('/api/v1/ai/institution/reports', { method: 'POST', body: JSON.stringify(body) }),
+  hackathonAssistant: (body) =>
+    apiRequest('/api/v1/ai/community/hackathon-assistant', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  moderationTriage: (body) =>
+    apiRequest('/api/v1/ai/community/moderation-triage', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  adminUsage: (params = {}) =>
+    apiRequest(`/api/v1/ai/usage${toQueryString(params)}`, { method: 'GET' }),
+  adminInsights: (params = {}) =>
+    apiRequest(`/api/v1/ai/admin/insights${toQueryString(params)}`, { method: 'GET' }),
+
+  // Conversations & Feedback
+  listConversations: (params = {}) =>
+    apiRequest(`/api/v1/ai/conversations${toQueryString(params)}`, { method: 'GET' }),
+  getConversation: (conversationId) =>
+    apiRequest(`/api/v1/ai/conversations/${conversationId}`, { method: 'GET' }),
+  submitFeedback: (body) =>
+    apiRequest('/api/v1/ai/feedback', { method: 'POST', body: JSON.stringify(body) })
 };

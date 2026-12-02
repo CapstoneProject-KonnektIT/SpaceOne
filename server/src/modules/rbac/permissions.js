@@ -9,9 +9,11 @@
 const {
   PLATFORM_ROLES,
   INSTITUTION_ROLES,
+  RECRUITER_ROLES,
   ACCOUNT_TYPES,
   PLATFORM_ROLE_HIERARCHY,
-  INSTITUTION_ROLE_HIERARCHY
+  INSTITUTION_ROLE_HIERARCHY,
+  RECRUITER_ROLE_HIERARCHY
 } = require('./roles');
 
 const PERMISSIONS = Object.freeze({
@@ -102,10 +104,66 @@ const PERMISSIONS = Object.freeze({
   PLATFORM_MANAGE_INTEGRATIONS: 'platform:manage_integrations',
   PLATFORM_MANAGE_FEATURE_FLAGS: 'platform:manage_feature_flags',
   PLATFORM_VIEW_AUDIT_LOGS: 'platform:view_audit_logs',
-  PLATFORM_MANAGE_ADMINS: 'platform:manage_admins'
+  PLATFORM_MANAGE_ADMINS: 'platform:manage_admins',
+
+  // Recruiter Organization & Talent Marketplace (Recruiter-scoped)
+  RECRUITER_ORGANIZATION_READ: 'recruiter:organization_read',
+  RECRUITER_ORGANIZATION_UPDATE: 'recruiter:organization_update',
+  RECRUITER_MEMBERS_READ: 'recruiter:members_read',
+  RECRUITER_MEMBERS_MANAGE: 'recruiter:members_manage',
+  RECRUITER_CANDIDATES_SEARCH: 'recruiter:candidates_search',
+  RECRUITER_CANDIDATES_VIEW: 'recruiter:candidates_view',
+  RECRUITER_CANDIDATES_SAVE: 'recruiter:candidates_save',
+  RECRUITER_CANDIDATES_CONTACT: 'recruiter:candidates_contact',
+  RECRUITER_OPPORTUNITIES_CREATE: 'recruiter:opportunities_create',
+  RECRUITER_OPPORTUNITIES_READ: 'recruiter:opportunities_read',
+  RECRUITER_OPPORTUNITIES_UPDATE: 'recruiter:opportunities_update',
+  RECRUITER_OPPORTUNITIES_PUBLISH: 'recruiter:opportunities_publish',
+  RECRUITER_APPLICATIONS_READ: 'recruiter:applications_read',
+  RECRUITER_APPLICATIONS_MANAGE: 'recruiter:applications_manage',
+  RECRUITER_INVITATIONS_CREATE: 'recruiter:invitations_create',
+  RECRUITER_PIPELINE_MANAGE: 'recruiter:pipeline_manage',
+  RECRUITER_AI_SEARCH: 'recruiter:ai_search',
+
+  // Student & Individual User Recruitment Marketplace
+  RECRUITMENT_OPPORTUNITIES_READ: 'recruitment:opportunities_read',
+  RECRUITMENT_APPLICATIONS_CREATE: 'recruitment:applications_create',
+  RECRUITMENT_APPLICATIONS_READ_OWN: 'recruitment:applications_read_own',
+  RECRUITMENT_APPLICATIONS_WITHDRAW: 'recruitment:applications_withdraw',
+  RECRUITMENT_INVITATIONS_READ_OWN: 'recruitment:invitations_read_own',
+  RECRUITMENT_INVITATIONS_RESPOND: 'recruitment:invitations_respond',
+  RECRUITMENT_VISIBILITY_READ_OWN: 'recruitment:visibility_read_own',
+  RECRUITMENT_VISIBILITY_MANAGE_OWN: 'recruitment:visibility_manage_own',
+
+  // Platform Recruitment Governance
+  RECRUITMENT_ADMIN_READ: 'recruitment:admin_read',
+  RECRUITMENT_ADMIN_MANAGE: 'recruitment:admin_manage',
+
+  // Centralized AI Intelligence System
+  AI_CAREER_COACH: 'ai:career_coach',
+  AI_STUDY_ASSISTANT: 'ai:study_assistant',
+  AI_CODING_ASSISTANT: 'ai:coding_assistant',
+  AI_RECRUITER_INTELLIGENCE: 'ai:recruiter_intelligence',
+  AI_TEACHER_ASSISTANT: 'ai:teacher_assistant',
+  AI_INSTITUTION_INSIGHTS: 'ai:institution_insights',
+  AI_COMMUNITY_ASSISTANT: 'ai:community_assistant',
+  AI_ADMIN_INSIGHTS: 'ai:admin_insights',
+  AI_USAGE_READ: 'ai:usage_read',
+  AI_SETTINGS_MANAGE: 'ai:settings_manage'
 });
 
 const ALL_PERMISSIONS = Object.freeze(Object.values(PERMISSIONS));
+
+const STUDENT_RECRUITMENT_PERMISSIONS = Object.freeze([
+  PERMISSIONS.RECRUITMENT_OPPORTUNITIES_READ,
+  PERMISSIONS.RECRUITMENT_APPLICATIONS_CREATE,
+  PERMISSIONS.RECRUITMENT_APPLICATIONS_READ_OWN,
+  PERMISSIONS.RECRUITMENT_APPLICATIONS_WITHDRAW,
+  PERMISSIONS.RECRUITMENT_INVITATIONS_READ_OWN,
+  PERMISSIONS.RECRUITMENT_INVITATIONS_RESPOND,
+  PERMISSIONS.RECRUITMENT_VISIBILITY_READ_OWN,
+  PERMISSIONS.RECRUITMENT_VISIBILITY_MANAGE_OWN
+]);
 
 const BASELINE_INDIVIDUAL_PERMISSIONS = Object.freeze([
   PERMISSIONS.LEARNING_READ,
@@ -118,7 +176,12 @@ const BASELINE_INDIVIDUAL_PERMISSIONS = Object.freeze([
   PERMISSIONS.HACKATHONS_READ,
   PERMISSIONS.HACKATHONS_PARTICIPATE,
   PERMISSIONS.COMMUNITY_READ,
-  PERMISSIONS.COMMUNITY_POST
+  PERMISSIONS.COMMUNITY_POST,
+  PERMISSIONS.AI_CAREER_COACH,
+  PERMISSIONS.AI_STUDY_ASSISTANT,
+  PERMISSIONS.AI_CODING_ASSISTANT,
+  PERMISSIONS.AI_COMMUNITY_ASSISTANT,
+  ...STUDENT_RECRUITMENT_PERMISSIONS
 ]);
 
 const PLATFORM_SUPPORT_PERMISSIONS = Object.freeze([
@@ -136,7 +199,10 @@ const PLATFORM_SUPPORT_PERMISSIONS = Object.freeze([
   PERMISSIONS.SECURITY_VIEW_EVENTS,
   PERMISSIONS.INTEGRATIONS_READ,
   PERMISSIONS.PLATFORM_READ_METRICS,
-  PERMISSIONS.PLATFORM_VIEW_AUDIT_LOGS
+  PERMISSIONS.PLATFORM_VIEW_AUDIT_LOGS,
+  PERMISSIONS.RECRUITMENT_ADMIN_READ,
+  PERMISSIONS.AI_ADMIN_INSIGHTS,
+  PERMISSIONS.AI_USAGE_READ
 ]);
 
 const PLATFORM_ADMIN_PERMISSIONS = Object.freeze([
@@ -187,7 +253,16 @@ const PLATFORM_ADMIN_PERMISSIONS = Object.freeze([
     PERMISSIONS.CAREER_VERIFY_CREDENTIALS,
     PERMISSIONS.CAREER_VIEW_TALENT_POOL,
     PERMISSIONS.SECURITY_REVOKE_SESSIONS,
-    PERMISSIONS.PLATFORM_MANAGE_SETTINGS
+    PERMISSIONS.PLATFORM_MANAGE_SETTINGS,
+    PERMISSIONS.RECRUITMENT_ADMIN_READ,
+    PERMISSIONS.RECRUITMENT_ADMIN_MANAGE,
+    PERMISSIONS.AI_CAREER_COACH,
+    PERMISSIONS.AI_STUDY_ASSISTANT,
+    PERMISSIONS.AI_CODING_ASSISTANT,
+    PERMISSIONS.AI_TEACHER_ASSISTANT,
+    PERMISSIONS.AI_INSTITUTION_INSIGHTS,
+    PERMISSIONS.AI_COMMUNITY_ASSISTANT,
+    PERMISSIONS.AI_SETTINGS_MANAGE
   ])
 ]);
 
@@ -206,8 +281,42 @@ const STUDENT_PERMISSIONS = Object.freeze([
   PERMISSIONS.HACKATHONS_READ,
   PERMISSIONS.HACKATHONS_PARTICIPATE,
   PERMISSIONS.COMMUNITY_READ,
-  PERMISSIONS.COMMUNITY_POST
+  PERMISSIONS.COMMUNITY_POST,
+  PERMISSIONS.AI_CAREER_COACH,
+  PERMISSIONS.AI_STUDY_ASSISTANT,
+  PERMISSIONS.AI_CODING_ASSISTANT,
+  PERMISSIONS.AI_COMMUNITY_ASSISTANT,
+  ...STUDENT_RECRUITMENT_PERMISSIONS
 ]);
+
+const RECRUITER_PERMISSIONS = Object.freeze([
+  PERMISSIONS.RECRUITER_ORGANIZATION_READ,
+  PERMISSIONS.RECRUITER_MEMBERS_READ,
+  PERMISSIONS.RECRUITER_CANDIDATES_SEARCH,
+  PERMISSIONS.RECRUITER_CANDIDATES_VIEW,
+  PERMISSIONS.RECRUITER_CANDIDATES_SAVE,
+  PERMISSIONS.RECRUITER_CANDIDATES_CONTACT,
+  PERMISSIONS.RECRUITER_OPPORTUNITIES_CREATE,
+  PERMISSIONS.RECRUITER_OPPORTUNITIES_READ,
+  PERMISSIONS.RECRUITER_OPPORTUNITIES_UPDATE,
+  PERMISSIONS.RECRUITER_OPPORTUNITIES_PUBLISH,
+  PERMISSIONS.RECRUITER_APPLICATIONS_READ,
+  PERMISSIONS.RECRUITER_APPLICATIONS_MANAGE,
+  PERMISSIONS.RECRUITER_INVITATIONS_CREATE,
+  PERMISSIONS.RECRUITER_PIPELINE_MANAGE,
+  PERMISSIONS.RECRUITER_AI_SEARCH,
+  PERMISSIONS.AI_RECRUITER_INTELLIGENCE
+]);
+
+const RECRUITER_ADMIN_PERMISSIONS = Object.freeze([
+  ...new Set([
+    ...RECRUITER_PERMISSIONS,
+    PERMISSIONS.RECRUITER_ORGANIZATION_UPDATE,
+    PERMISSIONS.RECRUITER_MEMBERS_MANAGE
+  ])
+]);
+
+const RECRUITER_ASSIGNABLE_PERMISSIONS = Object.freeze([...RECRUITER_PERMISSIONS]);
 
 const INSTITUTION_MODERATOR_PERMISSIONS = Object.freeze([
   ...new Set([
@@ -247,7 +356,8 @@ const INSTITUTION_TEACHER_PERMISSIONS = Object.freeze([
     PERMISSIONS.CODING_UPDATE_PROBLEM,
     PERMISSIONS.HACKATHONS_MANAGE,
     PERMISSIONS.HACKATHONS_JUDGE,
-    PERMISSIONS.HACKATHONS_MANAGE_SUBMISSIONS
+    PERMISSIONS.HACKATHONS_MANAGE_SUBMISSIONS,
+    PERMISSIONS.AI_TEACHER_ASSISTANT
   ])
 ]);
 
@@ -261,7 +371,8 @@ const INSTITUTION_ADMIN_PERMISSIONS = Object.freeze([
     PERMISSIONS.INSTITUTIONS_MANAGE_DOCUMENTS,
     PERMISSIONS.INSTITUTIONS_MANAGE_CUSTOM_FIELDS,
     PERMISSIONS.CAREER_VERIFY_CREDENTIALS,
-    PERMISSIONS.CAREER_VIEW_TALENT_POOL
+    PERMISSIONS.CAREER_VIEW_TALENT_POOL,
+    PERMISSIONS.AI_INSTITUTION_INSIGHTS
   ])
 ]);
 
@@ -273,6 +384,8 @@ const ROLE_PERMISSIONS = Object.freeze({
   [INSTITUTION_ROLES.INSTITUTION_TEACHER]: INSTITUTION_TEACHER_PERMISSIONS,
   [INSTITUTION_ROLES.INSTITUTION_MODERATOR]: INSTITUTION_MODERATOR_PERMISSIONS,
   [INSTITUTION_ROLES.STUDENT]: STUDENT_PERMISSIONS,
+  [RECRUITER_ROLES.RECRUITER_ADMIN]: RECRUITER_ADMIN_PERMISSIONS,
+  [RECRUITER_ROLES.RECRUITER]: RECRUITER_PERMISSIONS,
   [ACCOUNT_TYPES.INDIVIDUAL_USER]: BASELINE_INDIVIDUAL_PERMISSIONS
 });
 
@@ -537,6 +650,129 @@ const PERMISSION_CATALOG = Object.freeze([
   p(PERMISSIONS.PLATFORM_MANAGE_ADMINS, 'platform', 'Manage Platform Admins', 'Promote, demote, or suspend PLATFORM_ADMIN and PLATFORM_SUPER_ADMIN accounts', 'critical', 'platform', {
     platformAdminOnly: true,
     usedBy: ['POST /api/v1/admin/users/:userId/platform-role', 'PATCH /api/v1/admin/users/:userId/role', 'POST /api/v1/admin/users/:userId/suspend']
+  }),
+
+  // Recruiter Organization & Talent Marketplace
+  p(PERMISSIONS.RECRUITER_ORGANIZATION_READ, 'recruitment', 'Read Recruiter Organization', 'View own recruiter organization profile and dashboard summary', 'low', 'recruiter', {
+    usedBy: ['GET /api/v1/recruitment/recruiter/organization', 'GET /api/v1/recruitment/recruiter/overview']
+  }),
+  p(PERMISSIONS.RECRUITER_ORGANIZATION_UPDATE, 'recruitment', 'Update Recruiter Organization', 'Edit own recruiter organization profile and submit verification', 'high', 'recruiter', {
+    usedBy: ['PATCH /api/v1/recruitment/recruiter/organization', 'POST /api/v1/recruitment/recruiter/verification']
+  }),
+  p(PERMISSIONS.RECRUITER_MEMBERS_READ, 'recruitment', 'Read Recruiter Team', 'View members belonging to own recruiter organization', 'low', 'recruiter', {
+    usedBy: ['GET /api/v1/recruitment/recruiter/members']
+  }),
+  p(PERMISSIONS.RECRUITER_MEMBERS_MANAGE, 'recruitment', 'Manage Recruiter Team', 'Invite, update roles/permissions, and remove members of own recruiter org', 'high', 'recruiter', {
+    usedBy: ['POST /api/v1/recruitment/recruiter/members', 'PATCH /api/v1/recruitment/recruiter/members/:memberId', 'DELETE /api/v1/recruitment/recruiter/members/:memberId']
+  }),
+  p(PERMISSIONS.RECRUITER_CANDIDATES_SEARCH, 'recruitment', 'Search Discoverable Candidates', 'Query discoverable student profiles within authorized filters', 'medium', 'recruiter', {
+    usedBy: ['GET /api/v1/recruitment/recruiter/candidates']
+  }),
+  p(PERMISSIONS.RECRUITER_CANDIDATES_VIEW, 'recruitment', 'View Candidate Career Passport', 'Inspect consent-filtered candidate Career Passport profile', 'medium', 'recruiter', {
+    usedBy: ['GET /api/v1/recruitment/recruiter/candidates/:candidateId']
+  }),
+  p(PERMISSIONS.RECRUITER_CANDIDATES_SAVE, 'recruitment', 'Shortlist Candidates', 'Save and manage candidate shortlists inside own recruiter org', 'low', 'recruiter', {
+    usedBy: ['GET /api/v1/recruitment/recruiter/shortlists', 'POST /api/v1/recruitment/recruiter/shortlists']
+  }),
+  p(PERMISSIONS.RECRUITER_CANDIDATES_CONTACT, 'recruitment', 'Request Candidate Contact', 'Send consent-gated contact requests to discoverable candidates', 'high', 'recruiter', {
+    usedBy: ['POST /api/v1/recruitment/recruiter/candidates/:candidateId/contact-requests']
+  }),
+  p(PERMISSIONS.RECRUITER_OPPORTUNITIES_CREATE, 'recruitment', 'Create Opportunities', 'Create draft jobs and internships for own recruiter organization', 'low', 'recruiter', {
+    usedBy: ['POST /api/v1/recruitment/recruiter/opportunities']
+  }),
+  p(PERMISSIONS.RECRUITER_OPPORTUNITIES_READ, 'recruitment', 'Read Org Opportunities', 'View all opportunities owned by own recruiter organization', 'low', 'recruiter', {
+    usedBy: ['GET /api/v1/recruitment/recruiter/opportunities']
+  }),
+  p(PERMISSIONS.RECRUITER_OPPORTUNITIES_UPDATE, 'recruitment', 'Update Org Opportunities', 'Edit, close, or archive opportunities owned by own recruiter org', 'medium', 'recruiter', {
+    usedBy: ['PATCH /api/v1/recruitment/recruiter/opportunities/:opportunityId']
+  }),
+  p(PERMISSIONS.RECRUITER_OPPORTUNITIES_PUBLISH, 'recruitment', 'Publish Opportunities', 'Publish verified organization opportunities to candidates', 'medium', 'recruiter', {
+    usedBy: ['POST /api/v1/recruitment/recruiter/opportunities/:opportunityId/publish']
+  }),
+  p(PERMISSIONS.RECRUITER_APPLICATIONS_READ, 'recruitment', 'Read Applications', 'View applications received for own recruiter org opportunities', 'medium', 'recruiter', {
+    usedBy: ['GET /api/v1/recruitment/recruiter/applications']
+  }),
+  p(PERMISSIONS.RECRUITER_APPLICATIONS_MANAGE, 'recruitment', 'Manage Applications', 'Update application statuses and interview details', 'high', 'recruiter', {
+    usedBy: ['PATCH /api/v1/recruitment/recruiter/applications/:applicationId/status']
+  }),
+  p(PERMISSIONS.RECRUITER_INVITATIONS_CREATE, 'recruitment', 'Invite Candidates', 'Send opportunity invitations to discoverable candidates', 'medium', 'recruiter', {
+    usedBy: ['POST /api/v1/recruitment/recruiter/invitations']
+  }),
+  p(PERMISSIONS.RECRUITER_PIPELINE_MANAGE, 'recruitment', 'Manage Talent Pipeline', 'Move candidates through stages and record private org notes/decisions', 'high', 'recruiter', {
+    usedBy: ['GET /api/v1/recruitment/recruiter/pipeline', 'PATCH /api/v1/recruitment/recruiter/pipeline/:entryId']
+  }),
+  p(PERMISSIONS.RECRUITER_AI_SEARCH, 'recruitment', 'AI Talent Search', 'Run structured natural-language candidate discovery backed by explainable scoring', 'medium', 'recruiter', {
+    usedBy: ['POST /api/v1/recruitment/recruiter/ai/search']
+  }),
+
+  // Student & Learner Recruitment Marketplace
+  p(PERMISSIONS.RECRUITMENT_OPPORTUNITIES_READ, 'recruitment', 'Browse Career Opportunities', 'Browse published opportunities and bookmark listings', 'low', 'global', {
+    usedBy: ['GET /api/v1/recruitment/opportunities']
+  }),
+  p(PERMISSIONS.RECRUITMENT_APPLICATIONS_CREATE, 'recruitment', 'Apply to Opportunities', 'Submit applications using consented Career Passport data', 'low', 'global', {
+    usedBy: ['POST /api/v1/recruitment/opportunities/:opportunityId/apply']
+  }),
+  p(PERMISSIONS.RECRUITMENT_APPLICATIONS_READ_OWN, 'recruitment', 'View Own Applications', 'Track own submitted applications and status history', 'low', 'global', {
+    usedBy: ['GET /api/v1/recruitment/applications/me']
+  }),
+  p(PERMISSIONS.RECRUITMENT_APPLICATIONS_WITHDRAW, 'recruitment', 'Withdraw Own Applications', 'Withdraw active job or internship applications', 'low', 'global', {
+    usedBy: ['POST /api/v1/recruitment/applications/:applicationId/withdraw']
+  }),
+  p(PERMISSIONS.RECRUITMENT_INVITATIONS_READ_OWN, 'recruitment', 'View Recruiter Invitations', 'Inspect recruiter invitations and contact requests', 'low', 'global', {
+    usedBy: ['GET /api/v1/recruitment/invitations/me', 'GET /api/v1/recruitment/contact-requests/me']
+  }),
+  p(PERMISSIONS.RECRUITMENT_INVITATIONS_RESPOND, 'recruitment', 'Respond to Invitations', 'Accept or decline recruiter invitations and contact requests', 'low', 'global', {
+    usedBy: ['POST /api/v1/recruitment/invitations/:invitationId/respond', 'POST /api/v1/recruitment/contact-requests/:requestId/respond']
+  }),
+  p(PERMISSIONS.RECRUITMENT_VISIBILITY_READ_OWN, 'recruitment', 'Read Career Visibility', 'View own recruiter discoverability settings and profile access audit history', 'low', 'global', {
+    usedBy: ['GET /api/v1/recruitment/visibility/me', 'GET /api/v1/recruitment/visibility/me/access-history']
+  }),
+  p(PERMISSIONS.RECRUITMENT_VISIBILITY_MANAGE_OWN, 'recruitment', 'Manage Career Visibility', 'Update discoverability mode, section sharing toggles, and revoke consent', 'medium', 'global', {
+    usedBy: ['PATCH /api/v1/recruitment/visibility/me', 'POST /api/v1/recruitment/visibility/me/revoke-org']
+  }),
+
+  // Platform Recruitment Governance
+  p(PERMISSIONS.RECRUITMENT_ADMIN_READ, 'recruitment', 'Read Recruitment Governance', 'Inspect recruiter organizations, reported opportunities, and audit logs', 'medium', 'platform', {
+    usedBy: ['GET /api/v1/admin/recruitment/overview', 'GET /api/v1/admin/recruitment/organizations']
+  }),
+  p(PERMISSIONS.RECRUITMENT_ADMIN_MANAGE, 'recruitment', 'Manage Recruitment Governance', 'Approve, reject, or suspend recruiter orgs, moderate jobs, and update recruitment settings', 'critical', 'platform', {
+    platformAdminOnly: true,
+    usedBy: ['PATCH /api/v1/admin/recruitment/organizations/:orgId/verification', 'PATCH /api/v1/admin/recruitment/opportunities/:opportunityId/moderate']
+  }),
+
+  // SpaceOne AI Intelligence System
+  p(PERMISSIONS.AI_CAREER_COACH, 'ai', 'Use AI Career Coach', 'Access skill intelligence, career readiness, course recommendations, and learning roadmaps', 'low', 'global', {
+    usedBy: ['GET /api/v1/ai/career/insights', 'POST /api/v1/ai/career/roadmap', 'GET /api/v1/ai/career/readiness']
+  }),
+  p(PERMISSIONS.AI_STUDY_ASSISTANT, 'ai', 'Use AI Study Assistant', 'Ask contextual concept and course questions outside active examinations', 'low', 'global', {
+    usedBy: ['POST /api/v1/ai/study/assist']
+  }),
+  p(PERMISSIONS.AI_CODING_ASSISTANT, 'ai', 'Use AI Coding Assistant', 'Request progressive coding hints, error explanations, code reviews, and improvements', 'low', 'both', {
+    usedBy: ['POST /api/v1/ai/coding/hint', 'POST /api/v1/ai/coding/explain-error', 'POST /api/v1/ai/coding/review']
+  }),
+  p(PERMISSIONS.AI_RECRUITER_INTELLIGENCE, 'ai', 'Use Recruiter AI Intelligence', 'Execute natural-language candidate search, opportunity matching, and candidate comparison', 'medium', 'recruiter', {
+    usedBy: ['POST /api/v1/ai/recruiter/search', 'POST /api/v1/ai/recruiter/match', 'POST /api/v1/ai/recruiter/compare']
+  }),
+  p(PERMISSIONS.AI_TEACHER_ASSISTANT, 'ai', 'Use Teacher AI Academic Assistant', 'Generate draft assessments, course outlines, advisory feedback, and cohort performance insights', 'medium', 'institution', {
+    usedBy: ['POST /api/v1/ai/teacher/generate-assessment', 'GET /api/v1/ai/teacher/performance', 'POST /api/v1/ai/teacher/assignment-feedback']
+  }),
+  p(PERMISSIONS.AI_INSTITUTION_INSIGHTS, 'ai', 'View Institution AI Insights', 'Access aggregated department skills, placement readiness, and training reports', 'high', 'institution', {
+    usedBy: ['GET /api/v1/ai/institution/insights', 'POST /api/v1/ai/institution/reports']
+  }),
+  p(PERMISSIONS.AI_COMMUNITY_ASSISTANT, 'ai', 'Use Community & Hackathon AI', 'Generate hackathon project plans, team skill gap analysis, and advisory moderation triage', 'low', 'both', {
+    usedBy: ['POST /api/v1/ai/community/hackathon-assistant', 'POST /api/v1/ai/community/moderation-triage']
+  }),
+  p(PERMISSIONS.AI_ADMIN_INSIGHTS, 'ai', 'View Platform AI Operational Insights', 'Inspect platform operational intelligence, anomaly alerts, and onboarding summaries', 'high', 'platform', {
+    platformAdminOnly: true,
+    usedBy: ['GET /api/v1/ai/admin/insights']
+  }),
+  p(PERMISSIONS.AI_USAGE_READ, 'ai', 'View AI Usage & Telemetry', 'Inspect AI token consumption, latency metrics, error rates, and anomaly flags', 'medium', 'platform', {
+    platformAdminOnly: true,
+    usedBy: ['GET /api/v1/ai/usage']
+  }),
+  p(PERMISSIONS.AI_SETTINGS_MANAGE, 'ai', 'Manage AI Governance Settings', 'Configure platform AI feature toggles, role daily limits, and retention policies', 'critical', 'platform', {
+    platformAdminOnly: true,
+    usedBy: ['PATCH /api/v1/admin/settings']
   })
 ]);
 
@@ -565,7 +801,7 @@ const ROLE_CATALOG = Object.freeze([
     type: 'PLATFORM',
     scope: 'platform',
     hierarchyRank: PLATFORM_ROLE_HIERARCHY[PLATFORM_ROLES.PLATFORM_ADMIN],
-    description: 'Operational platform administrator for users, institutions, learning, assessments, coding problems, and execution quotas. Cannot manage protected admin accounts or Super Admin privileges.',
+    description: 'Operational platform administrator for users, institutions, learning, assessments, coding problems, execution quotas, and recruitment governance. Cannot manage protected admin accounts or Super Admin privileges.',
     systemProtected: true,
     wildcard: false,
     inheritsFrom: [PLATFORM_ROLES.PLATFORM_SUPPORT]
@@ -576,7 +812,7 @@ const ROLE_CATALOG = Object.freeze([
     type: 'PLATFORM',
     scope: 'platform',
     hierarchyRank: PLATFORM_ROLE_HIERARCHY[PLATFORM_ROLES.PLATFORM_SUPPORT],
-    description: 'Read-only platform support visibility across users, institutions, metrics, security events, and audit logs, plus community moderation.',
+    description: 'Read-only platform support visibility across users, institutions, metrics, recruitment governance, security events, and audit logs, plus community moderation.',
     systemProtected: true,
     wildcard: false,
     inheritsFrom: []
@@ -620,7 +856,29 @@ const ROLE_CATALOG = Object.freeze([
     type: 'INSTITUTION',
     scope: 'institution',
     hierarchyRank: INSTITUTION_ROLE_HIERARCHY[INSTITUTION_ROLES.STUDENT],
-    description: 'Enrolled learner within an active institution scope with access to courses, assessments, coding submissions, and learner modules.',
+    description: 'Enrolled learner within an active institution scope with access to courses, assessments, coding submissions, and career marketplace participation.',
+    systemProtected: true,
+    wildcard: false,
+    inheritsFrom: []
+  }),
+  Object.freeze({
+    key: RECRUITER_ROLES.RECRUITER_ADMIN,
+    label: 'Recruiter Admin',
+    type: 'RECRUITER',
+    scope: 'recruiter',
+    hierarchyRank: RECRUITER_ROLE_HIERARCHY[RECRUITER_ROLES.RECRUITER_ADMIN],
+    description: 'Organization administrator strictly scoped to an authorized recruiter organization for company settings, verification requests, team management, and hiring workflows.',
+    systemProtected: true,
+    wildcard: false,
+    inheritsFrom: [RECRUITER_ROLES.RECRUITER]
+  }),
+  Object.freeze({
+    key: RECRUITER_ROLES.RECRUITER,
+    label: 'Recruiter',
+    type: 'RECRUITER',
+    scope: 'recruiter',
+    hierarchyRank: RECRUITER_ROLE_HIERARCHY[RECRUITER_ROLES.RECRUITER],
+    description: 'Recruiter team member scoped to an authorized recruiter organization for candidate discovery, opportunities, applications, shortlists, invitations, pipeline, and AI Talent Search.',
     systemProtected: true,
     wildcard: false,
     inheritsFrom: []
@@ -631,7 +889,7 @@ const ROLE_CATALOG = Object.freeze([
     type: 'ACCOUNT_TYPE',
     scope: 'global',
     hierarchyRank: 0,
-    description: 'Baseline non-privileged global identity (legacy alias: USER) with learner access to global courses, assessments, and the Coding Arena.',
+    description: 'Baseline non-privileged global identity (legacy alias: USER) with learner access to global courses, assessments, Coding Arena, and career marketplace participation.',
     systemProtected: true,
     wildcard: false,
     inheritsFrom: []
@@ -646,9 +904,13 @@ module.exports = {
   PLATFORM_ADMIN_PERMISSIONS,
   PLATFORM_SUPER_ADMIN_PERMISSIONS,
   STUDENT_PERMISSIONS,
+  STUDENT_RECRUITMENT_PERMISSIONS,
   INSTITUTION_MODERATOR_PERMISSIONS,
   INSTITUTION_TEACHER_PERMISSIONS,
   INSTITUTION_ADMIN_PERMISSIONS,
+  RECRUITER_PERMISSIONS,
+  RECRUITER_ADMIN_PERMISSIONS,
+  RECRUITER_ASSIGNABLE_PERMISSIONS,
   ROLE_PERMISSIONS,
   PERMISSION_CATALOG,
   PERMISSION_CATALOG_BY_KEY,
