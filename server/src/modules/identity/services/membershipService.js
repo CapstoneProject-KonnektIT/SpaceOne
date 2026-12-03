@@ -2,6 +2,8 @@ const Institution = require('../models/Institution');
 const InstitutionMembership = require('../models/InstitutionMembership');
 const User = require('../models/User');
 const { emitActivity } = require('../../../events');
+const { invalidateUserAuthorization } = require('../../rbac/sessionSecurity');
+const { recordAuditEvent } = require('../../rbac/auditService');
 
 /**
  * Retrieve all memberships for a global user
@@ -106,6 +108,14 @@ const inviteMember = async ({ institutionId, email, role = 'STUDENT', invitedByU
     membership.status = 'INVITED';
     membership.invitedBy = invitedByUserId;
     await membership.save();
+    await recordAuditEvent({
+      actorId: invitedByUserId,
+      targetUserId: targetUser._id,
+      institutionId,
+      action: 'rbac.membership.invited',
+      status: 'SUCCESS',
+      metadata: { email: normalizedEmail, role }
+    });
     return membership;
   }
 
@@ -116,6 +126,15 @@ const inviteMember = async ({ institutionId, email, role = 'STUDENT', invitedByU
     role,
     status: 'INVITED',
     invitedBy: invitedByUserId
+  });
+
+  await recordAuditEvent({
+    actorId: invitedByUserId,
+    targetUserId: targetUser._id,
+    institutionId,
+    action: 'rbac.membership.invited',
+    status: 'SUCCESS',
+    metadata: { email: normalizedEmail, role }
   });
 
   return membership;
@@ -180,6 +199,23 @@ const updateMemberStatus = async ({ institutionId, membershipId, newStatus }) =>
   }
 
   await membership.save();
+
+  await recordAuditEvent({
+    actorId: null,
+    targetUserId: membership.userId,
+    institutionId,
+    action: 'rbac.membership.status_updated',
+    status: 'SUCCESS',
+    metadata: { membershipId: membership._id.toString(), newStatus }
+  });
+
+  // Invalidate previously issued tokens when membership privilege is suspended or ended
+  if (newStatus !== 'ACTIVE') {
+    await invalidateUserAuthorization(
+      membership.userId,
+      `Institution membership status changed to ${newStatus}`
+    );
+  }
 
   // If membership ended/graduated, emit event for leaderboard cleanups
   if (['COMPLETED', 'WITHDRAWN', 'REMOVED'].includes(newStatus)) {

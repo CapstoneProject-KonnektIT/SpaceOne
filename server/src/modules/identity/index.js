@@ -3,6 +3,15 @@ const InstitutionMembership = require('./models/InstitutionMembership');
 const authRoutes = require('./routes/authRoutes');
 const userRoutes = require('./routes/userRoutes');
 const institutionRoutes = require('./routes/institutionRoutes');
+const { invalidateUserAuthorization } = require('../rbac/sessionSecurity');
+const { recordAuditEvent } = require('../rbac/auditService');
+const {
+  PLATFORM_ROLES,
+  USER_MODEL_ROLE_VALUES,
+  normalizePlatformRole,
+  isPlatformAdminRole,
+  isSuperAdminRole
+} = require('../rbac/roles');
 
 /**
  * Safe public projection for a user
@@ -89,7 +98,7 @@ const getContactInfo = async (userId) => {
 };
 
 // Set user account status (e.g. suspension via Module 6 Moderation)
-const setUserStatus = async (userId, status) => {
+const setUserStatus = async (userId, status, options = {}) => {
   const allowed = ['ACTIVE', 'SUSPENDED', 'DEACTIVATED'];
   if (!allowed.includes(status)) {
     throw new Error(`Invalid status: ${status}. Must be one of ${allowed.join(', ')}`);
@@ -101,7 +110,116 @@ const setUserStatus = async (userId, status) => {
     { new: true }
   );
 
+  if (status !== 'ACTIVE' && user) {
+    await invalidateUserAuthorization(user._id, `Account status changed to ${status}`);
+  }
+
+  if (user) {
+    await recordAuditEvent({
+      actorId: options.actorId || null,
+      targetUserId: user._id,
+      action: 'rbac.user.status_updated',
+      ipAddress: options.ipAddress || '',
+      status: 'SUCCESS',
+      metadata: {
+        newStatus: status,
+        ...(options.reason ? { reason: String(options.reason).trim().slice(0, 500) } : {})
+      }
+    });
+  }
+
   return toSafeUserSummary(user);
+};
+
+/**
+ * Safely update a user's platform role with strict self-modification & privilege-escalation guards.
+ * Increments tokenVersion and revokes sessions so old JWTs cannot retain stale roles.
+ */
+const setUserPlatformRole = async ({
+  targetUserId,
+  newPlatformRole,
+  actor,
+  reason = '',
+  ipAddress = ''
+}) => {
+  if (!actor || !actor._id) {
+    const err = new Error('Actor authentication required');
+    err.statusCode = 401;
+    throw err;
+  }
+
+  if (String(actor._id) === String(targetUserId)) {
+    const err = new Error('Forbidden: users cannot modify their own platform role');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  if (!USER_MODEL_ROLE_VALUES.includes(newPlatformRole)) {
+    const err = new Error(`Invalid platform role: ${newPlatformRole}`);
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const actorCanonical = normalizePlatformRole(actor.platformRole);
+  const targetCanonical = normalizePlatformRole(newPlatformRole);
+
+  const actorIsSuperAdmin = isSuperAdminRole(actorCanonical);
+  const actorIsAdmin = actorCanonical === PLATFORM_ROLES.PLATFORM_ADMIN || actorIsSuperAdmin;
+
+  if (!actorIsAdmin) {
+    const err = new Error('Forbidden: platform administrator privileges required');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  if (
+    !actorIsSuperAdmin &&
+    (targetCanonical === PLATFORM_ROLES.PLATFORM_SUPER_ADMIN ||
+      targetCanonical === PLATFORM_ROLES.PLATFORM_ADMIN)
+  ) {
+    const err = new Error('Forbidden: only PLATFORM_SUPER_ADMIN may assign admin roles');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  const existingTarget = await User.findById(targetUserId);
+  if (!existingTarget) {
+    const err = new Error('Target user not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  if (isPlatformAdminRole(existingTarget.platformRole) && !actorIsSuperAdmin) {
+    const err = new Error(
+      'Forbidden: only PLATFORM_SUPER_ADMIN may modify a protected administrator account'
+    );
+    err.statusCode = 403;
+    throw err;
+  }
+
+  const previousRole = existingTarget.platformRole;
+  existingTarget.platformRole = newPlatformRole;
+  await existingTarget.save();
+
+  await invalidateUserAuthorization(
+    existingTarget._id,
+    `Platform role changed to ${newPlatformRole} by ${actor._id}`
+  );
+
+  await recordAuditEvent({
+    actorId: actor._id,
+    targetUserId: existingTarget._id,
+    action: 'rbac.role.updated',
+    ipAddress,
+    status: 'SUCCESS',
+    metadata: {
+      previousRole,
+      newRole: newPlatformRole,
+      ...(reason ? { reason: String(reason).trim().slice(0, 500) } : {})
+    }
+  });
+
+  return toSafeUserSummary(existingTarget);
 };
 
 module.exports = {
@@ -116,5 +234,6 @@ module.exports = {
   getActiveMembership,
   listMemberships,
   getContactInfo,
-  setUserStatus
+  setUserStatus,
+  setUserPlatformRole
 };

@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { MEMBERSHIP_MODEL_ROLE_VALUES } = require('../../rbac/roles');
 
 const institutionMembershipSchema = new mongoose.Schema(
   {
@@ -17,7 +18,7 @@ const institutionMembershipSchema = new mongoose.Schema(
     role: {
       type: String,
       enum: {
-        values: ['STUDENT', 'TEACHER', 'INSTITUTION_ADMIN'],
+        values: MEMBERSHIP_MODEL_ROLE_VALUES,
         message: 'Invalid membership role: {VALUE}'
       },
       default: 'STUDENT',
@@ -44,6 +45,12 @@ const institutionMembershipSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       default: null
+    },
+    batch: {
+      type: String,
+      trim: true,
+      maxlength: 100,
+      default: ''
     }
   },
   {

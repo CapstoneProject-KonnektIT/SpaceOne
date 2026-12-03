@@ -1,12 +1,90 @@
-import { createContext, useContext, useState, useEffect } from 'react';
-import { authAPI, userAPI, setAccessToken } from '../services/api';
+import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import {
+  authAPI,
+  userAPI,
+  setAccessToken,
+  setActiveInstitutionHeader,
+  setActiveRecruiterOrgHeader
+} from '../services/api';
 
 const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
+  const [rbac, setRbac] = useState(null);
+  const [activeInstitutionId, setActiveInstitutionId] = useState(null);
+  const [activeRecruiterOrgId, setActiveRecruiterOrgId] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [authError, setAuthError] = useState(null);
+
+  const applySessionPayload = useCallback((payload = {}) => {
+    if (payload.accessToken) {
+      setAccessToken(payload.accessToken);
+    }
+    if (payload.user !== undefined) {
+      setUser(payload.user);
+    }
+    if (payload.rbac !== undefined) {
+      setRbac(payload.rbac);
+      const scopes = payload.rbac?.institutionScopes || [];
+      setActiveInstitutionId((prev) => {
+        if (prev && scopes.some((s) => String(s.institutionId) === String(prev))) {
+          return prev;
+        }
+        return scopes[0]?.institutionId || null;
+      });
+      const recScopes = payload.rbac?.recruiterScopes || [];
+      setActiveRecruiterOrgId((prev) => {
+        if (prev && recScopes.some((s) => String(s.organizationId) === String(prev))) {
+          return prev;
+        }
+        return recScopes[0]?.organizationId || null;
+      });
+    }
+  }, []);
+
+  const clearAuthState = useCallback(() => {
+    setAccessToken(null);
+    setActiveInstitutionHeader(null);
+    setActiveRecruiterOrgHeader(null);
+    setUser(null);
+    setRbac(null);
+    setActiveInstitutionId(null);
+    setActiveRecruiterOrgId(null);
+  }, []);
+
+  useEffect(() => {
+    setActiveInstitutionHeader(activeInstitutionId);
+  }, [activeInstitutionId]);
+
+  useEffect(() => {
+    setActiveRecruiterOrgHeader(activeRecruiterOrgId);
+  }, [activeRecruiterOrgId]);
+
+  const refreshSession = useCallback(
+    async ({ shouldCommit = () => true } = {}) => {
+      try {
+        const res = await authAPI.refresh();
+        if (res.success && res.data && shouldCommit()) {
+          applySessionPayload(res.data);
+          if (!res.data.rbac) {
+            const meRes = await authAPI.getMe();
+            if (shouldCommit() && meRes.success && meRes.data) {
+              applySessionPayload(meRes.data);
+            }
+          }
+          return res.data.user;
+        }
+        return res?.data?.user || null;
+      } catch {
+        if (shouldCommit()) {
+          clearAuthState();
+        }
+        return null;
+      }
+    },
+    [applySessionPayload, clearAuthState]
+  );
 
   // Silently check and restore session via HttpOnly cookie on initial load
   useEffect(() => {
@@ -14,18 +92,7 @@ export const AuthProvider = ({ children }) => {
 
     const restoreSession = async () => {
       try {
-        const res = await authAPI.refresh();
-        if (res.success && res.data) {
-          if (isMounted) {
-            setAccessToken(res.data.accessToken);
-            setUser(res.data.user);
-          }
-        }
-      } catch {
-        if (isMounted) {
-          setAccessToken(null);
-          setUser(null);
-        }
+        await refreshSession({ shouldCommit: () => isMounted });
       } finally {
         if (isMounted) {
           setIsLoading(false);
@@ -38,15 +105,14 @@ export const AuthProvider = ({ children }) => {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [refreshSession]);
 
   const login = async (email, password) => {
     setAuthError(null);
     try {
       const res = await authAPI.login({ email, password });
       if (res.success && res.data) {
-        setAccessToken(res.data.accessToken);
-        setUser(res.data.user);
+        applySessionPayload(res.data);
         return res.data.user;
       }
     } catch (err) {
@@ -60,9 +126,8 @@ export const AuthProvider = ({ children }) => {
     try {
       const res = await authAPI.register({ name, email, password });
       if (res.success && res.data) {
-        setAccessToken(res.data.accessToken);
-        setUser(res.data.user);
-        return res.data.user;
+        applySessionPayload(res.data);
+        return res.data;
       }
     } catch (err) {
       setAuthError(err.message || 'Registration failed');
@@ -74,8 +139,15 @@ export const AuthProvider = ({ children }) => {
     try {
       await authAPI.logout();
     } finally {
-      setAccessToken(null);
-      setUser(null);
+      clearAuthState();
+    }
+  };
+
+  const logoutAll = async () => {
+    try {
+      await authAPI.logoutAll();
+    } finally {
+      clearAuthState();
     }
   };
 
@@ -90,21 +162,95 @@ export const AuthProvider = ({ children }) => {
   const changePassword = async (currentPassword, newPassword) => {
     const res = await authAPI.changePassword({ currentPassword, newPassword });
     // After password change, all sessions are revoked; user should re-login
-    setAccessToken(null);
-    setUser(null);
+    clearAuthState();
+    return res;
+  };
+
+  const startOAuthLogin = async (provider) => {
+    setAuthError(null);
+    const res =
+      provider === 'google'
+        ? await authAPI.startGoogleOAuth('login')
+        : await authAPI.startGitHubOAuth('login');
+    if (res.data?.authUrl) {
+      window.location.assign(res.data.authUrl);
+    }
+    return res;
+  };
+
+  const startOAuthLink = async (provider) => {
+    setAuthError(null);
+    const res = await authAPI.linkOAuthProvider({ provider });
+    if (res.data?.authUrl) {
+      window.location.assign(res.data.authUrl);
+    }
+    return res;
+  };
+
+  const completeOAuthCallback = useCallback(
+    async (provider, payload) => {
+      setAuthError(null);
+      const res =
+        provider === 'google'
+          ? await authAPI.completeGoogleCallback(payload)
+          : await authAPI.completeGitHubCallback(payload);
+      if (res.success && res.data) {
+        applySessionPayload(res.data);
+        if (!res.data.rbac) {
+          const meRes = await authAPI.getMe();
+          if (meRes.success && meRes.data) {
+            applySessionPayload(meRes.data);
+          }
+        }
+      }
+      return res;
+    },
+    [applySessionPayload]
+  );
+
+  const unlinkOAuthProvider = async (provider) => {
+    const res = await authAPI.unlinkOAuthProvider(provider);
+    if (res.success && res.data) {
+      applySessionPayload(res.data);
+    }
+    return res;
+  };
+
+  const requestEmailVerification = async (payload = {}) => {
+    return authAPI.requestEmailVerification(payload);
+  };
+
+  const verifyEmail = async (payload) => {
+    const res = await authAPI.verifyEmail(payload);
+    if (res.success && res.data && (res.data.accessToken || user)) {
+      applySessionPayload(res.data);
+    }
     return res;
   };
 
   const value = {
     user,
+    rbac,
+    activeInstitutionId,
+    setActiveInstitutionId,
+    activeRecruiterOrgId,
+    setActiveRecruiterOrgId,
     isLoading,
     authError,
     setAuthError,
+    refreshSession,
     login,
     register,
     logout,
+    logoutAll,
     updateProfile,
-    changePassword
+    changePassword,
+    startOAuthLogin,
+    startOAuthLink,
+    completeOAuthCallback,
+    unlinkOAuthProvider,
+    requestEmailVerification,
+    verifyEmail
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

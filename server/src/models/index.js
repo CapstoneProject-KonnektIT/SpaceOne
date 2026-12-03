@@ -3,6 +3,10 @@ const Institution = require('./Institution');
 const InstitutionMembership = require('./InstitutionMembership');
 const RefreshSession = require('./RefreshSession');
 const VerificationToken = require('./VerificationToken');
+const ExternalCodingPlatform = require('../modules/identity/models/ExternalCodingPlatform');
+const AuditLog = require('../modules/rbac/models/AuditLog');
+const PlatformSetting = require('../modules/rbac/models/PlatformSetting');
+const Notification = require('../modules/notifications/models/Notification');
 
 // Tenant & Document Verification Models (from mydv)
 const Tenant = require('./tenantModel');
@@ -20,6 +24,10 @@ module.exports = {
   InstitutionMembership,
   RefreshSession,
   VerificationToken,
+  ExternalCodingPlatform,
+  AuditLog,
+  PlatformSetting,
+  Notification,
 
   // Tenant & Document Verification Module
   Tenant,
@@ -31,5 +39,11 @@ module.exports = {
   CustomFieldValue,
 
   // Learning Module
-  ...require('../modules/learning/models')
+  ...require('../modules/learning/models'),
+
+  // Recruitment & Talent Marketplace Module
+  ...require('../modules/recruitment/models'),
+
+  // Centralized AI Intelligence Module
+  ...require('../modules/ai/models')
 };

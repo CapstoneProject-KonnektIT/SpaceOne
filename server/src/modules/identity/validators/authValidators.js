@@ -2,6 +2,8 @@
  * Input validators for identity and authentication routes
  */
 
+const { MEMBERSHIP_MODEL_ROLE_VALUES } = require('../../rbac/roles');
+
 const EMAIL_REGEX = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
 
 const validateRegister = (req, res, next) => {
@@ -101,7 +103,7 @@ const validateInvite = (req, res, next) => {
     });
   }
 
-  const allowedRoles = ['STUDENT', 'TEACHER', 'INSTITUTION_ADMIN'];
+  const allowedRoles = MEMBERSHIP_MODEL_ROLE_VALUES;
   if (role && !allowedRoles.includes(role)) {
     return res.status(400).json({
       success: false,
@@ -126,11 +128,55 @@ const validateStatusUpdate = (req, res, next) => {
   next();
 };
 
+const validateRequestEmailOtp = (req, res, next) => {
+  const { email } = req.body || {};
+
+  if (!req.user && (!email || typeof email !== 'string' || !EMAIL_REGEX.test(email.trim()))) {
+    return res.status(400).json({
+      success: false,
+      message: 'A valid email address is required'
+    });
+  }
+
+  if (email !== undefined && (typeof email !== 'string' || !EMAIL_REGEX.test(email.trim()))) {
+    return res.status(400).json({
+      success: false,
+      message: 'A valid email address is required'
+    });
+  }
+
+  next();
+};
+
+const validateVerifyEmailOtp = (req, res, next) => {
+  const { email, otp, code, token } = req.body || {};
+  const candidate = String(otp ?? code ?? token ?? req.query?.token ?? '').trim();
+
+  if (!req.user && (!email || typeof email !== 'string' || !EMAIL_REGEX.test(email.trim()))) {
+    return res.status(400).json({
+      success: false,
+      message: 'Email address and 6-digit verification code are required'
+    });
+  }
+
+  if (!/^\d{6}$/.test(candidate)) {
+    return res.status(400).json({
+      success: false,
+      code: 'OTP_INVALID_FORMAT',
+      message: 'Verification code must be a valid 6-digit numeric code'
+    });
+  }
+
+  next();
+};
+
 module.exports = {
   validateRegister,
   validateLogin,
   validateChangePassword,
   validateProfileUpdate,
   validateInvite,
-  validateStatusUpdate
+  validateStatusUpdate,
+  validateRequestEmailOtp,
+  validateVerifyEmailOtp
 };

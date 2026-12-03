@@ -3,8 +3,16 @@ const ExamAttempt = require('../models/ExamAttempt');
 const ExamEvaluation = require('../models/ExamEvaluation');
 const Question = require('../models/Question');
 const Course = require('../models/Course');
-const identityFacade = require('../../identity');
 const { emitActivity } = require('../../../events');
+const {
+  isPlatformAdmin,
+  assertCreatorPrivilege,
+  getUserActiveInstitutionIds,
+  resolveAuthorizedInstitutionListFilter,
+  resolveUnpublishedListFilter,
+  assertCanReadLearningResource,
+  assertInstitutionMembershipIfScoped
+} = require('../utils/learningAuth');
 
 /**
  * Create a new exam
@@ -34,6 +42,8 @@ const createExam = async (data, user, institutionHeaderId = null) => {
     }
   }
 
+  await assertCreatorPrivilege(user, scope, targetInstitutionId, 'exams');
+
   const exam = await Exam.create({
     courseId: courseId || null,
     title,
@@ -60,10 +70,15 @@ const createExam = async (data, user, institutionHeaderId = null) => {
  */
 const listExams = async (query = {}, user = null, institutionHeaderId = null) => {
   const filter = {};
+  const andConditions = [];
 
-  if (query.status) {
+  if (query.status !== undefined) {
+    const unpublishedCondition = await resolveUnpublishedListFilter(user, query.status);
     filter.status = query.status;
-  } else if (!user || user.platformRole !== 'PLATFORM_ADMIN') {
+    if (unpublishedCondition) {
+      andConditions.push(unpublishedCondition);
+    }
+  } else if (!isPlatformAdmin(user)) {
     filter.status = 'published';
   }
 
@@ -72,9 +87,28 @@ const listExams = async (query = {}, user = null, institutionHeaderId = null) =>
   if (query.scope === 'global') {
     filter.scope = 'global';
   } else if (query.scope === 'institution') {
-    const instId = query.institutionId || institutionHeaderId;
-    if (instId) filter.institutionId = instId;
     filter.scope = 'institution';
+    const authorizedInst = await resolveAuthorizedInstitutionListFilter(
+      user,
+      query.institutionId || institutionHeaderId
+    );
+    if (Array.isArray(authorizedInst)) {
+      filter.institutionId = { $in: authorizedInst };
+    } else if (authorizedInst) {
+      filter.institutionId = authorizedInst;
+    }
+  } else if (!query.scope && !isPlatformAdmin(user)) {
+    const userInstitutionIds = await getUserActiveInstitutionIds(user);
+    andConditions.push({
+      $or: [
+        { scope: 'global' },
+        { scope: 'institution', institutionId: { $in: userInstitutionIds } }
+      ]
+    });
+  }
+
+  if (andConditions.length > 0) {
+    filter.$and = andConditions;
   }
 
   const exams = await Exam.find(filter)
@@ -101,20 +135,7 @@ const getExamById = async (examId, user = null) => {
     throw error;
   }
 
-  // Tenancy check
-  if (exam.scope === 'institution' && exam.institutionId) {
-    if (!user) {
-      const error = new Error('Authentication required');
-      error.statusCode = 401;
-      throw error;
-    }
-    const membership = await identityFacade.getActiveMembership(user._id, exam.institutionId);
-    if (!membership && user.platformRole !== 'PLATFORM_ADMIN') {
-      const error = new Error('Access forbidden: you must belong to this institution');
-      error.statusCode = 403;
-      throw error;
-    }
-  }
+  await assertCanReadLearningResource(exam, user, 'exam');
 
   return exam;
 };
@@ -135,6 +156,8 @@ const startAttempt = async (examId, user) => {
     error.statusCode = 400;
     throw error;
   }
+
+  await assertInstitutionMembershipIfScoped(exam, user, 'attempt an institution exam');
 
   // Window validation
   const now = new Date();
@@ -363,9 +386,8 @@ const getAttemptResult = async (attemptId, user) => {
   }
 
   const isOwner = attempt.userId.toString() === user._id.toString();
-  const isPlatformAdmin = user.platformRole === 'PLATFORM_ADMIN';
 
-  if (!isOwner && !isPlatformAdmin) {
+  if (!isOwner && !isPlatformAdmin(user)) {
     const error = new Error('Not authorized to view these results');
     error.statusCode = 403;
     throw error;

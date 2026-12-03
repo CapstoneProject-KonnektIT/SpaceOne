@@ -1,5 +1,51 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
+const {
+  USER_MODEL_ROLE_VALUES,
+  normalizePlatformRole,
+  isPlatformAdminRole,
+  isPlatformPrivilegedRole
+} = require('../../rbac/roles');
+
+const authProviderSchema = new mongoose.Schema(
+  {
+    provider: {
+      type: String,
+      enum: ['google', 'github'],
+      required: true
+    },
+    providerUserId: {
+      type: String,
+      required: true,
+      trim: true
+    },
+    providerEmail: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      default: ''
+    },
+    emailVerified: {
+      type: Boolean,
+      default: false
+    },
+    displayName: {
+      type: String,
+      trim: true,
+      default: ''
+    },
+    avatarUrl: {
+      type: String,
+      trim: true,
+      default: ''
+    },
+    linkedAt: {
+      type: Date,
+      default: Date.now
+    }
+  },
+  { _id: false }
+);
 
 const userSchema = new mongoose.Schema(
   {
@@ -23,7 +69,13 @@ const userSchema = new mongoose.Schema(
     },
     passwordHash: {
       type: String,
-      required: [true, 'Password hash is required'],
+      required: [
+        function isPasswordRequired() {
+          return !Array.isArray(this.authProviders) || this.authProviders.length === 0;
+        },
+        'Password hash is required'
+      ],
+      default: null,
       select: false
     },
     avatarUrl: {
@@ -37,13 +89,86 @@ const userSchema = new mongoose.Schema(
       maxlength: [500, 'Bio cannot exceed 500 characters'],
       default: ''
     },
+    careerProfile: {
+      headline: { type: String, trim: true, maxlength: 160, default: '' },
+      location: { type: String, trim: true, maxlength: 120, default: '' },
+      phone: { type: String, trim: true, maxlength: 40, default: '' },
+      graduationYear: { type: Number, min: 1980, max: 2040, default: null },
+      experienceYears: { type: Number, min: 0, max: 60, default: 0 },
+      skills: { type: [String], default: [] },
+      education: {
+        type: [
+          {
+            institution: { type: String, trim: true, maxlength: 160, default: '' },
+            degree: { type: String, trim: true, maxlength: 120, default: '' },
+            fieldOfStudy: { type: String, trim: true, maxlength: 120, default: '' },
+            startYear: { type: Number, min: 1980, max: 2040, default: null },
+            endYear: { type: Number, min: 1980, max: 2040, default: null },
+            grade: { type: String, trim: true, maxlength: 40, default: '' }
+          }
+        ],
+        default: []
+      },
+      experience: {
+        type: [
+          {
+            title: { type: String, trim: true, maxlength: 140, default: '' },
+            organization: { type: String, trim: true, maxlength: 140, default: '' },
+            location: { type: String, trim: true, maxlength: 120, default: '' },
+            startDate: { type: String, trim: true, maxlength: 30, default: '' },
+            endDate: { type: String, trim: true, maxlength: 30, default: '' },
+            current: { type: Boolean, default: false },
+            description: { type: String, trim: true, maxlength: 1000, default: '' }
+          }
+        ],
+        default: []
+      },
+      projects: {
+        type: [
+          {
+            title: { type: String, trim: true, maxlength: 140, default: '' },
+            description: { type: String, trim: true, maxlength: 1200, default: '' },
+            techStack: { type: [String], default: [] },
+            repoUrl: { type: String, trim: true, maxlength: 500, default: '' },
+            liveUrl: { type: String, trim: true, maxlength: 500, default: '' }
+          }
+        ],
+        default: []
+      },
+      achievements: {
+        type: [
+          {
+            title: { type: String, trim: true, maxlength: 160, default: '' },
+            issuer: { type: String, trim: true, maxlength: 140, default: '' },
+            date: { type: String, trim: true, maxlength: 40, default: '' },
+            description: { type: String, trim: true, maxlength: 600, default: '' }
+          }
+        ],
+        default: []
+      },
+      certifications: {
+        type: [
+          {
+            title: { type: String, trim: true, maxlength: 160, default: '' },
+            issuer: { type: String, trim: true, maxlength: 140, default: '' },
+            issueDate: { type: String, trim: true, maxlength: 40, default: '' },
+            credentialUrl: { type: String, trim: true, maxlength: 500, default: '' }
+          }
+        ],
+        default: []
+      }
+    },
     platformRole: {
       type: String,
       enum: {
-        values: ['USER', 'PLATFORM_ADMIN'],
+        values: USER_MODEL_ROLE_VALUES,
         message: 'Invalid platform role: {VALUE}'
       },
       default: 'USER'
+    },
+    grantedPermissions: {
+      type: [String],
+      default: []
     },
     status: {
       type: String,
@@ -53,6 +178,15 @@ const userSchema = new mongoose.Schema(
       },
       default: 'ACTIVE'
     },
+    tokenVersion: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+    isEmailVerified: {
+      type: Boolean,
+      default: false
+    },
     emailVerifiedAt: {
       type: Date,
       default: null
@@ -60,6 +194,97 @@ const userSchema = new mongoose.Schema(
     lastLoginAt: {
       type: Date,
       default: null
+    },
+    authProviders: {
+      type: [authProviderSchema],
+      default: []
+    },
+    careerProfile: {
+      headline: { type: String, trim: true, maxlength: 160, default: '' },
+      location: { type: String, trim: true, maxlength: 120, default: '' },
+      phone: { type: String, trim: true, maxlength: 40, default: '' },
+      graduationYear: { type: Number, min: 1970, max: 2040, default: null },
+      experienceYears: { type: Number, min: 0, max: 60, default: 0 },
+      skills: {
+        type: [{ type: String, trim: true, maxlength: 60 }],
+        default: []
+      },
+      education: {
+        type: [
+          new mongoose.Schema(
+            {
+              institution: { type: String, trim: true, maxlength: 160, default: '' },
+              degree: { type: String, trim: true, maxlength: 120, default: '' },
+              fieldOfStudy: { type: String, trim: true, maxlength: 120, default: '' },
+              startYear: { type: Number, min: 1970, max: 2040, default: null },
+              endYear: { type: Number, min: 1970, max: 2045, default: null },
+              grade: { type: String, trim: true, maxlength: 40, default: '' }
+            },
+            { _id: false }
+          )
+        ],
+        default: []
+      },
+      experience: {
+        type: [
+          new mongoose.Schema(
+            {
+              title: { type: String, trim: true, maxlength: 140, default: '' },
+              organization: { type: String, trim: true, maxlength: 160, default: '' },
+              location: { type: String, trim: true, maxlength: 120, default: '' },
+              startDate: { type: String, trim: true, maxlength: 40, default: '' },
+              endDate: { type: String, trim: true, maxlength: 40, default: '' },
+              current: { type: Boolean, default: false },
+              description: { type: String, trim: true, maxlength: 1000, default: '' }
+            },
+            { _id: false }
+          )
+        ],
+        default: []
+      },
+      projects: {
+        type: [
+          new mongoose.Schema(
+            {
+              title: { type: String, trim: true, maxlength: 160, default: '' },
+              description: { type: String, trim: true, maxlength: 1200, default: '' },
+              techStack: { type: [{ type: String, trim: true, maxlength: 50 }], default: [] },
+              repoUrl: { type: String, trim: true, maxlength: 300, default: '' },
+              liveUrl: { type: String, trim: true, maxlength: 300, default: '' }
+            },
+            { _id: false }
+          )
+        ],
+        default: []
+      },
+      achievements: {
+        type: [
+          new mongoose.Schema(
+            {
+              title: { type: String, trim: true, maxlength: 160, default: '' },
+              issuer: { type: String, trim: true, maxlength: 120, default: '' },
+              date: { type: String, trim: true, maxlength: 40, default: '' },
+              description: { type: String, trim: true, maxlength: 600, default: '' }
+            },
+            { _id: false }
+          )
+        ],
+        default: []
+      },
+      certifications: {
+        type: [
+          new mongoose.Schema(
+            {
+              title: { type: String, trim: true, maxlength: 160, default: '' },
+              issuer: { type: String, trim: true, maxlength: 120, default: '' },
+              issueDate: { type: String, trim: true, maxlength: 40, default: '' },
+              credentialUrl: { type: String, trim: true, maxlength: 300, default: '' }
+            },
+            { _id: false }
+          )
+        ],
+        default: []
+      }
     }
   },
   {
@@ -115,10 +340,33 @@ userSchema.virtual('accountStatus').get(function () {
   if (s) this.status = s.toUpperCase();
 });
 
+// Canonical normalized role & admin helper virtuals
+userSchema.index({ 'authProviders.provider': 1, 'authProviders.providerUserId': 1 });
+
+userSchema.virtual('canonicalPlatformRole').get(function () {
+  return normalizePlatformRole(this.platformRole) || 'INDIVIDUAL_USER';
+});
+
+userSchema.virtual('accountType').get(function () {
+  return isPlatformPrivilegedRole(this.platformRole)
+    ? normalizePlatformRole(this.platformRole)
+    : 'INDIVIDUAL_USER';
+});
+
+userSchema.virtual('isPlatformAdmin').get(function () {
+  return isPlatformAdminRole(this.platformRole);
+});
+
+userSchema.pre('save', function syncEmailVerificationFlag() {
+  if (this.emailVerifiedAt && !this.isEmailVerified) {
+    this.isEmailVerified = true;
+  }
+});
+
 // Compare password helper
 userSchema.methods.comparePassword = async function (candidatePassword) {
-  if (!this.passwordHash) {
-    throw new Error('Password hash not loaded on user model');
+  if (!this.passwordHash || !candidatePassword) {
+    return false;
   }
   return bcrypt.compare(candidatePassword, this.passwordHash);
 };

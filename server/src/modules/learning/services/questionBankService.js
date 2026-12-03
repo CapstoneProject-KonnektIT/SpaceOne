@@ -1,17 +1,27 @@
 const QuestionBank = require('../models/QuestionBank');
 const Question = require('../models/Question');
-const identityFacade = require('../../identity');
+const rbacService = require('../../rbac/rbacService');
+const { INSTITUTION_ROLES } = require('../../rbac/roles');
+const { isPlatformAdmin, assertCreatorPrivilege } = require('../utils/learningAuth');
 
 /**
  * Create a new Question Bank
  */
 const createQuestionBank = async (data, user, institutionHeaderId = null) => {
+  const targetInstId = data.institutionId || institutionHeaderId || null;
+  await assertCreatorPrivilege(
+    user,
+    targetInstId ? 'institution' : 'global',
+    targetInstId,
+    'question banks'
+  );
+
   const bank = await QuestionBank.create({
     title: data.title,
     subject: data.subject,
     description: data.description || '',
     ownerId: user._id,
-    institutionId: data.institutionId || institutionHeaderId || null
+    institutionId: targetInstId
   });
 
   return bank;
@@ -21,16 +31,28 @@ const createQuestionBank = async (data, user, institutionHeaderId = null) => {
  * List Question Banks accessible to user
  */
 const listQuestionBanks = async (user, institutionHeaderId = null) => {
+  if (isPlatformAdmin(user)) {
+    return QuestionBank.find().sort({ createdAt: -1 });
+  }
+
   const filter = {
     $or: [{ ownerId: user._id }]
   };
 
   if (institutionHeaderId) {
-    filter.$or.push({ institutionId: institutionHeaderId });
-  }
-
-  if (user.platformRole === 'PLATFORM_ADMIN') {
-    return QuestionBank.find().sort({ createdAt: -1 });
+    const membership = await rbacService.getActiveInstitutionMembership(
+      user._id,
+      institutionHeaderId
+    );
+    if (
+      membership &&
+      rbacService.satisfiesInstitutionRole(membership.role, [
+        INSTITUTION_ROLES.INSTITUTION_TEACHER,
+        INSTITUTION_ROLES.INSTITUTION_ADMIN
+      ])
+    ) {
+      filter.$or.push({ institutionId: institutionHeaderId });
+    }
   }
 
   return QuestionBank.find(filter).sort({ createdAt: -1 });
@@ -48,9 +70,8 @@ const addQuestion = async (bankId, data, user) => {
   }
 
   const isOwner = bank.ownerId.toString() === user._id.toString();
-  const isPlatformAdmin = user.platformRole === 'PLATFORM_ADMIN';
 
-  if (!isOwner && !isPlatformAdmin) {
+  if (!isOwner && !isPlatformAdmin(user)) {
     const error = new Error('Not authorized to add questions to this question bank');
     error.statusCode = 403;
     throw error;
@@ -83,9 +104,8 @@ const listQuestions = async (bankId, user) => {
   }
 
   const isOwner = bank.ownerId.toString() === user._id.toString();
-  const isPlatformAdmin = user.platformRole === 'PLATFORM_ADMIN';
 
-  if (!isOwner && !isPlatformAdmin) {
+  if (!isOwner && !isPlatformAdmin(user)) {
     const error = new Error('Not authorized to view questions in this question bank');
     error.statusCode = 403;
     throw error;

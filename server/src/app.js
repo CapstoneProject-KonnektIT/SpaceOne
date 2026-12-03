@@ -4,22 +4,84 @@ const cookieParser = require('cookie-parser');
 
 const authRoutes = require('./routes/authRoutes');
 const userRoutes = require('./routes/userRoutes');
+const profileCodingPlatformRoutes = require('./modules/identity/routes/profileCodingPlatformRoutes');
 const institutionRoutes = require('./routes/institutionRoutes');
 const { institutionContext } = require('./middleware/institutionContext');
 const { router: learningRouter } = require('./modules/learning');
+const { router: codingRouter } = require('./modules/coding');
+const { router: notificationRouter } = require('./modules/notifications');
+const {
+  router: recruitmentRouter,
+  adminRouter: adminRecruitmentRouter
+} = require('./modules/recruitment');
+const { router: aiRouter } = require('./modules/ai');
+require('./modules/rbac/auditService');
+const adminRoutes = require('./modules/rbac/routes/adminRoutes');
+
+// Tenant Document Verification & Custom Field Routes
+const tenantRoutes = require('./routes/tenantRoutes');
+const userTenantRoutes = require('./routes/userTenantRoutes');
+const documentTypeRoutes = require('./routes/documentTypeRoutes');
+const tenantDocumentRoutes = require('./routes/tenantDocumentRoutes');
+const documentVerificationHistoryRoutes = require('./routes/documentVerificationHistoryRoutes');
+const customFieldRoutes = require('./routes/customFieldRoutes');
+const customFieldValueRoutes = require('./routes/customFieldValueRoutes');
+const requestLogger = require('./middleware/requestLoggerMiddleware');
 
 const app = express();
+
+const resolveAllowedCorsOrigins = () => {
+  const rawValues = [process.env.FRONTEND_URL, process.env.CLIENT_URL]
+    .filter(Boolean)
+    .flatMap((value) => String(value).split(','))
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+
+  const origins = new Set();
+  for (const entry of rawValues) {
+    try {
+      origins.add(new URL(entry).origin);
+    } catch {
+      origins.add(entry.replace(/\/+$/, ''));
+    }
+  }
+
+  if (origins.size === 0 && process.env.NODE_ENV !== 'production') {
+    origins.add('http://localhost:5173');
+  }
+
+  return origins;
+};
 
 // Middleware
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    origin(origin, callback) {
+      if (!origin) {
+        return callback(null, true);
+      }
+      const allowedOrigins = resolveAllowedCorsOrigins();
+      let normalized = origin.replace(/\/+$/, '');
+      try {
+        normalized = new URL(origin).origin;
+      } catch {
+        // Keep trimmed origin string when not a full URL
+      }
+      if (allowedOrigins.has(normalized)) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
     credentials: true
   })
 );
 app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+if (process.env.NODE_ENV !== 'test') {
+  app.use(requestLogger);
+}
 
 // Global Institution Context Resolver
 app.use(institutionContext);
@@ -35,14 +97,42 @@ app.get('/api/health', (req, res) => {
 // v1 API Routes (Per SpaceOne Engineering Blueprint)
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/users', userRoutes);
+app.use('/api/v1/profile', profileCodingPlatformRoutes);
 app.use('/api/v1/institutions', institutionRoutes);
+app.use('/api/v1/admin/recruitment', adminRecruitmentRouter);
+app.use('/api/v1/admin', adminRoutes);
+app.use('/api/v1/notifications', notificationRouter);
+app.use('/api/v1/coding', codingRouter);
+app.use('/api/v1/recruitment', recruitmentRouter);
+app.use('/api/v1/ai', aiRouter);
 app.use('/api/v1', learningRouter);
+app.use('/api/v1/tenants', tenantRoutes);
+app.use('/api/v1/memberships', userTenantRoutes);
+app.use('/api/v1/document-types', documentTypeRoutes);
+app.use('/api/v1/tenant-documents', tenantDocumentRoutes);
+app.use('/api/v1/verification-history', documentVerificationHistoryRoutes);
+app.use('/api/v1/custom-fields', customFieldRoutes);
+app.use('/api/v1/custom-field-values', customFieldValueRoutes);
 
 // Backward-compatible alias mounts
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/profile', profileCodingPlatformRoutes);
 app.use('/api/institutions', institutionRoutes);
+app.use('/api/admin/recruitment', adminRecruitmentRouter);
+app.use('/api/admin', adminRoutes);
+app.use('/api/notifications', notificationRouter);
+app.use('/api/coding', codingRouter);
+app.use('/api/recruitment', recruitmentRouter);
+app.use('/api/ai', aiRouter);
 app.use('/api', learningRouter);
+app.use('/api/tenants', tenantRoutes);
+app.use('/api/memberships', userTenantRoutes);
+app.use('/api/document-types', documentTypeRoutes);
+app.use('/api/tenant-documents', tenantDocumentRoutes);
+app.use('/api/verification-history', documentVerificationHistoryRoutes);
+app.use('/api/custom-fields', customFieldRoutes);
+app.use('/api/custom-field-values', customFieldValueRoutes);
 
 // 404 Handler
 app.use((req, res, next) => {
@@ -85,8 +175,15 @@ app.use((err, req, res, next) => {
     console.error('[SpaceOne Server Error]', err.stack || err.message);
   }
 
+  if (typeof err.retryAfterSeconds === 'number') {
+    res.set('Retry-After', String(err.retryAfterSeconds));
+  }
+
   res.status(statusCode).json({
     success: false,
+    ...(err.code ? { code: err.code } : {}),
+    ...(err.retryAfterSeconds !== undefined ? { retryAfterSeconds: err.retryAfterSeconds } : {}),
+    ...(err.attemptsRemaining !== undefined ? { attemptsRemaining: err.attemptsRemaining } : {}),
     message: err.message || 'Internal Server Error'
   });
 });

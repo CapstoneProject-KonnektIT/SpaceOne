@@ -1,0 +1,15 @@
+# SpaceOne — AI Implementation Progress Log
+
+| Phase | Scope | Status | Verification Evidence |
+|---|---|---|---|
+| Phase 0 | Repo audit, Gemini verification & 5 planning docs | Completed | Verified Atlas connectivity (`CONNECTED`), inspected all modules & regression guards, created 5 docs in `docs/` |
+| Phase 1 | AI Foundation (`permissions`, `PlatformSetting`, 5 models, `geminiProvider`, `gateway`, `orchestrator`, `validator`, `usage`, `context`, `recommendation`) | Completed | `server/tests/aiFoundation.test.js`: 6/6 passed (mocked Gemini provider lifecycle, schema validation, XSS sanitization, rate limiter, deterministic calculations, anomaly detection) |
+| Phase 2 | Student Intelligence (Career Coach, Roadmap, Recommendations, Readiness, Study Assistant) | Completed | `server/tests/aiFeatures.test.js`: Career insights, 7-dimension readiness, real catalog courses, persistent `AIRoadmap` progress toggle & active-exam `403 ACTIVE_EXAM_AI_RESTRICTED` lock verified live against Atlas |
+| Phase 3 | Coding Arena AI Assistant (Hints L1–L4, Error Explain, Code Review, Approach Improve) | Completed | Verified hidden tests (`Problem.testCases`) and `referenceSolutions` never leaked to prompt/response and `CodingSubmission.verdict` remains untouched |
+| Phase 4 | Recruiter Intelligence (Unified NL Search + Refinement, Opportunity Match, Candidate Compare) | Completed | Verified verified-org gating, consent/revocation (`revokedOrganizationIds`), PII filtering, and audit logging across both `/api/v1/ai/recruiter/*` and `tests/recruitment.test.js` |
+| Phase 5 | Teacher Academic Assistant (Draft Assessment Gen, Performance Insights, Advisory Feedback, Course Assistant) | Completed | Verified generated exams saved strictly in `status: 'draft'` (`autoPublished: false`), duplicate check, and `AssignmentSubmission.grade` preserved untouched |
+| Phase 6 | Institution AI Insights (Tenant-scoped analytics, cohort privacy threshold, reports) | Completed | Verified cross-tenant `403` isolation and `MIN_COHORT_SIZE = 5` privacy suppression in `aiFeatures.test.js` |
+| Phase 7 | Community/Hackathon & Platform Admin Intelligence (Hackathon helper, moderation triage, usage & anomaly insights) | Completed | Verified real-skill hackathon helper, `autonomousActionAllowed: false` moderation/admin endpoints, and `/api/v1/ai/usage` aggregation telemetry |
+| Phase 8 | Frontend `/intelligence` Hub, Module Widgets, Tests, Lint & Build | Completed | `node --test tests/*.test.mjs`: 15/15 passed; `oxlint`: 0 errors across 99 files; `vite build`: clean in 2.69s; `node --test --test-concurrency=2 tests/*.test.js`: 134/134 passed across 16 suites |
+
+> **Environment Note:** `GEMINI_API_KEY` was not set in local `.env` during test execution, so Gemini transport paths were tested via deterministic test overrides (`setProviderOverrideForTests`) while MongoDB persistence, RBAC, consent, active-exam lock, and deterministic analytics ran live against Atlas. Live Gemini network responses require configuring `GEMINI_API_KEY` on the server host.

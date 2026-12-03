@@ -1,9 +1,9 @@
 const express = require('express');
 const router = express.Router();
-const authenticate = require('../../../middleware/authMiddleware');
+const { authenticate, optionalAuthenticate } = require('../../../middleware/authMiddleware');
 const lessonController = require('../controllers/lessonController');
 
-router.get('/:lessonId', lessonController.getLesson);
+router.get('/:lessonId', optionalAuthenticate, lessonController.getLesson);
 router.patch('/:lessonId', authenticate, lessonController.updateLesson);
 
 // Idempotent lesson completion

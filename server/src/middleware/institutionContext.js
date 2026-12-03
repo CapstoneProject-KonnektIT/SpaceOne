@@ -1,4 +1,6 @@
 const InstitutionMembership = require('../models/InstitutionMembership');
+const { isPlatformAdminRole } = require('../modules/rbac/roles');
+const { satisfiesInstitutionRole } = require('../modules/rbac/rbacService');
 
 /**
  * Institution Context Middleware
@@ -23,10 +25,10 @@ const institutionContext = async (req, res, next) => {
     }
 
     // Platform Admins have full access
-    if (req.user.platformRole === 'PLATFORM_ADMIN') {
+    if (isPlatformAdminRole(req.user.platformRole)) {
       req.institution = {
         id: institutionId.toString(),
-        role: 'PLATFORM_ADMIN'
+        role: req.user.platformRole
       };
       return next();
     }
@@ -65,11 +67,11 @@ const requireMembershipRole = (...allowedRoles) => {
       });
     }
 
-    if (req.user && req.user.platformRole === 'PLATFORM_ADMIN') {
+    if (req.user && isPlatformAdminRole(req.user.platformRole)) {
       return next();
     }
 
-    if (allowedRoles.length > 0 && !allowedRoles.includes(req.institution.role)) {
+    if (allowedRoles.length > 0 && !satisfiesInstitutionRole(req.institution.role, allowedRoles)) {
       return res.status(403).json({
         success: false,
         message: `Forbidden: requires institution role [${allowedRoles.join(', ')}]`

@@ -70,14 +70,14 @@ const validateCreateReview = (req, res, next) => {
 };
 
 const validateCreateAssignment = (req, res, next) => {
-  const { title, instructions, dueAt } = req.body;
+  const { title, instructions, dueAt, maxScore, passingScore, status } = req.body;
   if (!title || typeof title !== 'string' || title.trim().length === 0) {
     return res.status(400).json({
       success: false,
       message: 'Assignment title is required'
     });
   }
-  if (!instructions || typeof instructions !== 'string') {
+  if (!instructions || typeof instructions !== 'string' || instructions.trim().length === 0) {
     return res.status(400).json({
       success: false,
       message: 'Assignment instructions are required'
@@ -87,6 +87,31 @@ const validateCreateAssignment = (req, res, next) => {
     return res.status(400).json({
       success: false,
       message: 'A valid due date (dueAt) is required'
+    });
+  }
+  if (maxScore !== undefined && maxScore !== null && maxScore !== '') {
+    const parsedMax = Number(maxScore);
+    if (!Number.isFinite(parsedMax) || parsedMax < 1) {
+      return res.status(400).json({
+        success: false,
+        message: 'Maximum marks (maxScore) must be a positive number'
+      });
+    }
+  }
+  if (passingScore !== undefined && passingScore !== null && passingScore !== '') {
+    const parsedPass = Number(passingScore);
+    const effectiveMax = maxScore !== undefined && maxScore !== '' ? Number(maxScore) : 100;
+    if (!Number.isFinite(parsedPass) || parsedPass < 0 || parsedPass > effectiveMax) {
+      return res.status(400).json({
+        success: false,
+        message: 'Passing marks must be between 0 and maximum marks'
+      });
+    }
+  }
+  if (status && !['draft', 'published'].includes(String(status).toLowerCase())) {
+    return res.status(400).json({
+      success: false,
+      message: "Status must be 'draft' or 'published'"
     });
   }
   next();

@@ -6,9 +6,20 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
+    "seed": "node src/scripts/seedDevData.js",
+    "seed:coding": "node src/scripts/seedCodingProblems.js",
+    "bootstrap:owner": "node src/scripts/bootstrapPlatformOwner.js",
     "test": "node --test tests/*.test.js",
     "test:identity": "node --test tests/identity.test.js",
-    "test:learning": "node --test tests/learning.test.js"
+    "test:rbac": "node --test tests/rbac.test.js",
+    "test:oauth": "node --test tests/oauth.test.js",
+    "test:smtp": "node --test tests/smtpOtp.test.js",
+    "test:admin": "node --test tests/adminAudit.test.js",
+    "test:admin-platform": "node --test tests/adminPlatform.test.js",
+    "test:learning": "node --test tests/learning.test.js",
+    "test:quota": "node --test tests/codingQuota.test.js",
+    "test:coding": "node --test tests/coding.test.js",
+    "test:coding-bank": "node --test tests/codingProblemBank.test.js"
   },
   "keywords": [],
   "author": "",
@@ -21,7 +32,8 @@
     "express": "^5.2.1",
     "express-rate-limit": "^8.7.1",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^9.11.0"
+    "mongoose": "^9.11.0",
+    "nodemailer": "^10.6.1"
   },
   "devDependencies": {
     "nodemon": "^3.1.14",

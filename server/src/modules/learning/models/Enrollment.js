@@ -19,6 +19,12 @@ const enrollmentSchema = new mongoose.Schema(
       ref: 'Institution',
       default: null
     },
+    batch: {
+      type: String,
+      trim: true,
+      maxlength: 100,
+      default: ''
+    },
     status: {
       type: String,
       enum: ['active', 'completed', 'dropped'],
