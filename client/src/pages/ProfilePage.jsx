@@ -22,7 +22,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useRole } from '../hooks/useRole';
 import { userAPI } from '../services/api';
-import { formatDate, formatRoleLabel, resolveDisplayRole } from '../utils/formatters';
+import { formatDate, formatRoleLabel, getUserInitials, resolveDisplayRole } from '../utils/formatters';
 import CodingProfilesSection from '../components/profile/CodingProfilesSection';
 import StatusBadge from '../components/ui/StatusBadge';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
@@ -34,15 +34,6 @@ const TABS = [
   { id: 'preferences', label: 'Account Preferences', icon: SlidersHorizontal },
   { id: 'security', label: 'Security & Sessions', icon: Shield }
 ];
-
-const getInitials = (name = '', email = '') => {
-  const source = (name || email || 'U').trim();
-  const parts = source.split(/\s+/);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  }
-  return source.slice(0, 2).toUpperCase();
-};
 
 const ProfilePage = () => {
   const {
@@ -253,8 +244,8 @@ const ProfilePage = () => {
                 alt={user.name || 'User'}
                 style={{ width: '100%', height: '100%', borderRadius: 'inherit', objectFit: 'cover' }}
               />
-            ) : (
-              getInitials(user?.name, user?.email)
+              ) : (
+              getUserInitials(user?.name, user?.email)
             )}
           </div>
           <div style={{ minWidth: 0 }}>
@@ -274,8 +265,18 @@ const ProfilePage = () => {
             </div>
             <div className="so-profile-email-row">
               <span>{user?.email}</span>
-              {user?.createdAt && <span>• Member since {formatDate(user.createdAt)}</span>}
-              {codingCount !== null && <span>• {codingCount} coding profiles linked</span>}
+              {user?.createdAt && (
+                <>
+                  <span className="so-profile-meta-sep" aria-hidden="true">•</span>
+                  <span>Member since {formatDate(user.createdAt)}</span>
+                </>
+              )}
+              {codingCount !== null && (
+                <>
+                  <span className="so-profile-meta-sep" aria-hidden="true">•</span>
+                  <span>{codingCount} coding profiles linked</span>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -453,10 +454,12 @@ const ProfilePage = () => {
             ) : (
               <div>
                 {memberships.map((m) => {
-                  const instId = m.institutionId || m.institution?._id || m.institution?.id || m._id;
+                  const rawInst = m.institutionId;
+                  const instObj = rawInst && typeof rawInst === 'object' ? rawInst : m.institution;
+                  const instId = instObj?._id || instObj?.id || rawInst || m._id;
                   const instName =
                     m.institutionName ||
-                    m.institution?.name ||
+                    instObj?.name ||
                     rbac?.institutionScopes?.find((s) => String(s.institutionId) === String(instId))?.institutionName ||
                     'Institution Workspace';
                   const status = String(m.status || 'ACTIVE').toUpperCase();
@@ -566,6 +569,18 @@ const ProfilePage = () => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                 {institutionScopes.map((scope) => {
                   const selected = String(scope.institutionId) === String(activeInstitutionId);
+                  const matchedMem = memberships.find((m) => {
+                    const rawInst = m.institutionId;
+                    const id = (rawInst && typeof rawInst === 'object' ? rawInst._id || rawInst.id : rawInst) || m.institution?._id;
+                    return String(id) === String(scope.institutionId);
+                  });
+                  const scopeInstName =
+                    scope.institutionName ||
+                    matchedMem?.institution?.name ||
+                    (matchedMem?.institutionId && typeof matchedMem.institutionId === 'object'
+                      ? matchedMem.institutionId.name
+                      : '') ||
+                    'Institution Workspace';
                   return (
                     <label
                       key={scope.institutionId}
@@ -589,7 +604,7 @@ const ProfilePage = () => {
                           onChange={() => setActiveInstitutionId(scope.institutionId)}
                         />
                         <span style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>
-                          {scope.institutionName || 'Institution Workspace'}
+                          {scopeInstName}
                         </span>
                       </span>
                       <span className="status-badge status-neutral">{formatRoleLabel(scope.role)}</span>

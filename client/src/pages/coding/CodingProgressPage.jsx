@@ -163,6 +163,9 @@ const CodingProgressPage = () => {
             <div className="dash-stat-info">
               <span className="dash-stat-label">Total Submissions</span>
               <span className="dash-stat-number">{progress.totalSubmissions || 0}</span>
+              <span style={{ fontSize: '0.76rem', color: 'var(--color-text-muted)', marginTop: '0.2rem' }}>
+                Across all judge languages
+              </span>
             </div>
           </div>
 

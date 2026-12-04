@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useRole } from '../hooks/useRole';
 import { userAPI } from '../services/api';
-import { resolveDisplayRole } from '../utils/formatters';
+import { getUserInitials, resolveDisplayRole } from '../utils/formatters';
 import NotificationBell from './ui/NotificationBell';
 
 const ROUTE_CRUMBS = Object.freeze({
@@ -104,7 +104,7 @@ const TopNavbar = ({ onToggleSidebar = () => {} }) => {
   const currentCrumb =
     ROUTE_CRUMBS[segments[0]] || (segments[0] ? segments[0].replace(/-/g, ' ') : 'Workspace');
 
-  const userInitial = user?.name ? user.name.charAt(0).toUpperCase() : 'U';
+  const userInitial = getUserInitials(user?.name, user?.email);
   const showAvatar = Boolean(user?.avatarUrl && failedAvatarUrl !== user.avatarUrl);
   const displayRole = resolveDisplayRole({
     canonicalPlatformRole,

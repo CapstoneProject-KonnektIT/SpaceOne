@@ -16,21 +16,12 @@ import { useAuth } from '../context/AuthContext';
 import { useRole } from '../hooks/useRole';
 import { codingAPI, codingPlatformAPI, learningAPI, userAPI } from '../services/api';
 import { formatDisplayUrl, isSafeExternalUrl } from '../utils/codingProfileLinks';
-import { formatRoleLabel, resolveDisplayRole } from '../utils/formatters';
+import { formatRoleLabel, getUserInitials, resolveDisplayRole } from '../utils/formatters';
 import StatCard from '../components/ui/StatCard';
 import StatusBadge from '../components/ui/StatusBadge';
 import EmptyState from '../components/ui/EmptyState';
 import LoadingState from '../components/ui/LoadingState';
 import '../styles/recruitment.css';
-
-const getInitials = (name = '', email = '') => {
-  const source = (name || email || 'U').trim();
-  const parts = source.split(/\s+/);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  }
-  return source.slice(0, 2).toUpperCase();
-};
 
 const CareerPassportPage = () => {
   const { user, activeInstitutionId, updateProfile } = useAuth();
@@ -227,7 +218,7 @@ const CareerPassportPage = () => {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', fontSize: '0.84rem' }}>
-          <ShieldCheck size={16} style={{ color: 'var(--color-primary)' }} />
+          <ShieldCheck size={16} style={{ color: 'var(--color-primary)', flexShrink: 0 }} />
           <span>
             <strong>SpaceOne Career Passport</strong> — Live academic &amp; technical portfolio derived from your verified platform records.
           </span>
@@ -257,7 +248,7 @@ const CareerPassportPage = () => {
                   style={{ width: '100%', height: '100%', borderRadius: 'inherit', objectFit: 'cover' }}
                 />
               ) : (
-                getInitials(user.name, user.email)
+                getUserInitials(user.name, user.email)
               )}
             </div>
             <div style={{ minWidth: 0 }}>

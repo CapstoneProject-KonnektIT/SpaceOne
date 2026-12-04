@@ -1,5 +1,5 @@
 /* ============================================================================
-   SpaceOne Unified Design System Tokens (Stitch Indigo + Charcoal Specification)
+   SpaceOne Unified Design System Tokens (Obsidian Dark + Electric Blue)
    ============================================================================ */
 
 :root,
@@ -9,40 +9,52 @@
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, Menlo, monospace;
 
   /* Brand & Accent */
-  --color-primary: #4f46e5;
-  --color-primary-hover: #4338ca;
+  --color-primary: #2e96ff;
+  --color-primary-hover: #1a7ee6;
+  --color-primary-accent: #1d64d8;
   --color-primary-ink: #ffffff;
-  --color-primary-light: #eef2ff;
-  --color-primary-subtle: rgba(79, 70, 229, 0.08);
+  --color-primary-light: rgba(46, 150, 255, 0.12);
+  --color-primary-subtle: rgba(46, 150, 255, 0.08);
+
+  /* High-Contrast Primary CTA Tokens */
+  --btn-primary-bg: #121317;
+  --btn-primary-hover: #24262e;
+  --btn-primary-ink: #ffffff;
+  --btn-primary-border: #121317;
 
   --color-secondary: #475569;
-  --color-secondary-hover: #1e293b;
-  --color-secondary-light: #f1f3ff;
+  --color-secondary-hover: #0f172a;
+  --color-secondary-light: #f1f4f9;
 
   --color-accent-warm: #d97706;
   --color-accent-warm-bg: #fef3c7;
 
   /* Surfaces & Shell */
-  --color-bg: #f9f9ff;
-  --color-bg-secondary: #f1f3ff;
+  --color-bg: #f8f9fc;
+  --color-bg-deep: #eef1f7;
+  --color-bg-secondary: #f1f4f9;
   --color-card: #ffffff;
   --color-surface-elevated: #ffffff;
-  --color-surface-subtle: #f4f6fa;
-  --color-surface-hover: #eef1f8;
-  --color-card-border: #e2e8f0;
-  --color-border: #e2e8f0;
-  --color-border-subtle: #eef2f6;
+  --color-surface-subtle: #f3f5f9;
+  --color-surface-hover: #eaedf4;
+  --color-card-border: #e2e6ef;
+  --color-border: #e2e6ef;
+  --color-border-subtle: #edf0f6;
+
+  /* Frosted Header Glass */
+  --header-glass-bg: rgba(248, 249, 252, 0.78);
+  --header-glass-border: rgba(18, 19, 23, 0.08);
 
   /* Sidebar */
   --color-sidebar: #ffffff;
-  --color-sidebar-hover: #f4f6fa;
-  --color-sidebar-active: #eef2ff;
-  --color-sidebar-border: #e2e8f0;
+  --color-sidebar-hover: #f3f5f9;
+  --color-sidebar-active: #eef4ff;
+  --color-sidebar-border: #e2e6ef;
   --color-sidebar-text: #475569;
-  --color-sidebar-text-active: #4f46e5;
+  --color-sidebar-text-active: #1a7ee6;
 
   /* Ink / Text */
-  --color-text-primary: #0f172a;
+  --color-text-primary: #121317;
   --color-text-secondary: #475569;
   --color-text-muted: #64748b;
 
@@ -86,15 +98,15 @@
   --border: var(--color-border);
   --accent: var(--color-primary);
   --accent-bg: var(--color-primary-subtle);
-  --accent-border: rgba(79, 70, 229, 0.35);
+  --accent-border: rgba(46, 150, 255, 0.35);
   --sans: var(--font-sans);
   --heading: var(--font-sans);
   --mono: var(--font-mono);
 
   /* Layout Dimensions & Spacing */
-  --sidebar-width: 240px;
+  --sidebar-width: 244px;
   --sidebar-collapsed: 64px;
-  --topbar-height: 56px;
+  --topbar-height: 60px;
   --container-max: 1440px;
   --space-1: 4px;
   --space-2: 8px;
@@ -107,90 +119,105 @@
   /* Elevation */
   --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
   --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-card-hover: 0 6px 16px rgba(15, 23, 42, 0.08);
-  --shadow-dropdown: 0 10px 25px rgba(15, 23, 42, 0.1), 0 2px 6px rgba(15, 23, 42, 0.05);
-  --shadow-lg: 0 20px 25px -5px rgba(15, 23, 42, 0.1), 0 8px 10px -6px rgba(15, 23, 42, 0.05);
+  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.04);
+  --shadow-card-hover: 0 8px 20px rgba(15, 23, 42, 0.08);
+  --shadow-dropdown: 0 12px 28px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.05);
+  --shadow-lg: 0 20px 30px -8px rgba(15, 23, 42, 0.12);
 
   /* Radii */
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
   --radius-full: 9999px;
 
   /* Focus & Motion */
-  --focus-ring: 0 0 0 3px rgba(79, 70, 229, 0.2);
-  --transition-fast: 150ms cubic-bezier(0.2, 0, 0, 1);
-  --transition-normal: 200ms cubic-bezier(0.2, 0, 0, 1);
+  --focus-ring: 0 0 0 3px rgba(46, 150, 255, 0.25);
+  --transition-fast: 160ms cubic-bezier(0.2, 0, 0, 1);
+  --transition-normal: 220ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 :root[data-theme='dark'],
 html.dark {
-  --color-primary: #6366f1;
-  --color-primary-hover: #4f46e5;
+  --color-primary: #2e96ff;
+  --color-primary-hover: #5aaeff;
+  --color-primary-accent: #87a9ff;
   --color-primary-ink: #ffffff;
-  --color-primary-light: rgba(99, 102, 241, 0.16);
-  --color-primary-subtle: rgba(99, 102, 241, 0.14);
+  --color-primary-light: rgba(46, 150, 255, 0.14);
+  --color-primary-subtle: rgba(135, 169, 255, 0.12);
 
-  --color-secondary: #adbac7;
-  --color-secondary-hover: #f0f6fc;
-  --color-secondary-light: #22272e;
+  /* High-Contrast Primary CTA Tokens (Crisp White on Obsidian) */
+  --btn-primary-bg: #ffffff;
+  --btn-primary-hover: #e6eaf0;
+  --btn-primary-ink: #0e0f12;
+  --btn-primary-border: #ffffff;
+
+  --color-secondary: #cdd4dc;
+  --color-secondary-hover: #ffffff;
+  --color-secondary-light: #212226;
 
   --color-accent-warm: #e6d5b8;
   --color-accent-warm-bg: rgba(230, 213, 184, 0.12);
 
-  --color-bg: #0d1117;
-  --color-bg-secondary: #161b22;
-  --color-card: #1c2128;
-  --color-surface-elevated: #22272e;
-  --color-surface-subtle: #161b22;
-  --color-surface-hover: #262c36;
-  --color-card-border: #30363d;
-  --color-border: #30363d;
-  --color-border-subtle: #262b33;
+  /* Obsidian Surfaces */
+  --color-bg: #121317;
+  --color-bg-deep: #000000;
+  --color-bg-secondary: #18191d;
+  --color-card: #18191d;
+  --color-surface-elevated: #212226;
+  --color-surface-subtle: #1a1b1f;
+  --color-surface-hover: #27282d;
+  --color-card-border: #2f3034;
+  --color-border: #2f3034;
+  --color-border-subtle: rgba(255, 255, 255, 0.08);
 
-  --color-sidebar: #161b22;
-  --color-sidebar-hover: #22272e;
-  --color-sidebar-active: rgba(99, 102, 241, 0.18);
-  --color-sidebar-border: #30363d;
-  --color-sidebar-text: #adbac7;
-  --color-sidebar-text-active: #a5b4fc;
+  /* Frosted Header Glass */
+  --header-glass-bg: rgba(18, 19, 23, 0.7);
+  --header-glass-border: rgba(255, 255, 255, 0.08);
 
-  --color-text-primary: #f0f6fc;
-  --color-text-secondary: #adbac7;
-  --color-text-muted: #768390;
+  /* Obsidian Sidebar */
+  --color-sidebar: #121317;
+  --color-sidebar-hover: #1e1f24;
+  --color-sidebar-active: #212226;
+  --color-sidebar-border: rgba(255, 255, 255, 0.08);
+  --color-sidebar-text: #b2bbc5;
+  --color-sidebar-text-active: #ffffff;
+
+  /* Ink */
+  --color-text-primary: #ffffff;
+  --color-text-secondary: #cdd4dc;
+  --color-text-muted: #9299a2;
 
   --color-success: #3fb950;
   --color-success-bar: #3fb950;
-  --color-success-bg: rgba(63, 185, 80, 0.15);
-  --color-success-border: rgba(63, 185, 80, 0.3);
+  --color-success-bg: rgba(63, 185, 80, 0.14);
+  --color-success-border: rgba(63, 185, 80, 0.28);
 
   --color-warning: #d29922;
   --color-warning-bar: #d29922;
-  --color-warning-bg: rgba(210, 153, 34, 0.15);
-  --color-warning-border: rgba(210, 153, 34, 0.3);
+  --color-warning-bg: rgba(210, 153, 34, 0.14);
+  --color-warning-border: rgba(210, 153, 34, 0.28);
 
   --color-error: #f85149;
   --color-danger-btn-bg: #da3633;
   --color-danger-btn-ink: #ffffff;
-  --color-error-bg: rgba(248, 81, 73, 0.15);
-  --color-error-border: rgba(248, 81, 73, 0.3);
+  --color-error-bg: rgba(248, 81, 73, 0.14);
+  --color-error-border: rgba(248, 81, 73, 0.28);
 
-  --color-info: #58a6ff;
-  --color-info-bg: rgba(88, 166, 255, 0.15);
-  --color-info-border: rgba(88, 166, 255, 0.3);
+  --color-info: #87a9ff;
+  --color-info-bg: rgba(46, 150, 255, 0.14);
+  --color-info-border: rgba(46, 150, 255, 0.3);
 
-  --bg-input: #0d1117;
-  --code-bg: #161b22;
-  --accent-border: rgba(99, 102, 241, 0.45);
+  --bg-input: #121317;
+  --code-bg: #1e1f23;
+  --accent-border: rgba(46, 150, 255, 0.45);
 
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.4);
-  --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.35);
-  --shadow-card-hover: 0 8px 20px rgba(0, 0, 0, 0.48);
-  --shadow-dropdown: 0 12px 28px rgba(0, 0, 0, 0.55);
-  --shadow-lg: 0 16px 32px rgba(0, 0, 0, 0.55);
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.42);
+  --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.28);
+  --shadow-card-hover: 0 12px 32px rgba(0, 0, 0, 0.5);
+  --shadow-dropdown: 0 16px 36px rgba(0, 0, 0, 0.65);
+  --shadow-lg: 0 20px 40px rgba(0, 0, 0, 0.65);
 
-  --focus-ring: 0 0 0 3px rgba(99, 102, 241, 0.28);
+  --focus-ring: 0 0 0 3px rgba(46, 150, 255, 0.28);
 }

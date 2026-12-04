@@ -186,6 +186,31 @@ export const formatDate = (val) => {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 };
 
+const HONORIFIC_PREFIXES = new Set(['dr', 'dr.', 'prof', 'prof.', 'mr', 'mr.', 'mrs', 'mrs.', 'ms', 'ms.']);
+
+export const getUserInitials = (name = '', email = '') => {
+  const source = String(name || email || 'U').trim();
+  const rawParts = source.split(/\s+/).filter(Boolean);
+  const parts =
+    rawParts.length > 1 && HONORIFIC_PREFIXES.has(rawParts[0].toLowerCase())
+      ? rawParts.slice(1)
+      : rawParts;
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  return (parts[0] || source).slice(0, 2).toUpperCase();
+};
+
+export const getWelcomeName = (name = '') => {
+  const clean = String(name || '').trim();
+  if (!clean) return 'Developer';
+  const parts = clean.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2 && HONORIFIC_PREFIXES.has(parts[0].toLowerCase())) {
+    return `${parts[0]} ${parts[1]}`;
+  }
+  return parts[0];
+};
+
 export const isObjectIdLike = (value) => /^[a-f0-9]{24}$/i.test(String(value || '').trim());
 
 /**

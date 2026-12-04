@@ -93,10 +93,17 @@
   flex-direction: column;
   justify-content: space-between;
   gap: 0.85rem;
-  padding: 1.1rem;
+  padding: 1.25rem;
   border-radius: var(--radius-lg);
   background: var(--color-card);
   border: 1px solid var(--color-border);
+  transition: border-color 200ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+}
+
+.rec-candidate-card:hover {
+  border-color: rgba(46, 150, 255, 0.45);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-card-hover);
 }
 
 .rec-candidate-head {

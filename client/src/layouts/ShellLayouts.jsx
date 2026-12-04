@@ -45,6 +45,9 @@ export const PublicLayout = () => {
             <Link to="/exams" className="so-public-nav-link">
               Assessments
             </Link>
+            <Link to="/intelligence" className="so-public-nav-link">
+              Intelligence
+            </Link>
           </nav>
         </div>
 
@@ -89,6 +92,9 @@ export const PublicLayout = () => {
           <Link to="/exams" className="so-public-mobile-link" onClick={() => setMobileMenuOpen(false)}>
             Assessments
           </Link>
+          <Link to="/intelligence" className="so-public-mobile-link" onClick={() => setMobileMenuOpen(false)}>
+            Intelligence
+          </Link>
           <div className="so-public-mobile-ctas">
             {user ? (
               <Link to="/dashboard" className="btn btn-primary" onClick={() => setMobileMenuOpen(false)}>
@@ -116,21 +122,60 @@ export const PublicLayout = () => {
 };
 
 /**
- * Clean distraction-free Authentication shell (minimal header, no sidebar/search).
+ * Split-screen Authentication shell: Left video showcase stage, Right sign-in card (no overlap).
  */
-export const AuthLayout = () => (
-  <div className="so-auth-shell">
-    <header className="so-auth-header">
-      <Link to="/" style={{ textDecoration: 'none' }}>
-        <BrandMark size={26} />
-      </Link>
-      <ThemeToggleButton />
-    </header>
-    <main className="so-auth-main">
-      <Outlet />
-    </main>
-  </div>
-);
+export const AuthLayout = () => {
+  const { isDark } = useTheme();
+
+  return (
+    <div className="so-auth-shell so-auth-split">
+      {/* Left Side: Adaptive Uncropped 16:9 Video Box */}
+      <aside className="so-auth-media-pane" aria-label="SpaceOne visual showcase">
+        <div className="so-auth-media-top">
+          <Link to="/" className="so-auth-media-brand" style={{ textDecoration: 'none' }}>
+            <BrandMark size={28} />
+          </Link>
+        </div>
+
+        <div className="so-auth-video-box">
+          <video
+            key={isDark ? 'auth-dark' : 'auth-light'}
+            className="so-auth-bg-video"
+            src={isDark ? '/hero-coding-dark.mp4' : '/hero-coding-light.mp4'}
+            autoPlay
+            muted
+            loop
+            playsInline
+            preload="auto"
+          />
+        </div>
+
+        <div className="so-auth-media-foot">
+          <span>Interactive Coding Arena</span>
+          <span>•</span>
+          <span>Course Studio</span>
+          <span>•</span>
+          <span>Verified Career Passport</span>
+        </div>
+      </aside>
+
+      {/* Right Side: Clean Form Card Surface */}
+      <div className="so-auth-form-pane">
+        <header className="so-auth-header">
+          <Link to="/" className="so-auth-mobile-brand" style={{ textDecoration: 'none' }}>
+            <BrandMark size={26} />
+          </Link>
+          <div style={{ marginLeft: 'auto' }}>
+            <ThemeToggleButton />
+          </div>
+        </header>
+        <main className="so-auth-main">
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  );
+};
 
 /**
  * Distraction-free Focus Player shell for Course Player & Timed Exam Player (no left sidebar).

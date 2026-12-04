@@ -204,6 +204,7 @@ const CareerVisibilityPage = () => {
             </div>
             <input
               type="checkbox"
+              aria-label="Opportunity Match Notifications"
               checked={Boolean(visibility?.opportunityNotificationsEnabled)}
               onChange={(e) =>
                 setVisibility((v) => ({

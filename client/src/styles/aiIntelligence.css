@@ -2,7 +2,7 @@
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
-  max-width: 1080px;
+  max-width: 1260px;
 }
 
 .ai-header-bar {
@@ -25,53 +25,55 @@
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  padding: 0.46rem 0.85rem;
-  border-radius: 999px;
+  padding: 0.48rem 0.92rem;
+  border-radius: 12px;
   border: 1px solid var(--color-border);
   background: var(--color-surface);
   color: var(--color-text-secondary);
   font-size: 0.84rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease, transform 180ms ease;
 }
 
 .ai-tab-pill:hover {
   border-color: var(--color-primary);
   color: var(--color-text-primary);
+  transform: translateY(-1px);
 }
 
 .ai-tab-pill.active {
-  background: var(--color-primary);
-  border-color: var(--color-primary);
-  color: #ffffff;
+  background: var(--btn-primary-bg);
+  border-color: var(--btn-primary-border);
+  color: var(--btn-primary-ink);
 }
 
 .ai-action-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 0.65rem;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.75rem;
 }
 
 .ai-action-btn {
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  padding: 0.75rem 0.9rem;
-  border-radius: 10px;
+  padding: 0.85rem 1rem;
+  border-radius: 14px;
   border: 1px solid var(--color-border);
-  background: var(--color-surface);
+  background: var(--color-card);
   color: var(--color-text-primary);
   font-size: 0.86rem;
   font-weight: 600;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  transition: border-color 180ms ease, background-color 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ai-action-btn:hover {
-  border-color: var(--color-primary);
-  background: var(--color-surface-subtle);
+  border-color: rgba(46, 150, 255, 0.5);
+  background: var(--color-surface-elevated);
+  transform: translateY(-2px);
 }
 
 .ai-action-btn.active {

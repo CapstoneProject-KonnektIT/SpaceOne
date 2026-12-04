@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
@@ -6,6 +7,7 @@ import AdminLayout from './layouts/AdminLayout';
 import RecruiterLayout from './layouts/RecruiterLayout';
 import { AuthLayout, FocusLayout, PublicLayout } from './layouts/ShellLayouts';
 import ProtectedRoute from './components/ProtectedRoute';
+import LoadingState from './components/ui/LoadingState';
 import { PERMISSIONS } from './constants/rbac';
 import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
@@ -13,74 +15,75 @@ import RegisterPage from './pages/RegisterPage';
 import VerifyEmailPage from './pages/VerifyEmailPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
-import ProfilePage from './pages/ProfilePage';
-import DashboardPage from './pages/DashboardPage';
 import OAuthCallbackPage from './pages/OAuthCallbackPage';
 import ForbiddenPage from './pages/ForbiddenPage';
 import UnauthorizedPage from './pages/UnauthorizedPage';
 
-// Platform Administration Center Pages
-import AdminOverviewPage from './pages/admin/AdminOverviewPage';
-import AdminUsersPage from './pages/admin/AdminUsersPage';
-import AdminUserDetailPage from './pages/admin/AdminUserDetailPage';
-import AdminRolesPage from './pages/admin/AdminRolesPage';
-import AdminPermissionsPage from './pages/admin/AdminPermissionsPage';
-import AdminInstitutionsPage from './pages/admin/AdminInstitutionsPage';
-import AdminInstitutionDetailPage from './pages/admin/AdminInstitutionDetailPage';
-import AdminMembershipsPage from './pages/admin/AdminMembershipsPage';
-import AdminDocumentsPage from './pages/admin/AdminDocumentsPage';
-import AdminRecruitmentPage from './pages/admin/AdminRecruitmentPage';
-import {
-  AdminLearningPage,
-  AdminAssessmentsPage,
-  AdminCodingPage,
-  AdminCodingQuotaPage,
-  AdminCommunityPage,
-  AdminHackathonsPage
-} from './pages/admin/AdminModulesPages';
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 
-// Recruitment & Talent Marketplace Pages
-import RecruiterOnboardingPage from './pages/recruitment/RecruiterOnboardingPage';
-import RecruiterOverviewPage from './pages/recruitment/RecruiterOverviewPage';
-import RecruiterTalentSearchPage from './pages/recruitment/RecruiterTalentSearchPage';
-import RecruiterCandidateProfilePage from './pages/recruitment/RecruiterCandidateProfilePage';
-import RecruiterSavedCandidatesPage from './pages/recruitment/RecruiterSavedCandidatesPage';
-import RecruiterOpportunitiesPage from './pages/recruitment/RecruiterOpportunitiesPage';
-import RecruiterApplicationsPage from './pages/recruitment/RecruiterApplicationsPage';
-import RecruiterPipelinePage from './pages/recruitment/RecruiterPipelinePage';
-import RecruiterAiSearchPage from './pages/recruitment/RecruiterAiSearchPage';
-import RecruiterOrganizationPage from './pages/recruitment/RecruiterOrganizationPage';
-import RecruiterSettingsPage from './pages/recruitment/RecruiterSettingsPage';
-import CareerOpportunitiesPage from './pages/recruitment/CareerOpportunitiesPage';
-import MyApplicationsPage from './pages/recruitment/MyApplicationsPage';
-import RecruiterInvitationsPage from './pages/recruitment/RecruiterInvitationsPage';
-import CareerVisibilityPage from './pages/recruitment/CareerVisibilityPage';
-import { AdminSecurityPage, AdminSessionsPage } from './pages/admin/AdminSecurityPages';
-import AdminAuditLogsPage from './pages/admin/AdminAuditLogsPage';
-import { AdminIntegrationsPage, AdminSettingsPage } from './pages/admin/AdminConfigPages';
-import AdminAiUsagePage from './pages/admin/AdminAiUsagePage';
-import SpaceOneIntelligencePage from './pages/ai/SpaceOneIntelligencePage';
+// Platform Administration Center Pages (Code-Split)
+const AdminOverviewPage = lazy(() => import('./pages/admin/AdminOverviewPage'));
+const AdminUsersPage = lazy(() => import('./pages/admin/AdminUsersPage'));
+const AdminUserDetailPage = lazy(() => import('./pages/admin/AdminUserDetailPage'));
+const AdminRolesPage = lazy(() => import('./pages/admin/AdminRolesPage'));
+const AdminPermissionsPage = lazy(() => import('./pages/admin/AdminPermissionsPage'));
+const AdminInstitutionsPage = lazy(() => import('./pages/admin/AdminInstitutionsPage'));
+const AdminInstitutionDetailPage = lazy(() => import('./pages/admin/AdminInstitutionDetailPage'));
+const AdminMembershipsPage = lazy(() => import('./pages/admin/AdminMembershipsPage'));
+const AdminDocumentsPage = lazy(() => import('./pages/admin/AdminDocumentsPage'));
+const AdminRecruitmentPage = lazy(() => import('./pages/admin/AdminRecruitmentPage'));
+const AdminLearningPage = lazy(() => import('./pages/admin/AdminModulesPages').then((m) => ({ default: m.AdminLearningPage })));
+const AdminAssessmentsPage = lazy(() => import('./pages/admin/AdminModulesPages').then((m) => ({ default: m.AdminAssessmentsPage })));
+const AdminCodingPage = lazy(() => import('./pages/admin/AdminModulesPages').then((m) => ({ default: m.AdminCodingPage })));
+const AdminCodingQuotaPage = lazy(() => import('./pages/admin/AdminModulesPages').then((m) => ({ default: m.AdminCodingQuotaPage })));
+const AdminCommunityPage = lazy(() => import('./pages/admin/AdminModulesPages').then((m) => ({ default: m.AdminCommunityPage })));
+const AdminHackathonsPage = lazy(() => import('./pages/admin/AdminModulesPages').then((m) => ({ default: m.AdminHackathonsPage })));
 
-// Module 2: Learning & Assessment Pages
-import CoursesPage from './pages/learning/CoursesPage';
-import CourseDetailPage from './pages/learning/CourseDetailPage';
-import CoursePlayerPage from './pages/learning/CoursePlayerPage';
-import CourseBuilderPage from './pages/learning/CourseBuilderPage';
-import AssignmentDetailPage from './pages/learning/AssignmentDetailPage';
-import AssignmentCreatePage from './pages/learning/AssignmentCreatePage';
-import ExamsListPage from './pages/learning/ExamsListPage';
-import ExamPlayerPage from './pages/learning/ExamPlayerPage';
+// Recruitment & Talent Marketplace Pages (Code-Split)
+const RecruiterOnboardingPage = lazy(() => import('./pages/recruitment/RecruiterOnboardingPage'));
+const RecruiterOverviewPage = lazy(() => import('./pages/recruitment/RecruiterOverviewPage'));
+const RecruiterTalentSearchPage = lazy(() => import('./pages/recruitment/RecruiterTalentSearchPage'));
+const RecruiterCandidateProfilePage = lazy(() => import('./pages/recruitment/RecruiterCandidateProfilePage'));
+const RecruiterSavedCandidatesPage = lazy(() => import('./pages/recruitment/RecruiterSavedCandidatesPage'));
+const RecruiterOpportunitiesPage = lazy(() => import('./pages/recruitment/RecruiterOpportunitiesPage'));
+const RecruiterApplicationsPage = lazy(() => import('./pages/recruitment/RecruiterApplicationsPage'));
+const RecruiterPipelinePage = lazy(() => import('./pages/recruitment/RecruiterPipelinePage'));
+const RecruiterAiSearchPage = lazy(() => import('./pages/recruitment/RecruiterAiSearchPage'));
+const RecruiterOrganizationPage = lazy(() => import('./pages/recruitment/RecruiterOrganizationPage'));
+const RecruiterSettingsPage = lazy(() => import('./pages/recruitment/RecruiterSettingsPage'));
+const CareerOpportunitiesPage = lazy(() => import('./pages/recruitment/CareerOpportunitiesPage'));
+const MyApplicationsPage = lazy(() => import('./pages/recruitment/MyApplicationsPage'));
+const RecruiterInvitationsPage = lazy(() => import('./pages/recruitment/RecruiterInvitationsPage'));
+const CareerVisibilityPage = lazy(() => import('./pages/recruitment/CareerVisibilityPage'));
+const AdminSecurityPage = lazy(() => import('./pages/admin/AdminSecurityPages').then((m) => ({ default: m.AdminSecurityPage })));
+const AdminSessionsPage = lazy(() => import('./pages/admin/AdminSecurityPages').then((m) => ({ default: m.AdminSessionsPage })));
+const AdminAuditLogsPage = lazy(() => import('./pages/admin/AdminAuditLogsPage'));
+const AdminIntegrationsPage = lazy(() => import('./pages/admin/AdminConfigPages').then((m) => ({ default: m.AdminIntegrationsPage })));
+const AdminSettingsPage = lazy(() => import('./pages/admin/AdminConfigPages').then((m) => ({ default: m.AdminSettingsPage })));
+const AdminAiUsagePage = lazy(() => import('./pages/admin/AdminAiUsagePage'));
+const SpaceOneIntelligencePage = lazy(() => import('./pages/ai/SpaceOneIntelligencePage'));
 
-// Module 3: Coding & Competitive Programming Pages
-import ProblemsPage from './pages/coding/ProblemsPage';
-import ProblemWorkspacePage from './pages/coding/ProblemWorkspacePage';
-import ProblemBuilderPage from './pages/coding/ProblemBuilderPage';
-import CodingProgressPage from './pages/coding/CodingProgressPage';
+// Module 2: Learning & Assessment Pages (Code-Split)
+const CoursesPage = lazy(() => import('./pages/learning/CoursesPage'));
+const CourseDetailPage = lazy(() => import('./pages/learning/CourseDetailPage'));
+const CoursePlayerPage = lazy(() => import('./pages/learning/CoursePlayerPage'));
+const CourseBuilderPage = lazy(() => import('./pages/learning/CourseBuilderPage'));
+const AssignmentDetailPage = lazy(() => import('./pages/learning/AssignmentDetailPage'));
+const AssignmentCreatePage = lazy(() => import('./pages/learning/AssignmentCreatePage'));
+const ExamsListPage = lazy(() => import('./pages/learning/ExamsListPage'));
+const ExamPlayerPage = lazy(() => import('./pages/learning/ExamPlayerPage'));
 
-// Modules 4, 5, 6: Future Capabilities & Career Passport
-import HackathonsPage from './pages/HackathonsPage';
-import CommunityPage from './pages/CommunityPage';
-import CareerPassportPage from './pages/CareerPassportPage';
+// Module 3: Coding & Competitive Programming Pages (Code-Split)
+const ProblemsPage = lazy(() => import('./pages/coding/ProblemsPage'));
+const ProblemWorkspacePage = lazy(() => import('./pages/coding/ProblemWorkspacePage'));
+const ProblemBuilderPage = lazy(() => import('./pages/coding/ProblemBuilderPage'));
+const CodingProgressPage = lazy(() => import('./pages/coding/CodingProgressPage'));
+
+// Modules 4, 5, 6: Future Capabilities & Career Passport (Code-Split)
+const HackathonsPage = lazy(() => import('./pages/HackathonsPage'));
+const CommunityPage = lazy(() => import('./pages/CommunityPage'));
+const CareerPassportPage = lazy(() => import('./pages/CareerPassportPage'));
 
 import './App.css';
 import './styles/designSystem.css';
@@ -100,7 +103,14 @@ function App() {
     <ThemeProvider>
       <BrowserRouter>
         <AuthProvider>
-          <Routes>
+          <Suspense
+            fallback={
+              <div className="page-container" style={{ paddingTop: '2.5rem' }}>
+                <LoadingState label="Loading workspace..." rows={4} />
+              </div>
+            }
+          >
+            <Routes>
             {/* 1. Public Marketing Shell */}
             <Route element={<PublicLayout />}>
               <Route path="/" element={<HomePage />} />
@@ -320,7 +330,8 @@ function App() {
 
             {/* Fallback */}
             <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+            </Routes>
+          </Suspense>
         </AuthProvider>
       </BrowserRouter>
     </ThemeProvider>

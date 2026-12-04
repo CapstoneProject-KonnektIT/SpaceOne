@@ -1,11 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
-export const THEME_STORAGE_KEY = 'spaceone-theme';
+export const THEME_STORAGE_KEY = 'spaceone-theme-v2';
 
-const normalizeTheme = (value) => (value === 'dark' ? 'dark' : 'light');
+const normalizeTheme = (value) => (value === 'light' ? 'light' : 'dark');
 
 const readStoredTheme = () => {
-  if (typeof window === 'undefined') return 'light';
+  if (typeof window === 'undefined') return 'dark';
   try {
     const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
     if (saved === 'dark' || saved === 'light') {
@@ -14,7 +14,7 @@ const readStoredTheme = () => {
   } catch {
     // Ignore storage restriction errors
   }
-  return 'light';
+  return 'dark';
 };
 
 const applyThemeToDocument = (theme) => {

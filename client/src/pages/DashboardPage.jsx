@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   BookOpen,
   Code2,
@@ -13,20 +13,22 @@ import {
   Layers,
   Clock,
   CheckCircle2,
-  PlayCircle
+  PlayCircle,
+  Sparkles
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useRole } from '../hooks/useRole';
 import { usePermission } from '../hooks/usePermission';
 import { INSTITUTION_ROLES, PERMISSIONS } from '../constants/rbac';
 import { learningAPI, userAPI, codingAPI } from '../services/api';
-import { formatDate, formatStatusLabel, resolveDisplayRole } from '../utils/formatters';
+import { formatDate, formatStatusLabel, getWelcomeName, resolveDisplayRole } from '../utils/formatters';
 import StatCard from '../components/ui/StatCard';
 import StatusBadge from '../components/ui/StatusBadge';
 import EmptyState from '../components/ui/EmptyState';
 import LoadingState from '../components/ui/LoadingState';
 
 const DashboardPage = () => {
+  const navigate = useNavigate();
   const { user, activeInstitutionId } = useAuth();
   const {
     accountType,
@@ -61,6 +63,13 @@ const DashboardPage = () => {
   const [exams, setExams] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [aiPrompt, setAiPrompt] = useState('');
+
+  const handleQuickPromptSubmit = (e) => {
+    e.preventDefault();
+    const q = aiPrompt.trim();
+    navigate(q ? `/intelligence?prompt=${encodeURIComponent(q)}` : '/intelligence');
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -222,7 +231,7 @@ const DashboardPage = () => {
     activeInstitutionId
   });
 
-  const firstName = (user?.name || 'Developer').split(' ')[0];
+  const firstName = getWelcomeName(user?.name);
 
   return (
     <div className="dash-container">
@@ -496,6 +505,36 @@ const DashboardPage = () => {
       ) : (
         /* ================= STUDENT / LEARNER WORKSPACE ================= */
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          <section className="so-dash-ai-bar" aria-label="SpaceOne Intelligence quick prompt">
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+              <span className="so-stat-icon" style={{ width: 38, height: 38, borderRadius: 12 }} aria-hidden="true">
+                <Sparkles size={18} />
+              </span>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: '0.95rem', color: 'var(--color-text-primary)' }}>
+                  Ask SpaceOne Intelligence
+                </div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>
+                  Generate a study plan, walk through an algorithm, or prepare for an exam.
+                </div>
+              </div>
+            </div>
+            <form className="so-dash-ai-form" onSubmit={handleQuickPromptSubmit}>
+              <input
+                type="text"
+                className="so-dash-ai-input"
+                placeholder="Ask a question or describe what you're practicing..."
+                value={aiPrompt}
+                onChange={(e) => setAiPrompt(e.target.value)}
+                aria-label="Prompt SpaceOne Intelligence"
+              />
+              <button type="submit" className="btn btn-primary btn-sm" style={{ borderRadius: 10 }}>
+                <span>Open Intelligence</span>
+                <ArrowRight size={14} />
+              </button>
+            </form>
+          </section>
+
           <section className="dash-stat-cards-grid">
             <StatCard
               label="Courses in Progress"
@@ -565,12 +604,12 @@ const DashboardPage = () => {
                         gap: '0.55rem'
                       }}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem' }}>
-                        <div style={{ minWidth: 0 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+                        <div style={{ minWidth: 0, flex: '1 1 180px' }}>
                           <div style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>
                             {course.title}
                           </div>
-                          <div style={{ fontSize: '0.78rem', color: 'var(--color-text-secondary)' }}>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--color-text-secondary)', marginTop: 2 }}>
                             {course.category || 'Course'} • {course.progressPercent}% completed
                           </div>
                         </div>

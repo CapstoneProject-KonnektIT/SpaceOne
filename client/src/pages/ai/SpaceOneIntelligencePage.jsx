@@ -636,6 +636,8 @@ const SpaceOneIntelligencePage = () => {
                   <>
                     <button
                       type="button"
+                      role="tab"
+                      aria-selected={coachView === 'skills'}
                       className={`ai-action-btn ${coachView === 'skills' ? 'active' : ''}`}
                       onClick={() => setCoachView('skills')}
                     >
@@ -644,6 +646,8 @@ const SpaceOneIntelligencePage = () => {
                     </button>
                     <button
                       type="button"
+                      role="tab"
+                      aria-selected={coachView === 'courses'}
                       className={`ai-action-btn ${coachView === 'courses' ? 'active' : ''}`}
                       onClick={() => setCoachView('courses')}
                     >
@@ -652,6 +656,8 @@ const SpaceOneIntelligencePage = () => {
                     </button>
                     <button
                       type="button"
+                      role="tab"
+                      aria-selected={coachView === 'roadmap'}
                       className={`ai-action-btn ${coachView === 'roadmap' ? 'active' : ''}`}
                       onClick={() => setCoachView('roadmap')}
                     >
@@ -663,6 +669,8 @@ const SpaceOneIntelligencePage = () => {
                 {caps.studyAssistant && (
                   <button
                     type="button"
+                    role="tab"
+                    aria-selected={coachView === 'chat'}
                     className={`ai-action-btn ${coachView === 'chat' ? 'active' : ''}`}
                     onClick={() => setCoachView('chat')}
                   >

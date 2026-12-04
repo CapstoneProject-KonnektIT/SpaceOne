@@ -98,6 +98,21 @@ const seedData = async () => {
       console.log('[Seed] Assigned student membership in Apex Institute');
     }
 
+    // 4b. Seed Instructor Membership in Apex Institute
+    const instructorMembership = await InstitutionMembership.findOne({
+      userId: instructor._id,
+      institutionId: institution._id
+    });
+    if (!instructorMembership) {
+      await InstitutionMembership.create({
+        userId: instructor._id,
+        institutionId: institution._id,
+        role: 'INSTITUTION_TEACHER',
+        status: 'ACTIVE'
+      });
+      console.log('[Seed] Assigned instructor membership in Apex Institute');
+    }
+
     // 5. Seed Course 1: MERN Architecture
     let course1 = await Course.findOne({ slug: 'full-stack-mern-architecture' });
     if (!course1) {

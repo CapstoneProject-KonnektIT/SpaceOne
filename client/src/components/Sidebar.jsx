@@ -21,7 +21,7 @@ import { useAuth } from '../context/AuthContext';
 import { useRole } from '../hooks/useRole';
 import { usePermission } from '../hooks/usePermission';
 import { PERMISSIONS } from '../constants/rbac';
-import { resolveDisplayRole } from '../utils/formatters';
+import { getUserInitials, resolveDisplayRole } from '../utils/formatters';
 import BrandMark from './ui/BrandMark';
 
 const NAV_ITEMS = [
@@ -121,7 +121,7 @@ const Sidebar = ({
     activeRecruiterOrgId
   });
   const hasRecruiterScope = Array.isArray(recruiterScopes) && recruiterScopes.length > 0;
-  const userInitial = user?.name ? user.name.charAt(0).toUpperCase() : 'U';
+  const userInitial = getUserInitials(user?.name, user?.email);
 
   return (
     <>
