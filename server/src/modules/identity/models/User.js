@@ -156,6 +156,14 @@ const userSchema = new mongoose.Schema(
           }
         ],
         default: []
+      },
+      resume: {
+        resumeId: { type: String, trim: true, maxlength: 120, default: '' },
+        fileName: { type: String, trim: true, maxlength: 180, default: '' },
+        mimeType: { type: String, trim: true, maxlength: 100, default: '' },
+        url: { type: String, trim: true, maxlength: 500, default: '' },
+        sizeBytes: { type: Number, min: 0, max: 4194304, default: 0 },
+        uploadedAt: { type: Date, default: null }
       }
     },
     platformRole: {
@@ -169,6 +177,18 @@ const userSchema = new mongoose.Schema(
     grantedPermissions: {
       type: [String],
       default: []
+    },
+    revokedPermissions: {
+      type: [String],
+      default: []
+    },
+    permissionMode: {
+      type: String,
+      enum: {
+        values: ['ROLE_DEFAULT', 'CUSTOM_ONLY'],
+        message: 'Invalid permission mode: {VALUE}'
+      },
+      default: 'ROLE_DEFAULT'
     },
     status: {
       type: String,

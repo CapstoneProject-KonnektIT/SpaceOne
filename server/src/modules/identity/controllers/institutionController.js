@@ -41,7 +41,40 @@ const createInstitution = async (req, res, next) => {
   }
 };
 
+const submitApplication = async (req, res, next) => {
+  try {
+    const ipAddress = req.ip || req.connection?.remoteAddress || '';
+    const application = await membershipService.submitOrganizationApplication(req.body || {}, {
+      ipAddress
+    });
+    return res.status(201).json({
+      success: true,
+      message: 'Organization onboarding application submitted for Super Admin review',
+      data: { application }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const listPublicDirectory = async (req, res, next) => {
+  try {
+    const organizations = await membershipService.listPublicOrganizationDirectory({
+      q: req.query?.q,
+      limit: req.query?.limit
+    });
+    return res.status(200).json({
+      success: true,
+      data: { organizations }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getInstitution,
-  createInstitution
+  createInstitution,
+  submitApplication,
+  listPublicDirectory
 };

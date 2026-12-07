@@ -1,6 +1,8 @@
 const authService = require('../services/authService');
 const oauthService = require('../services/oauthService');
 const rbacService = require('../../rbac/rbacService');
+const integrationController = require('../../integrations/controllers/integrationController');
+const { peekIntegrationOAuthState } = require('../../integrations/utils/oauthState');
 const {
   setRefreshTokenCookie,
   clearRefreshTokenCookie,
@@ -56,13 +58,15 @@ const register = async (req, res, next) => {
 
 const login = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
+    const { email, password, organizationId = null, organizationSlug = null } = req.body;
     const userAgent = req.headers['user-agent'] || '';
     const ipAddress = req.ip || req.connection.remoteAddress || '';
 
-    const { user, accessToken, refreshToken } = await authService.loginUser({
+    const { user, accessToken, refreshToken, resolvedOrganization } = await authService.loginUser({
       email,
       password,
+      organizationId,
+      organizationSlug,
       userAgent,
       ipAddress
     });
@@ -76,8 +80,26 @@ const login = async (req, res, next) => {
       data: {
         user,
         accessToken,
-        rbac
+        rbac,
+        ...(resolvedOrganization ? { resolvedOrganization } : {})
       }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const lookupOrganization = async (req, res, next) => {
+  try {
+    const result = await authService.lookupOrganizationForLogin({
+      query: req.body?.query,
+      organizationSlug: req.body?.organizationSlug,
+      domain: req.body?.domain
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: result
     });
   } catch (error) {
     next(error);
@@ -222,6 +244,37 @@ const resetPassword = async (req, res, next) => {
 
     const result = await authService.resetPassword({ token, newPassword });
     return res.status(200).json(result);
+  } catch (error) {
+    next(error);
+  }
+};
+
+const completeAccountSetup = async (req, res, next) => {
+  try {
+    const { token, password, name = null } = req.body || {};
+    const userAgent = req.headers['user-agent'] || '';
+    const ipAddress = req.ip || req.connection.remoteAddress || '';
+
+    const { user, accessToken, refreshToken } = await authService.completeAccountSetup({
+      token,
+      password,
+      name,
+      userAgent,
+      ipAddress
+    });
+
+    setRefreshTokenCookie(res, refreshToken);
+    const rbac = await rbacService.getEffectiveAuthorizationContext(user);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Account setup completed',
+      data: {
+        user,
+        accessToken,
+        rbac
+      }
+    });
   } catch (error) {
     next(error);
   }
@@ -550,6 +603,13 @@ const handleGoogleCallback = async (req, res, next) => {
 
 const handleGitHubCallback = async (req, res, next) => {
   try {
+    if (
+      req.method === 'GET' &&
+      req.query?.state &&
+      peekIntegrationOAuthState(req.query.state, 'github')
+    ) {
+      return await integrationController.handleOAuthCallbackForProvider(req, res, 'github');
+    }
     return await completeOAuthForProvider({ req, res, provider: 'github' });
   } catch (error) {
     clearOAuthStateCookie(res);
@@ -619,6 +679,8 @@ const unlinkOAuthProvider = async (req, res, next) => {
 module.exports = {
   register,
   login,
+  lookupOrganization,
+  completeAccountSetup,
   refresh,
   logout,
   logoutAll,

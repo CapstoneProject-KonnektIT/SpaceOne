@@ -31,17 +31,17 @@ import StatusBadge from '../components/ui/StatusBadge';
 import '../styles/admin.css';
 import '../styles/recruitment.css';
 
-// Exact 9 navigation entries specified for Recruiter Portal
+// Exact 9 navigation entries specified for Recruiter & Placement Portal
 const RECRUITER_NAV_ITEMS = [
-  { to: '/recruiter', label: 'Overview', icon: 'overview', end: true, permission: PERMISSIONS.RECRUITER_ORGANIZATION_READ },
-  { to: '/recruiter/talent', label: 'Find Talent', icon: 'talent', permission: PERMISSIONS.RECRUITER_CANDIDATES_SEARCH },
-  { to: '/recruiter/saved', label: 'Saved Candidates', icon: 'saved', permission: PERMISSIONS.RECRUITER_CANDIDATES_SAVE },
-  { to: '/recruiter/opportunities', label: 'Opportunities', icon: 'opportunities', permission: PERMISSIONS.RECRUITER_OPPORTUNITIES_READ },
-  { to: '/recruiter/applications', label: 'Applications', icon: 'applications', permission: PERMISSIONS.RECRUITER_APPLICATIONS_READ },
-  { to: '/recruiter/pipeline', label: 'Talent Pipeline', icon: 'pipeline', permission: PERMISSIONS.RECRUITER_PIPELINE_MANAGE },
-  { to: '/recruiter/ai-search', label: 'AI Talent Search', icon: 'ai', permission: PERMISSIONS.RECRUITER_AI_SEARCH },
-  { to: '/recruiter/organization', label: 'Organization', icon: 'organization', permission: PERMISSIONS.RECRUITER_ORGANIZATION_READ },
-  { to: '/recruiter/settings', label: 'Settings', icon: 'settings', permission: PERMISSIONS.RECRUITER_ORGANIZATION_READ }
+  { to: '/recruiter', label: 'Overview', icon: 'overview', end: true, anyPermission: [PERMISSIONS.RECRUITMENT_ACCESS, PERMISSIONS.RECRUITER_ORGANIZATION_READ, PERMISSIONS.EMPLOYER_ORGANIZATION_VIEW] },
+  { to: '/recruiter/talent', label: 'Find Talent', icon: 'talent', anyPermission: [PERMISSIONS.RECRUITER_CANDIDATES_SEARCH] },
+  { to: '/recruiter/saved', label: 'Saved Candidates', icon: 'saved', anyPermission: [PERMISSIONS.RECRUITER_CANDIDATES_SAVE] },
+  { to: '/recruiter/opportunities', label: 'Opportunities', icon: 'opportunities', anyPermission: [PERMISSIONS.RECRUITMENT_VIEW, PERMISSIONS.RECRUITER_OPPORTUNITIES_READ] },
+  { to: '/recruiter/applications', label: 'Applications', icon: 'applications', anyPermission: [PERMISSIONS.RECRUITMENT_VIEW_APPLICANTS, PERMISSIONS.RECRUITER_APPLICATIONS_READ] },
+  { to: '/recruiter/pipeline', label: 'Talent Pipeline', icon: 'pipeline', anyPermission: [PERMISSIONS.RECRUITER_PIPELINE_MANAGE] },
+  { to: '/recruiter/ai-search', label: 'AI Talent Search', icon: 'ai', anyPermission: [PERMISSIONS.RECRUITER_AI_SEARCH] },
+  { to: '/recruiter/organization', label: 'Organization', icon: 'organization', anyPermission: [PERMISSIONS.RECRUITER_ORGANIZATION_READ, PERMISSIONS.EMPLOYER_ORGANIZATION_VIEW, PERMISSIONS.EMPLOYER_TEAM_VIEW] },
+  { to: '/recruiter/settings', label: 'Settings', icon: 'settings', anyPermission: [PERMISSIONS.RECRUITER_ORGANIZATION_READ, PERMISSIONS.EMPLOYER_ORGANIZATION_VIEW, PERMISSIONS.RECRUITMENT_ACCESS] }
 ];
 
 const RecruiterIcon = ({ name }) => {
@@ -83,10 +83,15 @@ const BREADCRUMB_MAP = Object.freeze({
 });
 
 const RecruiterLayout = () => {
-  const { user, activeRecruiterOrgId, setActiveRecruiterOrgId } = useAuth();
+  const { user, activeInstitutionId, activeRecruiterOrgId, setActiveRecruiterOrgId } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const { hasPermission } = usePermission();
-  const { recruiterScopes } = useRole();
+  const {
+    isPlatformSuperAdmin,
+    isPlatformAdmin,
+    isPlacementHead,
+    recruiterScopes
+  } = useRole();
   const location = useLocation();
 
   const [collapsed, setCollapsed] = useState(false);
@@ -101,11 +106,15 @@ const RecruiterLayout = () => {
   }, [recruiterScopes, activeRecruiterOrgId]);
 
   const visibleNavItems = useMemo(() => {
+    if (isPlatformSuperAdmin) return RECRUITER_NAV_ITEMS;
     const orgId = activeScope?.organizationId || activeRecruiterOrgId;
-    return RECRUITER_NAV_ITEMS.filter(
-      (item) => !item.permission || hasPermission(item.permission, null, orgId)
-    );
-  }, [activeScope, activeRecruiterOrgId, hasPermission]);
+    return RECRUITER_NAV_ITEMS.filter((item) => {
+      if (item.anyPermission && item.anyPermission.length > 0) {
+        return item.anyPermission.some((p) => hasPermission(p, activeInstitutionId, orgId));
+      }
+      return !item.permission || hasPermission(item.permission, activeInstitutionId, orgId);
+    });
+  }, [isPlatformSuperAdmin, activeScope, activeInstitutionId, activeRecruiterOrgId, hasPermission]);
 
   const breadcrumbs = useMemo(() => {
     const parts = location.pathname.split('/').filter(Boolean);
@@ -253,7 +262,13 @@ const RecruiterLayout = () => {
             )}
 
             <span className="adm-badge adm-badge-accent">
-              {formatRoleLabel(activeScope?.role || 'RECRUITER')}
+              {isPlatformSuperAdmin
+                ? 'Super Admin (Global)'
+                : isPlacementHead()
+                  ? 'Placement Head'
+                  : isPlatformAdmin
+                    ? 'Platform Admin'
+                    : formatRoleLabel(activeScope?.role || 'RECRUITER')}
             </span>
 
             <span className="adm-topbar-email" title={user?.email || ''}>

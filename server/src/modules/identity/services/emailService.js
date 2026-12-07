@@ -399,6 +399,124 @@ const sendPasswordResetEmail = async ({
   });
 };
 
+/**
+ * Sends a secure account activation / password-setup invitation email without exposing passwords.
+ */
+const sendAccountSetupEmail = async ({
+  to,
+  userName,
+  name = 'SpaceOne User',
+  setupToken,
+  organizationName = '',
+  roleLabel = 'Account',
+  expiryMinutes = 72 * 60,
+  brandName = 'SpaceOne',
+  rawEnv = process.env
+}) => {
+  const cleanRecipient = sanitizeHeaderValue(to).toLowerCase();
+  if (!cleanRecipient || !SIMPLE_EMAIL_REGEX.test(cleanRecipient) || !setupToken) {
+    throw createEmailError('Valid recipient and setup token are required', 400, 'INVALID_SETUP_EMAIL');
+  }
+
+  const frontendBase = (rawEnv.FRONTEND_URL || rawEnv.CLIENT_URL || 'http://localhost:5173')
+    .split(',')[0]
+    .trim()
+    .replace(/\/+$/, '');
+  const setupUrl = `${frontendBase}/setup-account?token=${encodeURIComponent(setupToken)}`;
+
+  const displayName = userName || name;
+  const orgPhrase = organizationName ? ` for ${organizationName}` : '';
+  const template = buildPasswordResetTemplate({
+    userName: `${displayName} (${roleLabel}${orgPhrase})`,
+    resetUrl: setupUrl,
+    expiryMinutes,
+    brandName
+  });
+  template.subject = `Set up your ${brandName} account${orgPhrase}`;
+
+  return sendTemplateEmail({
+    to: cleanRecipient,
+    template,
+    redactValues: [setupToken],
+    errorMessage: 'Failed to send account setup email through SMTP provider',
+    rawEnv
+  });
+};
+
+/**
+ * Sends a 6-digit verification OTP to verify official employer domain email ownership.
+ */
+const sendEmployerEmailOtp = async ({
+  to,
+  companyName = 'your company',
+  otp,
+  expiryMinutes = 10,
+  brandName = 'SpaceOne',
+  rawEnv = process.env
+}) => {
+  const cleanRecipient = sanitizeHeaderValue(to).toLowerCase();
+  const cleanOtp = sanitizeHeaderValue(otp);
+  if (!cleanRecipient || !SIMPLE_EMAIL_REGEX.test(cleanRecipient) || !cleanOtp) {
+    throw createEmailError('Valid employer email and OTP are required', 400, 'INVALID_OTP_EMAIL');
+  }
+
+  const template = buildVerificationOtpEmail({
+    userName: `${companyName} Onboarding`,
+    otp: cleanOtp,
+    expiryMinutes,
+    brandName
+  });
+  template.subject = `Verify official company email for ${companyName} on ${brandName}`;
+
+  return sendTemplateEmail({
+    to: cleanRecipient,
+    template,
+    redactValues: [cleanOtp],
+    errorMessage: 'Failed to send employer verification email through SMTP provider',
+    rawEnv
+  });
+};
+
+/**
+ * Sends a single-use team invitation email to join a verified employer organization.
+ */
+const sendEmployerTeamInviteEmail = async ({
+  to,
+  companyName = 'Employer Organization',
+  roleLabel = 'Employer Recruiter',
+  inviteToken,
+  expiryHours = 72,
+  brandName = 'SpaceOne',
+  rawEnv = process.env
+}) => {
+  const cleanRecipient = sanitizeHeaderValue(to).toLowerCase();
+  if (!cleanRecipient || !SIMPLE_EMAIL_REGEX.test(cleanRecipient) || !inviteToken) {
+    throw createEmailError('Valid recipient and invitation token are required', 400, 'INVALID_INVITE_EMAIL');
+  }
+
+  const frontendBase = (rawEnv.FRONTEND_URL || rawEnv.CLIENT_URL || 'http://localhost:5173')
+    .split(',')[0]
+    .trim()
+    .replace(/\/+$/, '');
+  const acceptUrl = `${frontendBase}/employer/invitations/accept?token=${encodeURIComponent(inviteToken)}`;
+
+  const template = buildPasswordResetTemplate({
+    userName: `${roleLabel} — ${companyName}`,
+    resetUrl: acceptUrl,
+    expiryMinutes: expiryHours * 60,
+    brandName
+  });
+  template.subject = `You are invited to join ${companyName} on ${brandName}`;
+
+  return sendTemplateEmail({
+    to: cleanRecipient,
+    template,
+    redactValues: [inviteToken],
+    errorMessage: 'Failed to send employer invitation email through SMTP provider',
+    rawEnv
+  });
+};
+
 module.exports = {
   escapeHtml,
   sanitizeErrorReason,
@@ -419,5 +537,8 @@ module.exports = {
   buildAssignmentPublishedTemplate,
   sendTemplateEmail,
   sendVerificationOtpEmail,
-  sendPasswordResetEmail
+  sendPasswordResetEmail,
+  sendAccountSetupEmail,
+  sendEmployerEmailOtp,
+  sendEmployerTeamInviteEmail
 };

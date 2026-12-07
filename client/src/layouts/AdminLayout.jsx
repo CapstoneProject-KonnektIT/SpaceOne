@@ -90,7 +90,7 @@ const PLATFORM_NAV_GROUPS = [
         icon: 'institutions',
         platformOnly: true,
         anyPermission: [PERMISSIONS.INSTITUTIONS_READ, PERMISSIONS.INSTITUTIONS_MANAGE_DOCUMENTS],
-        matchPrefixes: ['/admin/institutions', '/admin/memberships', '/admin/documents', '/admin/recruitment']
+        matchPrefixes: ['/admin/institutions', '/admin/organization-applications', '/admin/memberships', '/admin/documents', '/admin/recruitment']
       },
       {
         to: '/admin/roles',
@@ -135,7 +135,7 @@ const PLATFORM_NAV_GROUPS = [
           PERMISSIONS.USERS_VIEW_SESSIONS,
           PERMISSIONS.PLATFORM_VIEW_AUDIT_LOGS
         ],
-        matchPrefixes: ['/admin/security', '/admin/sessions', '/admin/audit-logs']
+        matchPrefixes: ['/admin/security', '/admin/sessions', '/admin/audit-logs', '/admin/data']
       },
       {
         to: '/admin/settings',
@@ -156,11 +156,13 @@ const PLATFORM_HUB_TABS = [
     id: 'institutions',
     match: (path) =>
       path === '/admin/institutions' ||
+      path === '/admin/organization-applications' ||
       path === '/admin/memberships' ||
       path === '/admin/documents' ||
       path.startsWith('/admin/recruitment'),
     tabs: [
       { to: '/admin/institutions', label: 'Institutions', end: true, permission: PERMISSIONS.INSTITUTIONS_READ, platformOnly: true },
+      { to: '/admin/organization-applications', label: 'Applications', permission: PERMISSIONS.INSTITUTIONS_REVIEW_APPLICATIONS, platformOnly: true },
       { to: '/admin/memberships', label: 'Memberships', permission: PERMISSIONS.USERS_READ, platformOnly: true },
       { to: '/admin/documents', label: 'Documents', roles: ['PLATFORM_SUPPORT', 'PLATFORM_ADMIN', 'PLATFORM_SUPER_ADMIN', 'INSTITUTION_ADMIN', 'INSTITUTION_MODERATOR'] },
       { to: '/admin/recruitment', label: 'Recruitment', permission: PERMISSIONS.RECRUITMENT_ADMIN_READ, platformOnly: true }
@@ -195,11 +197,13 @@ const PLATFORM_HUB_TABS = [
     match: (path) =>
       path.startsWith('/admin/security') ||
       path.startsWith('/admin/sessions') ||
-      path.startsWith('/admin/audit-logs'),
+      path.startsWith('/admin/audit-logs') ||
+      path.startsWith('/admin/data'),
     tabs: [
       { to: '/admin/security', label: 'Security Events', permission: PERMISSIONS.SECURITY_VIEW_EVENTS, platformOnly: true },
       { to: '/admin/sessions', label: 'Sessions', permission: PERMISSIONS.USERS_VIEW_SESSIONS, platformOnly: true },
-      { to: '/admin/audit-logs', label: 'Audit Logs', permission: PERMISSIONS.PLATFORM_VIEW_AUDIT_LOGS, platformOnly: true }
+      { to: '/admin/audit-logs', label: 'Audit Logs', permission: PERMISSIONS.PLATFORM_VIEW_AUDIT_LOGS, platformOnly: true },
+      { to: '/admin/data', label: 'Global Data', permission: PERMISSIONS.PLATFORM_GLOBAL_DATA_READ, platformOnly: true, superAdminOnly: true }
     ]
   },
   {
@@ -251,6 +255,8 @@ const INSTITUTION_NAV_ITEMS = [
 const BREADCRUMB_LABELS = Object.freeze({
   admin: 'Admin Center',
   'institution-admin': 'Institution Portal',
+  'organization-applications': 'Org Applications',
+  data: 'Global Data',
   'audit-logs': 'Audit Logs',
   'custom-fields': 'Custom Fields',
   quota: 'Execution Quota',
@@ -326,6 +332,7 @@ const AdminLayout = ({ mode = 'platform' }) => {
 
   const canSeeItem = useCallback(
     (item) => {
+      if (item.superAdminOnly && !isPlatformSuperAdmin) return false;
       if (isPlatformSuperAdmin) return true;
       if (item.adminOnlyRoute && !isPlatformAdmin) return false;
       if (item.platformOnly && !isPlatformPrivileged) return false;

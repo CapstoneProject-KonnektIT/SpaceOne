@@ -34,8 +34,16 @@ const AdminInstitutionsPage = () => {
     name: '',
     slug: '',
     institutionType: 'UNIVERSITY',
+    officialEmail: '',
+    officialDomain: '',
+    contactPersonName: '',
+    contactEmail: '',
+    contactPhone: '',
+    country: '',
     website: '',
-    description: ''
+    description: '',
+    initialAdminName: '',
+    initialAdminEmail: ''
   });
   const [creating, setCreating] = useState(false);
 
@@ -60,9 +68,47 @@ const AdminInstitutionsPage = () => {
     e.preventDefault();
     setCreating(true);
     try {
-      await adminAPI.createInstitution(createForm);
-      setToast({ type: 'success', text: `Institution "${createForm.name}" created.` });
-      setCreateForm({ name: '', slug: '', institutionType: 'UNIVERSITY', website: '', description: '' });
+      const payload = {
+        name: createForm.name,
+        slug: createForm.slug,
+        institutionType: createForm.institutionType,
+        officialEmail: createForm.officialEmail,
+        officialDomain: createForm.officialDomain,
+        contactPersonName: createForm.contactPersonName,
+        contactEmail: createForm.contactEmail,
+        contactPhone: createForm.contactPhone,
+        country: createForm.country,
+        website: createForm.website,
+        description: createForm.description,
+        ...(createForm.initialAdminEmail.trim()
+          ? {
+              initialAdmin: {
+                name: createForm.initialAdminName.trim() || createForm.contactPersonName.trim() || 'Institution Admin',
+                email: createForm.initialAdminEmail.trim()
+              }
+            }
+          : {})
+      };
+      const res = await adminAPI.createInstitution(payload);
+      const tokenNote = res.data?.initialAdminSetup?.setupToken
+        ? ` Admin setup token: ${res.data.initialAdminSetup.setupToken}`
+        : '';
+      setToast({ type: 'success', text: `Institution "${createForm.name}" created.${tokenNote}` });
+      setCreateForm({
+        name: '',
+        slug: '',
+        institutionType: 'UNIVERSITY',
+        officialEmail: '',
+        officialDomain: '',
+        contactPersonName: '',
+        contactEmail: '',
+        contactPhone: '',
+        country: '',
+        website: '',
+        description: '',
+        initialAdminName: '',
+        initialAdminEmail: ''
+      });
       setShowCreate(false);
       await loadInstitutions(filters);
     } catch (err) {
@@ -81,15 +127,20 @@ const AdminInstitutionsPage = () => {
             Manage universities, colleges, organizations, verification status, and membership counts
           </p>
         </div>
-        {canCreate && (
-          <button
-            type="button"
-            className="adm-btn adm-btn-primary"
-            onClick={() => setShowCreate((s) => !s)}
-          >
-            {showCreate ? 'Close Form' : '+ Create Institution'}
-          </button>
-        )}
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <Link to="/admin/organization-applications" className="adm-btn">
+            Review Applications
+          </Link>
+          {canCreate && (
+            <button
+              type="button"
+              className="adm-btn adm-btn-primary"
+              onClick={() => setShowCreate((s) => !s)}
+            >
+              {showCreate ? 'Close Form' : '+ Create Institution'}
+            </button>
+          )}
+        </div>
       </div>
 
       <AdminToast toast={toast} onDismiss={() => setToast(null)} />
@@ -142,6 +193,68 @@ const AdminInstitutionsPage = () => {
                 placeholder="https://institution.edu"
                 value={createForm.website}
                 onChange={(e) => setCreateForm((f) => ({ ...f, website: e.target.value }))}
+              />
+            </label>
+            <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+              Official Email
+              <input
+                type="email"
+                className="adm-input"
+                style={{ width: '100%', marginTop: '0.25rem' }}
+                placeholder="admin@institution.edu"
+                value={createForm.officialEmail}
+                onChange={(e) => setCreateForm((f) => ({ ...f, officialEmail: e.target.value }))}
+              />
+            </label>
+            <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+              Official Domain
+              <input
+                className="adm-input"
+                style={{ width: '100%', marginTop: '0.25rem' }}
+                placeholder="institution.edu"
+                value={createForm.officialDomain}
+                onChange={(e) => setCreateForm((f) => ({ ...f, officialDomain: e.target.value }))}
+              />
+            </label>
+            <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+              Contact Person
+              <input
+                className="adm-input"
+                style={{ width: '100%', marginTop: '0.25rem' }}
+                placeholder="Primary contact name"
+                value={createForm.contactPersonName}
+                onChange={(e) => setCreateForm((f) => ({ ...f, contactPersonName: e.target.value }))}
+              />
+            </label>
+            <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+              Country
+              <input
+                className="adm-input"
+                style={{ width: '100%', marginTop: '0.25rem' }}
+                placeholder="India / United States"
+                value={createForm.country}
+                onChange={(e) => setCreateForm((f) => ({ ...f, country: e.target.value }))}
+              />
+            </label>
+            <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+              Initial Institution Admin Name (optional)
+              <input
+                className="adm-input"
+                style={{ width: '100%', marginTop: '0.25rem' }}
+                placeholder="Invited admin name"
+                value={createForm.initialAdminName}
+                onChange={(e) => setCreateForm((f) => ({ ...f, initialAdminName: e.target.value }))}
+              />
+            </label>
+            <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+              Initial Institution Admin Email (optional)
+              <input
+                type="email"
+                className="adm-input"
+                style={{ width: '100%', marginTop: '0.25rem' }}
+                placeholder="org.admin@institution.edu"
+                value={createForm.initialAdminEmail}
+                onChange={(e) => setCreateForm((f) => ({ ...f, initialAdminEmail: e.target.value }))}
               />
             </label>
             <label style={{ fontSize: '0.8rem', fontWeight: 600, gridColumn: '1 / -1' }}>

@@ -6,6 +6,9 @@ const mongoose = require('mongoose');
  * by a standalone local topology.
  */
 const runInTransaction = async (fn) => {
+  if (mongoose.connection.readyState !== 1) {
+    return fn(null);
+  }
   const session = await mongoose.startSession();
   try {
     let result;

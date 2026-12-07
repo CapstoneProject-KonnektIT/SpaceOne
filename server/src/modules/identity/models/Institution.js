@@ -28,6 +28,15 @@ const institutionSchema = new mongoose.Schema(
       },
       default: 'UNIVERSITY'
     },
+    organizationType: {
+      type: String,
+      enum: {
+        values: ['INSTITUTION', 'EMPLOYER'],
+        message: 'Invalid organization classification: {VALUE}'
+      },
+      default: 'INSTITUTION',
+      index: true
+    },
     status: {
       type: String,
       enum: {
@@ -74,6 +83,48 @@ const institutionSchema = new mongoose.Schema(
       trim: true,
       default: ''
     },
+    officialEmail: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      default: ''
+    },
+    officialDomain: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      default: ''
+    },
+    contactPersonName: {
+      type: String,
+      trim: true,
+      maxlength: [120, 'Contact name cannot exceed 120 characters'],
+      default: ''
+    },
+    contactEmail: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      default: ''
+    },
+    contactPhone: {
+      type: String,
+      trim: true,
+      maxlength: [40, 'Contact phone cannot exceed 40 characters'],
+      default: ''
+    },
+    address: {
+      type: String,
+      trim: true,
+      maxlength: [300, 'Address cannot exceed 300 characters'],
+      default: ''
+    },
+    country: {
+      type: String,
+      trim: true,
+      maxlength: [100, 'Country cannot exceed 100 characters'],
+      default: ''
+    },
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
@@ -99,6 +150,7 @@ const institutionSchema = new mongoose.Schema(
 
 institutionSchema.index({ status: 1, createdAt: -1 });
 institutionSchema.index({ verificationStatus: 1 });
+institutionSchema.index({ officialDomain: 1 });
 
 const Institution = mongoose.models.Institution || mongoose.model('Institution', institutionSchema);
 

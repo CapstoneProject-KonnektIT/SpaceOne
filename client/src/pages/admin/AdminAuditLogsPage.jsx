@@ -24,6 +24,7 @@ const AdminAuditLogsPage = () => {
   const [filters, setFilters] = useState({
     q: '',
     resource: '',
+    targetEntityType: '',
     status: '',
     range: '',
     page: 1,
@@ -38,6 +39,7 @@ const AdminAuditLogsPage = () => {
     const params = {
       q: filters.q,
       resource: filters.resource,
+      targetEntityType: filters.targetEntityType,
       status: filters.status,
       from: computeRangeFrom(filters.range),
       page: filters.page,
@@ -107,6 +109,21 @@ const AdminAuditLogsPage = () => {
           </select>
           <select
             className="adm-select"
+            value={filters.targetEntityType}
+            onChange={(e) => updateFilter('targetEntityType', e.target.value)}
+            aria-label="Filter by entity type"
+          >
+            <option value="">All Entities</option>
+            <option value="User">User</option>
+            <option value="Institution">Institution</option>
+            <option value="OrganizationApplication">Org Application</option>
+            <option value="Course">Course</option>
+            <option value="Problem">Coding Problem</option>
+            <option value="RecruiterOrganization">Recruiter Org</option>
+            <option value="PlatformSetting">Platform Setting</option>
+          </select>
+          <select
+            className="adm-select"
             value={filters.status}
             onChange={(e) => updateFilter('status', e.target.value)}
             aria-label="Filter by result"
@@ -149,11 +166,23 @@ const AdminAuditLogsPage = () => {
                 </thead>
                 <tbody>
                   {logs.map((log) => (
-                    <tr key={log._id}>
-                      <td>{formatDateTime(log.createdAt)}</td>
-                      <td>{formatAuditAction(log.action)}</td>
-                      <td>{log.actorId?.email || 'System'}</td>
-                      <td>{log.targetUserId?.email || log.institutionId?.name || '—'}</td>
+                      <tr key={log._id}>
+                        <td>{formatDateTime(log.createdAt)}</td>
+                        <td>{formatAuditAction(log.action)}</td>
+                        <td>
+                          <div>{log.actorId?.email || 'System'}</div>
+                          {log.actorRole && (
+                            <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>{log.actorRole}</div>
+                          )}
+                        </td>
+                        <td>
+                          <div>{log.targetUserId?.email || log.institutionId?.name || log.targetEntityId || '—'}</div>
+                          {log.targetEntityType && (
+                            <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>
+                              {log.targetEntityType}
+                            </div>
+                          )}
+                        </td>
                       <td><span className={`adm-badge ${statusBadgeClass(log.status)}`}>{formatStatusLabel(log.status)}</span></td>
                       <td>
                         <button

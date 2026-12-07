@@ -7,9 +7,13 @@
  */
 
 const mongoose = require('mongoose');
+const crypto = require('crypto');
 const Institution = require('../../identity/models/Institution');
+const OrganizationApplication = require('../../identity/models/OrganizationApplication');
 const InstitutionMembership = require('../../identity/models/InstitutionMembership');
 const User = require('../../identity/models/User');
+const VerificationToken = require('../../identity/models/VerificationToken');
+const emailService = require('../../identity/services/emailService');
 const Tenant = require('../../../models/tenantModel');
 const UserTenant = require('../../../models/userTenantModel');
 const TenantDocument = require('../../../models/tenantDocumentModel');
@@ -142,29 +146,178 @@ const listInstitutions = async (query = {}) => {
 };
 
 const createInstitution = async ({ payload = {}, actor, ipAddress = '' }) => {
-  const { name, slug, institutionType, description = '', website = '' } = payload;
+  const {
+    name,
+    slug,
+    institutionType,
+    description = '',
+    website = '',
+    officialEmail = '',
+    officialDomain = '',
+    contactPersonName = '',
+    contactEmail = '',
+    contactPhone = '',
+    address = '',
+    country = '',
+    verificationStatus = 'VERIFIED',
+    initialAdmin = null
+  } = payload;
   if (!name || typeof name !== 'string' || name.trim().length < 2) {
     throw createHttpError('Institution name (min 2 characters) is required', 400);
   }
+  const hasInitialAdmin = Boolean(initialAdmin && initialAdmin.email && String(initialAdmin.email).includes('@'));
   const created = await membershipService.createInstitution({
     name,
     slug,
     institutionType,
     description,
     website,
+    officialEmail,
+    officialDomain,
+    contactPersonName: contactPersonName || initialAdmin?.name || '',
+    contactEmail: contactEmail || initialAdmin?.email || '',
+    contactPhone,
+    address,
+    country,
+    verificationStatus,
+    approvedBy: actor._id,
+    assignCreatorAsAdmin: !hasInitialAdmin,
     createdByUserId: actor._id
   });
 
+  let provisionedAdmin = null;
+  if (hasInitialAdmin) {
+    provisionedAdmin = await provisionOrganizationAdmin({
+      institution: created,
+      adminName: initialAdmin.name || contactPersonName || `${created.name} Admin`,
+      adminEmail: initialAdmin.email,
+      password: initialAdmin.password || '',
+      actor,
+      ipAddress
+    });
+  }
+
   await auditService.recordAuditEvent({
     actorId: actor._id,
+    actorRole: actor.platformRole,
     institutionId: created._id,
+    targetEntityType: 'ORGANIZATION',
+    targetEntityId: created._id.toString(),
     action: 'institution.created',
     ipAddress,
     status: 'SUCCESS',
-    metadata: { name: created.name, slug: created.slug, institutionType: created.institutionType }
+    metadata: {
+      name: created.name,
+      slug: created.slug,
+      institutionType: created.institutionType,
+      provisionedAdminEmail: provisionedAdmin?.user?.email || null
+    }
   });
 
+  if (provisionedAdmin) {
+    const obj = created.toJSON ? created.toJSON() : { ...created };
+    obj.provisionedAdmin = provisionedAdmin;
+    return obj;
+  }
   return created;
+};
+
+const provisionOrganizationAdmin = async ({
+  institution,
+  adminName,
+  adminEmail,
+  password = '',
+  actor,
+  ipAddress = ''
+}) => {
+  const normalizedEmail = String(adminEmail || '').trim().toLowerCase();
+  if (!normalizedEmail || !normalizedEmail.includes('@')) {
+    throw createHttpError('Valid administrator email is required', 400);
+  }
+
+  let user = await User.findOne({ email: normalizedEmail });
+  let isNewUser = false;
+  let setupInviteSent = false;
+
+  if (!user) {
+    isNewUser = true;
+    const useInvite = !password || String(password).length < 8;
+    const initialSecret = useInvite ? `${crypto.randomBytes(24).toString('hex')}!A1a` : password;
+    const passwordHash = await User.hashPassword(initialSecret);
+
+    user = await User.create({
+      name: String(adminName || `${institution.name} Administrator`).trim().slice(0, 100),
+      email: normalizedEmail,
+      passwordHash,
+      platformRole: 'USER',
+      status: 'ACTIVE',
+      isEmailVerified: !useInvite,
+      emailVerifiedAt: useInvite ? null : new Date()
+    });
+
+    if (useInvite) {
+      const rawSetupToken = crypto.randomBytes(32).toString('hex');
+      await VerificationToken.create({
+        userId: user._id,
+        purpose: 'ACCOUNT_SETUP',
+        tokenHash: VerificationToken.hashToken(rawSetupToken),
+        expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000)
+      });
+      if (emailService.isSmtpConfigured() || emailService.hasCustomTransporter()) {
+        try {
+          await emailService.sendAccountSetupEmail({
+            to: normalizedEmail,
+            userName: user.name,
+            setupToken: rawSetupToken,
+            organizationName: institution.name,
+            roleLabel: 'Institution Admin'
+          });
+          setupInviteSent = true;
+        } catch {
+          setupInviteSent = false;
+        }
+      }
+    }
+  }
+
+  const membership = await InstitutionMembership.findOneAndUpdate(
+    { userId: user._id, institutionId: institution._id },
+    {
+      $set: {
+        role: INSTITUTION_ROLES.INSTITUTION_ADMIN,
+        status: 'ACTIVE',
+        invitedBy: actor._id,
+        joinedAt: new Date()
+      }
+    },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
+
+  await invalidateUserAuthorization(user._id, `Provisioned as INSTITUTION_ADMIN for ${institution.name}`);
+
+  await auditService.recordAuditEvent({
+    actorId: actor._id,
+    actorRole: actor.platformRole,
+    targetUserId: user._id,
+    targetEntityType: 'ORGANIZATION',
+    targetEntityId: institution._id.toString(),
+    institutionId: institution._id,
+    action: 'organization.admin_provisioned',
+    ipAddress,
+    status: 'SUCCESS',
+    metadata: {
+      adminEmail: normalizedEmail,
+      isNewUser,
+      setupInviteSent
+    }
+  });
+
+  return {
+    user: user.toJSON(),
+    membership,
+    isNewUser,
+    setupInviteSent
+  };
 };
 
 const getInstitutionDetail = async (institutionId) => {
@@ -297,7 +450,19 @@ const updateInstitution = async ({ institutionId, updates = {}, actor, ipAddress
     throw createHttpError('Institution not found', 404);
   }
 
-  const allowed = ['name', 'institutionType', 'description', 'website'];
+  const allowed = [
+    'name',
+    'institutionType',
+    'description',
+    'website',
+    'officialEmail',
+    'officialDomain',
+    'contactPersonName',
+    'contactEmail',
+    'contactPhone',
+    'address',
+    'country'
+  ];
   const changedFields = [];
   for (const field of allowed) {
     if (updates[field] !== undefined) {
@@ -848,6 +1013,264 @@ const deleteInstitution = async ({
   };
 };
 
+// ============================================================================
+// Organization Onboarding Applications (Hybrid Public Review & Provisioning)
+// ============================================================================
+
+const listOrganizationApplications = async (query = {}) => {
+  const { q, status, organizationType, applicationCategory } = query;
+  const filter = {};
+  if (applicationCategory === 'EMPLOYER' || organizationType === 'EMPLOYER') {
+    filter.applicationCategory = 'EMPLOYER';
+  } else {
+    filter.applicationCategory = { $ne: 'EMPLOYER' };
+  }
+  if (q && typeof q === 'string' && q.trim()) {
+    const regex = new RegExp(q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    filter.$or = [
+      { organizationName: regex },
+      { officialEmail: regex },
+      { officialDomain: regex },
+      { contactPersonName: regex },
+      { contactEmail: regex }
+    ];
+  }
+  if (status && ['PENDING', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'SUSPENDED'].includes(status)) {
+    filter.status = status;
+  }
+  if (
+    organizationType &&
+    ['UNIVERSITY', 'COLLEGE', 'HIGH_SCHOOL', 'ORGANIZATION', 'OTHER'].includes(organizationType)
+  ) {
+    filter.organizationType = organizationType;
+  }
+
+  const page = Math.max(parseInt(query.page, 10) || 1, 1);
+  const limit = Math.min(Math.max(parseInt(query.limit, 10) || 20, 1), 100);
+  const skip = (page - 1) * limit;
+
+  const [applications, total] = await Promise.all([
+    OrganizationApplication.find(filter)
+      .populate('reviewedBy', 'name email')
+      .populate('provisionedInstitutionId', 'name slug status verificationStatus')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    OrganizationApplication.countDocuments(filter)
+  ]);
+
+  return {
+    applications,
+    meta: { page, limit, total, pages: Math.ceil(total / limit) || 1 }
+  };
+};
+
+const getOrganizationApplicationDetail = async (applicationId) => {
+  const application = await OrganizationApplication.findById(applicationId)
+    .populate('reviewedBy', 'name email platformRole')
+    .populate('internalNotes.authorId', 'name email platformRole')
+    .populate('provisionedInstitutionId', 'name slug status verificationStatus')
+    .populate('provisionedAdminUserId', 'name email status isEmailVerified')
+    .lean();
+
+  if (!application) {
+    throw createHttpError('Organization application not found', 404);
+  }
+  return application;
+};
+
+const reviewOrganizationApplication = async ({
+  applicationId,
+  status = null,
+  internalNote = '',
+  actor,
+  ipAddress = ''
+}) => {
+  const app = await OrganizationApplication.findById(applicationId);
+  if (!app) {
+    throw createHttpError('Organization application not found', 404);
+  }
+
+  if (status) {
+    if (!['PENDING', 'UNDER_REVIEW', 'SUSPENDED'].includes(status)) {
+      throw createHttpError('Review status update must be PENDING, UNDER_REVIEW, or SUSPENDED', 400);
+    }
+    if (app.status === 'APPROVED' && status !== 'SUSPENDED') {
+      throw createHttpError('Approved applications cannot revert to PENDING or UNDER_REVIEW', 409);
+    }
+    app.status = status;
+    app.reviewedBy = actor._id;
+    app.reviewedAt = new Date();
+  }
+
+  if (internalNote && typeof internalNote === 'string' && internalNote.trim()) {
+    app.internalNotes.push({
+      note: internalNote.trim().slice(0, 1000),
+      authorId: actor._id,
+      createdAt: new Date()
+    });
+  }
+
+  await app.save();
+
+  await auditService.recordAuditEvent({
+    actorId: actor._id,
+    actorRole: actor.platformRole,
+    targetEntityType: 'ORGANIZATION_APPLICATION',
+    targetEntityId: app._id.toString(),
+    action: 'organization.application.reviewed',
+    ipAddress,
+    status: 'SUCCESS',
+    metadata: { status: app.status, noteAdded: Boolean(internalNote && internalNote.trim()) }
+  });
+
+  return app;
+};
+
+const approveOrganizationApplication = async ({
+  applicationId,
+  internalNote = '',
+  actor,
+  ipAddress = ''
+}) => {
+  const app = await OrganizationApplication.findById(applicationId);
+  if (!app) {
+    throw createHttpError('Organization application not found', 404);
+  }
+
+  // Idempotency / retry safety: prevent duplicate tenant creation if already approved
+  if (app.status === 'APPROVED' && app.provisionedInstitutionId) {
+    const existingInst = await Institution.findById(app.provisionedInstitutionId).lean();
+    if (existingInst) {
+      return {
+        application: app,
+        institution: existingInst,
+        alreadyProvisioned: true
+      };
+    }
+  }
+
+  let institution = app.provisionedInstitutionId
+    ? await Institution.findById(app.provisionedInstitutionId)
+    : null;
+
+  if (!institution) {
+    institution = await membershipService.createInstitution({
+      name: app.organizationName,
+      institutionType: app.organizationType,
+      description: app.description,
+      website: app.website,
+      officialEmail: app.officialEmail,
+      officialDomain: app.officialDomain,
+      contactPersonName: app.contactPersonName,
+      contactEmail: app.contactEmail,
+      contactPhone: app.contactNumber,
+      address: app.address,
+      country: app.country,
+      verificationStatus: 'VERIFIED',
+      approvedBy: actor._id,
+      assignCreatorAsAdmin: false,
+      createdByUserId: actor._id
+    });
+  }
+
+  const provisionedAdmin = await provisionOrganizationAdmin({
+    institution,
+    adminName: app.contactPersonName || `${app.organizationName} Admin`,
+    adminEmail: app.contactEmail || app.officialEmail,
+    actor,
+    ipAddress
+  });
+
+  app.status = 'APPROVED';
+  app.reviewedBy = actor._id;
+  app.reviewedAt = new Date();
+  app.provisionedInstitutionId = institution._id;
+  app.provisionedAdminUserId = provisionedAdmin.user._id;
+  if (internalNote && typeof internalNote === 'string' && internalNote.trim()) {
+    app.internalNotes.push({
+      note: internalNote.trim().slice(0, 1000),
+      authorId: actor._id,
+      createdAt: new Date()
+    });
+  }
+  await app.save();
+
+  await auditService.recordAuditEvent({
+    actorId: actor._id,
+    actorRole: actor.platformRole,
+    targetUserId: provisionedAdmin.user._id,
+    targetEntityType: 'ORGANIZATION_APPLICATION',
+    targetEntityId: app._id.toString(),
+    institutionId: institution._id,
+    action: 'organization.application.approved',
+    ipAddress,
+    status: 'SUCCESS',
+    metadata: {
+      organizationName: institution.name,
+      institutionSlug: institution.slug,
+      adminEmail: provisionedAdmin.user.email,
+      setupInviteSent: provisionedAdmin.setupInviteSent
+    }
+  });
+
+  return {
+    application: app,
+    institution,
+    provisionedAdmin,
+    alreadyProvisioned: false
+  };
+};
+
+const rejectOrganizationApplication = async ({
+  applicationId,
+  reason,
+  internalNote = '',
+  actor,
+  ipAddress = ''
+}) => {
+  if (!reason || typeof reason !== 'string' || reason.trim().length < 3) {
+    throw createHttpError('A rejection reason (at least 3 characters) is required', 400);
+  }
+  const app = await OrganizationApplication.findById(applicationId);
+  if (!app) {
+    throw createHttpError('Organization application not found', 404);
+  }
+  if (app.status === 'APPROVED') {
+    throw createHttpError('Cannot reject an already approved organization application', 409);
+  }
+
+  app.status = 'REJECTED';
+  app.reviewDecisionReason = reason.trim().slice(0, 1000);
+  app.reviewedBy = actor._id;
+  app.reviewedAt = new Date();
+  if (internalNote && typeof internalNote === 'string' && internalNote.trim()) {
+    app.internalNotes.push({
+      note: internalNote.trim().slice(0, 1000),
+      authorId: actor._id,
+      createdAt: new Date()
+    });
+  }
+  await app.save();
+
+  await auditService.recordAuditEvent({
+    actorId: actor._id,
+    actorRole: actor.platformRole,
+    targetEntityType: 'ORGANIZATION_APPLICATION',
+    targetEntityId: app._id.toString(),
+    action: 'organization.application.rejected',
+    ipAddress,
+    status: 'SUCCESS',
+    metadata: {
+      organizationName: app.organizationName,
+      reason: app.reviewDecisionReason
+    }
+  });
+
+  return app;
+};
+
 module.exports = {
   listInstitutions,
   createInstitution,
@@ -857,6 +1280,11 @@ module.exports = {
   suspendInstitution,
   activateInstitution,
   deleteInstitution,
+  listOrganizationApplications,
+  getOrganizationApplicationDetail,
+  reviewOrganizationApplication,
+  approveOrganizationApplication,
+  rejectOrganizationApplication,
   listInstitutionMembers,
   addInstitutionMember,
   updateInstitutionMember,

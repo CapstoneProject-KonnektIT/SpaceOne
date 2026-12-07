@@ -10,7 +10,7 @@ import EmptyState from '../../components/ui/EmptyState';
 import { formatDate, formatStatusLabel } from '../../utils/formatters';
 
 const RecruiterOverviewPage = () => {
-  const { activeRecruiterOrgId } = useAuth();
+  const { activeInstitutionId, activeRecruiterOrgId } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -33,7 +33,7 @@ const RecruiterOverviewPage = () => {
     return () => {
       active = false;
     };
-  }, [activeRecruiterOrgId]);
+  }, [activeInstitutionId, activeRecruiterOrgId]);
 
   if (loading) return <LoadingState message="Loading organization recruitment overview..." />;
 
@@ -75,22 +75,25 @@ const RecruiterOverviewPage = () => {
         <StatCard
           label="Active Opportunities"
           value={stats.activeOpportunities ?? 0}
-          subtitle={`${stats.totalOpportunities ?? 0} total`}
+          subtitle={`${stats.draftOpportunities ?? 0} drafts · ${stats.closedOpportunities ?? 0} closed`}
           icon={Briefcase}
         />
         <StatCard
           label="Applications"
           value={stats.totalApplications ?? 0}
+          subtitle={`${stats.awaitingReviewApplications ?? 0} awaiting review`}
           icon={FileText}
         />
         <StatCard
-          label="Shortlisted Candidates"
-          value={stats.shortlistedCandidates ?? 0}
+          label="Interviews / Selected"
+          value={stats.interviewsScheduled ?? 0}
+          subtitle={`${stats.selectedCandidates ?? 0} selected · ${stats.shortlistedCandidates ?? 0} shortlisted`}
           icon={Bookmark}
         />
         <StatCard
           label="Pending Invitations"
           value={stats.pendingInvitations ?? 0}
+          subtitle={`${stats.totalOpportunities ?? 0} total opportunities`}
           icon={Mail}
         />
       </div>

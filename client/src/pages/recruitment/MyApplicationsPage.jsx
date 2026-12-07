@@ -85,7 +85,8 @@ const MyApplicationsPage = () => {
                       <StatusBadge status={app.status} label={formatStatusLabel(app.status)} />
                     </div>
                     <p style={{ margin: '0.2rem 0 0', fontSize: '0.85rem', color: 'var(--color-text-secondary)' }}>
-                      {app.organization?.companyName || 'Organization'} • Applied {formatDate(app.createdAt)}
+                      {app.organization?.companyName || app.opportunity?.companyName || 'Organization'} • Applied {formatDate(app.createdAt)}
+                      {app.resume?.fileName ? ` • Resume: ${app.resume.fileName}` : ''}
                     </p>
                   </div>
 
@@ -101,7 +102,7 @@ const MyApplicationsPage = () => {
                   )}
                 </div>
 
-                {app.status === 'INTERVIEW' && app.interviewDetails?.scheduledAt && (
+                {['INTERVIEW', 'INTERVIEW_SCHEDULED'].includes(app.status) && app.interviewDetails?.scheduledAt && (
                   <div className="rec-banner" style={{ marginTop: '0.85rem' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                       <Calendar size={15} style={{ color: 'var(--color-primary)' }} />

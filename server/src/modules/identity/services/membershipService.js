@@ -1,4 +1,5 @@
 const Institution = require('../models/Institution');
+const OrganizationApplication = require('../models/OrganizationApplication');
 const InstitutionMembership = require('../models/InstitutionMembership');
 const User = require('../models/User');
 const { emitActivity } = require('../../../events');
@@ -38,14 +39,35 @@ const getInstitutionById = async (institutionId) => {
 /**
  * Create an institution (authorized platform action)
  */
-const createInstitution = async ({ name, slug, institutionType, description = '', website = '', createdByUserId }) => {
-  const normalizedSlug = (slug || name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const createInstitution = async ({
+  name,
+  slug,
+  institutionType,
+  description = '',
+  website = '',
+  officialEmail = '',
+  officialDomain = '',
+  contactPersonName = '',
+  contactEmail = '',
+  contactPhone = '',
+  address = '',
+  country = '',
+  verificationStatus = 'PENDING',
+  approvedBy = null,
+  assignCreatorAsAdmin = true,
+  createdByUserId
+}) => {
+  const baseSlug = (slug || name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'org';
+  let normalizedSlug = baseSlug;
 
   const existing = await Institution.findOne({ slug: normalizedSlug });
   if (existing) {
-    const error = new Error('An institution with this slug already exists');
-    error.statusCode = 409;
-    throw error;
+    if (slug) {
+      const error = new Error('An institution with this slug already exists');
+      error.statusCode = 409;
+      throw error;
+    }
+    normalizedSlug = `${baseSlug}-${Date.now().toString(36).slice(-5)}`;
   }
 
   const institution = await Institution.create({
@@ -54,12 +76,22 @@ const createInstitution = async ({ name, slug, institutionType, description = ''
     institutionType: institutionType || 'UNIVERSITY',
     description,
     website,
+    officialEmail: String(officialEmail || '').trim().toLowerCase(),
+    officialDomain: String(officialDomain || '').trim().toLowerCase(),
+    contactPersonName: String(contactPersonName || '').trim(),
+    contactEmail: String(contactEmail || '').trim().toLowerCase(),
+    contactPhone: String(contactPhone || '').trim(),
+    address: String(address || '').trim(),
+    country: String(country || '').trim(),
+    verificationStatus: ['PENDING', 'VERIFIED', 'REJECTED'].includes(verificationStatus) ? verificationStatus : 'PENDING',
+    approvedBy: verificationStatus === 'VERIFIED' ? approvedBy || createdByUserId || null : null,
+    approvedAt: verificationStatus === 'VERIFIED' ? new Date() : null,
     createdBy: createdByUserId || null,
     status: 'ACTIVE'
   });
 
-  // Automatically assign creator as active INSTITUTION_ADMIN if user is provided
-  if (createdByUserId) {
+  // Automatically assign creator as active INSTITUTION_ADMIN only when caller creates for themselves
+  if (createdByUserId && assignCreatorAsAdmin) {
     await InstitutionMembership.create({
       userId: createdByUserId,
       institutionId: institution._id,
@@ -70,6 +102,118 @@ const createInstitution = async ({ name, slug, institutionType, description = ''
   }
 
   return institution;
+};
+
+const submitOrganizationApplication = async (payload = {}, { ipAddress = '' } = {}) => {
+  const organizationName = String(payload.organizationName || payload.name || '').trim();
+  const officialEmail = String(payload.officialEmail || '').trim().toLowerCase();
+  const website = String(payload.website || '').trim();
+  const organizationType = ['UNIVERSITY', 'COLLEGE', 'HIGH_SCHOOL', 'ORGANIZATION', 'OTHER'].includes(
+    payload.organizationType
+  )
+    ? payload.organizationType
+    : 'UNIVERSITY';
+  const contactPersonName = String(payload.contactPersonName || '').trim();
+  const contactEmail = String(payload.contactEmail || officialEmail).trim().toLowerCase();
+  const contactNumber = String(payload.contactNumber || payload.contactPhone || '').trim();
+  const address = String(payload.address || '').trim();
+  const country = String(payload.country || '').trim();
+  const description = String(payload.description || '').trim();
+  const derivedDomain =
+    String(payload.officialDomain || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .replace(/^www\./, '')
+      .split('/')[0] || (officialEmail.includes('@') ? officialEmail.split('@')[1] : '');
+
+  if (organizationName.length < 2) {
+    const err = new Error('Organization name (min 2 characters) is required');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (!officialEmail.includes('@')) {
+    const err = new Error('Valid official email is required');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (contactPersonName.length < 2 || !contactEmail.includes('@')) {
+    const err = new Error('Valid contact person name and email are required');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const dupFilter = [
+    { officialEmail, status: { $in: ['PENDING', 'UNDER_REVIEW', 'APPROVED'] } }
+  ];
+  if (derivedDomain && !['gmail.com', 'outlook.com', 'yahoo.com', 'hotmail.com'].includes(derivedDomain)) {
+    dupFilter.push({ officialDomain: derivedDomain, status: { $in: ['PENDING', 'UNDER_REVIEW'] } });
+  }
+
+  const duplicate = await OrganizationApplication.findOne({ $or: dupFilter }).lean();
+  if (duplicate) {
+    const err = new Error('An active or pending application already exists for this organization email/domain');
+    err.statusCode = 409;
+    throw err;
+  }
+
+  const supportingDocuments = Array.isArray(payload.supportingDocuments)
+    ? payload.supportingDocuments
+        .filter((d) => d && d.name)
+        .slice(0, 5)
+        .map((d) => ({
+          name: String(d.name).trim().slice(0, 160),
+          url: String(d.url || '').trim().slice(0, 500),
+          mimeType: String(d.mimeType || '').trim().slice(0, 80)
+        }))
+    : [];
+
+  // Public applications remain isolated in PENDING state and NEVER auto-create an active Institution
+  const application = await OrganizationApplication.create({
+    organizationName,
+    officialEmail,
+    website,
+    organizationType,
+    officialDomain: derivedDomain,
+    contactPersonName,
+    contactEmail,
+    contactNumber,
+    address,
+    country,
+    description,
+    supportingDocuments,
+    status: 'PENDING'
+  });
+
+  await recordAuditEvent({
+    action: 'organization.application.submitted',
+    targetEntityType: 'ORGANIZATION_APPLICATION',
+    targetEntityId: application._id.toString(),
+    ipAddress,
+    status: 'SUCCESS',
+    metadata: {
+      organizationName,
+      organizationType,
+      officialDomain: derivedDomain
+    }
+  });
+
+  return application;
+};
+
+const listPublicOrganizationDirectory = async ({ q = '', limit = 25 } = {}) => {
+  const filter = { status: 'ACTIVE', verificationStatus: 'VERIFIED' };
+  if (q && typeof q === 'string' && q.trim()) {
+    const escaped = q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(escaped, 'i');
+    filter.$or = [{ name: regex }, { slug: regex }, { officialDomain: regex }];
+  }
+  const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 25, 1), 50);
+  return Institution.find(filter)
+    .select('_id name slug institutionType officialDomain')
+    .sort({ name: 1 })
+    .limit(safeLimit)
+    .lean();
 };
 
 /**
@@ -234,6 +378,8 @@ module.exports = {
   getInstitutionMembership,
   getInstitutionById,
   createInstitution,
+  submitOrganizationApplication,
+  listPublicOrganizationDirectory,
   inviteMember,
   acceptInvitation,
   updateMemberStatus

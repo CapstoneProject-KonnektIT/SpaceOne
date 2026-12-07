@@ -14,6 +14,7 @@ export const PLATFORM_ROLES = Object.freeze({
 
 export const INSTITUTION_ROLES = Object.freeze({
   INSTITUTION_ADMIN: 'INSTITUTION_ADMIN',
+  PLACEMENT_HEAD: 'PLACEMENT_HEAD',
   INSTITUTION_TEACHER: 'INSTITUTION_TEACHER',
   INSTITUTION_MODERATOR: 'INSTITUTION_MODERATOR',
   STUDENT: 'STUDENT'
@@ -21,7 +22,10 @@ export const INSTITUTION_ROLES = Object.freeze({
 
 export const RECRUITER_ROLES = Object.freeze({
   RECRUITER_ADMIN: 'RECRUITER_ADMIN',
-  RECRUITER: 'RECRUITER'
+  RECRUITER: 'RECRUITER',
+  EMPLOYER_ADMIN: 'EMPLOYER_ADMIN',
+  EMPLOYER_RECRUITER: 'EMPLOYER_RECRUITER',
+  EMPLOYER_VIEWER: 'EMPLOYER_VIEWER'
 });
 
 export const ACCOUNT_TYPES = Object.freeze({
@@ -34,6 +38,7 @@ export const PERMISSIONS = Object.freeze({
   USERS_UPDATE: 'users:update',
   USERS_DELETE: 'users:delete',
   USERS_MANAGE_ROLES: 'users:manage_roles',
+  USERS_MANAGE_PERMISSIONS: 'users:manage_permissions',
   USERS_SUSPEND: 'users:suspend',
   USERS_ACTIVATE: 'users:activate',
   USERS_VIEW_SESSIONS: 'users:view_sessions',
@@ -44,6 +49,7 @@ export const PERMISSIONS = Object.freeze({
   INSTITUTIONS_UPDATE: 'institutions:update',
   INSTITUTIONS_DELETE: 'institutions:delete',
   INSTITUTIONS_APPROVE: 'institutions:approve',
+  INSTITUTIONS_REVIEW_APPLICATIONS: 'institutions:review_applications',
   INSTITUTIONS_SUSPEND: 'institutions:suspend',
   INSTITUTIONS_MANAGE_MEMBERS: 'institutions:manage_members',
   INSTITUTIONS_MANAGE_DOCUMENTS: 'institutions:manage_documents',
@@ -105,6 +111,8 @@ export const PERMISSIONS = Object.freeze({
   PLATFORM_MANAGE_FEATURE_FLAGS: 'platform:manage_feature_flags',
   PLATFORM_VIEW_AUDIT_LOGS: 'platform:view_audit_logs',
   PLATFORM_MANAGE_ADMINS: 'platform:manage_admins',
+  PLATFORM_GLOBAL_DATA_READ: 'platform:global_data_read',
+  PLATFORM_GLOBAL_DATA_MANAGE: 'platform:global_data_manage',
 
   RECRUITER_ORGANIZATION_READ: 'recruiter:organization_read',
   RECRUITER_ORGANIZATION_UPDATE: 'recruiter:organization_update',
@@ -136,6 +144,30 @@ export const PERMISSIONS = Object.freeze({
   RECRUITMENT_ADMIN_READ: 'recruitment:admin_read',
   RECRUITMENT_ADMIN_MANAGE: 'recruitment:admin_manage',
 
+  RECRUITMENT_ACCESS: 'recruitment.access',
+  RECRUITMENT_VIEW: 'recruitment.view',
+  RECRUITMENT_CREATE: 'recruitment.create',
+  RECRUITMENT_EDIT: 'recruitment.edit',
+  RECRUITMENT_PUBLISH: 'recruitment.publish',
+  RECRUITMENT_UNPUBLISH: 'recruitment.unpublish',
+  RECRUITMENT_CLOSE: 'recruitment.close',
+  RECRUITMENT_ARCHIVE: 'recruitment.archive',
+  RECRUITMENT_ASSIGN: 'recruitment.assign',
+  RECRUITMENT_VIEW_APPLICANTS: 'recruitment.view_applicants',
+  RECRUITMENT_MANAGE_APPLICATIONS: 'recruitment.manage_applications',
+  RECRUITMENT_VIEW_ANALYTICS: 'recruitment.view_analytics',
+  RECRUITMENT_MANAGE_ELIGIBILITY: 'recruitment.manage_eligibility',
+  RECRUITMENT_MANAGE_ALL: 'recruitment.manage_all',
+
+  EMPLOYER_ORGANIZATION_VIEW: 'employer.organization.view',
+  EMPLOYER_ORGANIZATION_UPDATE: 'employer.organization.update',
+  EMPLOYER_ORGANIZATION_MANAGE_SETTINGS: 'employer.organization.manage_settings',
+  EMPLOYER_TEAM_VIEW: 'employer.team.view',
+  EMPLOYER_TEAM_INVITE: 'employer.team.invite',
+  EMPLOYER_TEAM_MANAGE: 'employer.team.manage',
+  EMPLOYER_TEAM_REMOVE: 'employer.team.remove',
+  EMPLOYER_MEMBERSHIP_ASSIGN_ROLES: 'employer.membership.assign_roles',
+
   AI_CAREER_COACH: 'ai:career_coach',
   AI_STUDY_ASSISTANT: 'ai:study_assistant',
   AI_CODING_ASSISTANT: 'ai:coding_assistant',
@@ -155,6 +187,7 @@ export const PLATFORM_ROLE_HIERARCHY = Object.freeze({
 });
 
 export const INSTITUTION_ROLE_HIERARCHY = Object.freeze({
+  [INSTITUTION_ROLES.PLACEMENT_HEAD]: 0,
   [INSTITUTION_ROLES.STUDENT]: 10,
   [INSTITUTION_ROLES.INSTITUTION_MODERATOR]: 20,
   [INSTITUTION_ROLES.INSTITUTION_TEACHER]: 30,
@@ -174,10 +207,11 @@ const INSTITUTION_ROLE_MAP = Object.freeze({
   TEACHER: INSTITUTION_ROLES.INSTITUTION_TEACHER,
   INSTITUTION_TEACHER: INSTITUTION_ROLES.INSTITUTION_TEACHER,
   INSTITUTION_MODERATOR: INSTITUTION_ROLES.INSTITUTION_MODERATOR,
+  PLACEMENT_HEAD: INSTITUTION_ROLES.PLACEMENT_HEAD,
   INSTITUTION_ADMIN: INSTITUTION_ROLES.INSTITUTION_ADMIN,
   student: INSTITUTION_ROLES.STUDENT,
   faculty: INSTITUTION_ROLES.INSTITUTION_TEACHER,
-  tpo: INSTITUTION_ROLES.INSTITUTION_MODERATOR,
+  tpo: INSTITUTION_ROLES.PLACEMENT_HEAD,
   tenantAdmin: INSTITUTION_ROLES.INSTITUTION_ADMIN
 });
 
@@ -208,13 +242,19 @@ export const normalizeInstitutionRole = (rawRole) => {
 };
 
 export const RECRUITER_ROLE_HIERARCHY = Object.freeze({
-  [RECRUITER_ROLES.RECRUITER]: 10,
-  [RECRUITER_ROLES.RECRUITER_ADMIN]: 20
+  [RECRUITER_ROLES.EMPLOYER_VIEWER]: 10,
+  [RECRUITER_ROLES.RECRUITER]: 20,
+  [RECRUITER_ROLES.EMPLOYER_RECRUITER]: 20,
+  [RECRUITER_ROLES.RECRUITER_ADMIN]: 30,
+  [RECRUITER_ROLES.EMPLOYER_ADMIN]: 30
 });
 
 const RECRUITER_ROLE_MAP = Object.freeze({
   RECRUITER: RECRUITER_ROLES.RECRUITER,
-  RECRUITER_ADMIN: RECRUITER_ROLES.RECRUITER_ADMIN
+  RECRUITER_ADMIN: RECRUITER_ROLES.RECRUITER_ADMIN,
+  EMPLOYER_ADMIN: RECRUITER_ROLES.EMPLOYER_ADMIN,
+  EMPLOYER_RECRUITER: RECRUITER_ROLES.EMPLOYER_RECRUITER,
+  EMPLOYER_VIEWER: RECRUITER_ROLES.EMPLOYER_VIEWER
 });
 
 export const normalizeRecruiterRole = (rawRole) => {

@@ -43,6 +43,9 @@ export const useRole = () => {
     isPlatformAdmin ||
     evaluateHasInstitutionRole(rbac, [INSTITUTION_ROLES.INSTITUTION_ADMIN], institutionId);
 
+  const isPlacementHead = (institutionId = null) =>
+    evaluateHasInstitutionRole(rbac, [INSTITUTION_ROLES.PLACEMENT_HEAD], institutionId);
+
   const isInstructorOrAdmin = (institutionId = null) =>
     isPlatformAdmin ||
     evaluateHasInstitutionRole(
@@ -55,11 +58,21 @@ export const useRole = () => {
   const isRecruiter = (recruiterOrgId = null) =>
     evaluateHasRecruiterRole(
       rbac,
-      [RECRUITER_ROLES.RECRUITER, RECRUITER_ROLES.RECRUITER_ADMIN],
+      [
+        RECRUITER_ROLES.EMPLOYER_VIEWER,
+        RECRUITER_ROLES.RECRUITER,
+        RECRUITER_ROLES.EMPLOYER_RECRUITER,
+        RECRUITER_ROLES.RECRUITER_ADMIN,
+        RECRUITER_ROLES.EMPLOYER_ADMIN
+      ],
       recruiterOrgId
     );
   const isRecruiterAdmin = (recruiterOrgId = null) =>
-    evaluateHasRecruiterRole(rbac, [RECRUITER_ROLES.RECRUITER_ADMIN], recruiterOrgId);
+    evaluateHasRecruiterRole(
+      rbac,
+      [RECRUITER_ROLES.RECRUITER_ADMIN, RECRUITER_ROLES.EMPLOYER_ADMIN],
+      recruiterOrgId
+    );
 
   return {
     hasRole,
@@ -71,6 +84,7 @@ export const useRole = () => {
     isPlatformSupport,
     isPlatformPrivileged,
     isInstitutionAdmin,
+    isPlacementHead,
     isInstructorOrAdmin,
     isRecruiter,
     isRecruiterAdmin,

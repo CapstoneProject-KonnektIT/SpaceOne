@@ -12,6 +12,9 @@ const User = require('../../identity/models/User');
 const Institution = require('../../identity/models/Institution');
 const InstitutionMembership = require('../../identity/models/InstitutionMembership');
 const ExternalCodingPlatform = require('../../identity/models/ExternalCodingPlatform');
+const CodingProfileConnection = require('../../integrations/models/CodingProfileConnection');
+const CodingProfileSnapshot = require('../../integrations/models/CodingProfileSnapshot');
+const ProfessionalProfile = require('../../integrations/models/ProfessionalProfile');
 const CodingProblem = require('../../coding/models/Problem');
 const CodingSubmission = require('../../coding/models/Submission');
 const Course = require('../../learning/models/Course');
@@ -30,7 +33,7 @@ const { isPlatformAdminRole, INSTITUTION_ROLES } = require('../../rbac/roles');
 const { createHttpError } = require('./aiPermissionService');
 
 const loadStudentCareerContext = async (userId) => {
-  const [user, memberships, submissions, enrollments, progresses, assignmentSubs, examEvals, externalPlatforms] =
+  const [user, memberships, submissions, enrollments, progresses, assignmentSubs, examEvals, externalPlatforms, profileConnections, professionalProfileDoc] =
     await Promise.all([
       User.findById(userId).select('name bio careerProfile isEmailVerified createdAt').lean(),
       InstitutionMembership.find({ userId, status: 'ACTIVE' }).select('institutionId role').lean(),
@@ -53,7 +56,11 @@ const loadStudentCareerContext = async (userId) => {
         .select('examId totalScore maxScore percentage passed publishedAt')
         .limit(50)
         .lean(),
-      ExternalCodingPlatform.find({ userId }).select('platformName profileUrl').lean()
+      ExternalCodingPlatform.find({ userId }).select('platformName profileUrl').lean(),
+      CodingProfileConnection.find({ userId, connectionStatus: { $ne: 'DISCONNECTED' } })
+        .select('-oauthCredentials')
+        .lean(),
+      ProfessionalProfile.findOne({ userId }).lean()
     ]);
 
   if (!user) {
@@ -69,12 +76,23 @@ const loadStudentCareerContext = async (userId) => {
     $or: [{ scope: 'global' }, ...(instIds.length > 0 ? [{ scope: 'institution', institutionId: { $in: instIds } }] : [])]
   };
 
-  const [problems, enrolledCourses, catalogCourses] = await Promise.all([
+  const problemVisibilityFilter = {
+    status: 'PUBLISHED',
+    $or: [{ scope: 'GLOBAL' }, ...(instIds.length > 0 ? [{ scope: 'INSTITUTION', institutionId: { $in: instIds } }] : [])]
+  };
+
+  const activeConnectionIds = profileConnections.map((c) => c._id);
+
+  const [problems, catalogProblems, enrolledCourses, catalogCourses, profileSnapshots] = await Promise.all([
     problemIds.length > 0
       ? CodingProblem.find({ _id: { $in: problemIds } })
           .select('title slug difficulty tags supportedLanguages')
           .lean()
       : [],
+    CodingProblem.find(problemVisibilityFilter)
+      .select('title slug difficulty tags supportedLanguages scope')
+      .limit(60)
+      .lean(),
     enrolledCourseIds.length > 0
       ? Course.find({ _id: { $in: enrolledCourseIds } })
           .select('title slug category level tags status')
@@ -83,22 +101,39 @@ const loadStudentCareerContext = async (userId) => {
     Course.find(courseVisibilityFilter)
       .select('title slug description category level tags scope averageRating ratingsCount')
       .limit(40)
-      .lean()
+      .lean(),
+    activeConnectionIds.length > 0
+      ? CodingProfileSnapshot.find({ userId, connectionId: { $in: activeConnectionIds } })
+          .sort({ capturedAt: -1 })
+          .limit(20)
+          .lean()
+      : []
   ]);
 
+  const latestSnapshotByProvider = new Map();
+  for (const snap of profileSnapshots) {
+    if (!latestSnapshotByProvider.has(snap.provider)) {
+      latestSnapshotByProvider.set(snap.provider, snap);
+    }
+  }
+
   const cp = user.careerProfile || {};
+  const pp = professionalProfileDoc || {};
   // Strip private phone from context before downstream usage
   const sanitizedProfile = {
-    headline: cp.headline || '',
-    graduationYear: cp.graduationYear || null,
-    experienceYears: Number(cp.experienceYears) || 0,
-    skills: Array.isArray(cp.skills) ? cp.skills : [],
-    education: Array.isArray(cp.education) ? cp.education : [],
-    experience: Array.isArray(cp.experience) ? cp.experience : [],
-    projects: Array.isArray(cp.projects) ? cp.projects : [],
-    achievements: Array.isArray(cp.achievements) ? cp.achievements : [],
-    certifications: Array.isArray(cp.certifications) ? cp.certifications : [],
-    careerGoals: cp.careerGoals || ''
+    headline: pp.headline || cp.headline || '',
+    summary: pp.summary || '',
+    location: pp.location || cp.location || '',
+    graduationYear: pp.graduationYear ?? cp.graduationYear ?? null,
+    experienceYears: Number(pp.experienceYears ?? cp.experienceYears) || 0,
+    skills: Array.isArray(pp.skills) && pp.skills.length > 0 ? pp.skills : Array.isArray(cp.skills) ? cp.skills : [],
+    education: Array.isArray(pp.education) && pp.education.length > 0 ? pp.education : Array.isArray(cp.education) ? cp.education : [],
+    experience: Array.isArray(pp.experience) && pp.experience.length > 0 ? pp.experience : Array.isArray(cp.experience) ? cp.experience : [],
+    projects: Array.isArray(pp.projects) && pp.projects.length > 0 ? pp.projects : Array.isArray(cp.projects) ? cp.projects : [],
+    achievements: Array.isArray(pp.achievements) && pp.achievements.length > 0 ? pp.achievements : Array.isArray(cp.achievements) ? cp.achievements : [],
+    certifications: Array.isArray(pp.certifications) && pp.certifications.length > 0 ? pp.certifications : Array.isArray(cp.certifications) ? cp.certifications : [],
+    careerGoals: pp.careerGoals || cp.careerGoals || '',
+    linkedinBasics: pp.linkedinBasics || null
   };
 
   return {
@@ -111,13 +146,16 @@ const loadStudentCareerContext = async (userId) => {
     institutionIds: instIds.map((id) => String(id)),
     submissions,
     problemsById: new Map(problems.map((p) => [String(p._id), p])),
+    catalogProblems,
     enrollments,
     progressesByCourseId: new Map(progresses.map((p) => [String(p.courseId), p])),
     enrolledCourses,
     catalogCourses,
     assignmentSubs,
     examEvals,
-    externalPlatforms
+    externalPlatforms,
+    profileConnections,
+    latestSnapshotByProvider
   };
 };
 

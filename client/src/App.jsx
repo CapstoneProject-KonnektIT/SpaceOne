@@ -7,12 +7,16 @@ import RecruiterLayout from './layouts/RecruiterLayout';
 import { AuthLayout, FocusLayout, PublicLayout } from './layouts/ShellLayouts';
 import ProtectedRoute from './components/ProtectedRoute';
 import { PERMISSIONS } from './constants/rbac';
-import HomePage from './pages/HomePage';
+import LandingPage from './pages/landing/LandingPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import VerifyEmailPage from './pages/VerifyEmailPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
+import SetupAccountPage from './pages/SetupAccountPage';
+import OrganizationApplyPage from './pages/OrganizationApplyPage';
+import EmployerRegisterPage from './pages/EmployerRegisterPage';
+import AcceptEmployerInvitePage from './pages/AcceptEmployerInvitePage';
 import ProfilePage from './pages/ProfilePage';
 import DashboardPage from './pages/DashboardPage';
 import OAuthCallbackPage from './pages/OAuthCallbackPage';
@@ -27,6 +31,8 @@ import AdminRolesPage from './pages/admin/AdminRolesPage';
 import AdminPermissionsPage from './pages/admin/AdminPermissionsPage';
 import AdminInstitutionsPage from './pages/admin/AdminInstitutionsPage';
 import AdminInstitutionDetailPage from './pages/admin/AdminInstitutionDetailPage';
+import AdminOrgApplicationsPage from './pages/admin/AdminOrgApplicationsPage';
+import AdminGlobalDataPage from './pages/admin/AdminGlobalDataPage';
 import AdminMembershipsPage from './pages/admin/AdminMembershipsPage';
 import AdminDocumentsPage from './pages/admin/AdminDocumentsPage';
 import AdminRecruitmentPage from './pages/admin/AdminRecruitmentPage';
@@ -103,7 +109,7 @@ function App() {
           <Routes>
             {/* 1. Public Marketing Shell */}
             <Route element={<PublicLayout />}>
-              <Route path="/" element={<HomePage />} />
+              <Route path="/" element={<LandingPage />} />
             </Route>
 
             {/* 2. Clean Authentication & Status Shell */}
@@ -112,6 +118,10 @@ function App() {
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
               <Route path="/reset-password" element={<ResetPasswordPage />} />
+              <Route path="/setup-account" element={<SetupAccountPage />} />
+              <Route path="/organizations/apply" element={<OrganizationApplyPage />} />
+              <Route path="/employer/register" element={<EmployerRegisterPage />} />
+              <Route path="/employer/invitations/accept" element={<AcceptEmployerInvitePage />} />
               <Route path="/verify-email" element={<VerifyEmailPage />} />
               <Route path="/oauth/callback" element={<OAuthCallbackPage />} />
               <Route path="/auth/callback/:provider" element={<OAuthCallbackPage />} />
@@ -189,7 +199,20 @@ function App() {
                 >
                   <Route path="/careers/visibility" element={<CareerVisibilityPage />} />
                 </Route>
-                <Route path="/recruiter/onboarding" element={<RecruiterOnboardingPage />} />
+                <Route
+                  element={
+                    <ProtectedRoute
+                      requireAnyScope
+                      requiredPermissions={[
+                        PERMISSIONS.RECRUITMENT_ACCESS,
+                        PERMISSIONS.RECRUITMENT_MANAGE_ALL,
+                        PERMISSIONS.RECRUITER_ORGANIZATION_UPDATE
+                      ]}
+                    />
+                  }
+                >
+                  <Route path="/recruiter/onboarding" element={<RecruiterOnboardingPage />} />
+                </Route>
 
                 {/* Permission-Guarded Authoring Routes */}
                 <Route
@@ -255,8 +278,13 @@ function App() {
                 </Route>
 
                 <Route element={<ProtectedRoute requiredPlatformRoles={PLATFORM_ADMIN_ROLES} />}>
+                  <Route path="organization-applications" element={<AdminOrgApplicationsPage />} />
                   <Route path="coding/quota" element={<AdminCodingQuotaPage />} />
                   <Route path="settings" element={<AdminSettingsPage />} />
+                </Route>
+
+                <Route element={<ProtectedRoute requiredPlatformRoles={['PLATFORM_SUPER_ADMIN']} />}>
+                  <Route path="data" element={<AdminGlobalDataPage />} />
                 </Route>
 
                 <Route
@@ -295,12 +323,16 @@ function App() {
               </Route>
             </Route>
 
-            {/* 7. Standalone Recruiter Portal Shell (NEVER nested inside AppLayout or AdminLayout) */}
+            {/* 7. Standalone Recruiter & Placement Portal Shell (NEVER nested inside AppLayout or AdminLayout) */}
             <Route
               element={
                 <ProtectedRoute
                   requireAnyScope
-                  requiredRecruiterRoles={['RECRUITER', 'RECRUITER_ADMIN']}
+                  requiredPermissions={[
+                    PERMISSIONS.RECRUITMENT_ACCESS,
+                    PERMISSIONS.RECRUITMENT_MANAGE_ALL,
+                    PERMISSIONS.RECRUITER_ORGANIZATION_READ
+                  ]}
                 />
               }
             >

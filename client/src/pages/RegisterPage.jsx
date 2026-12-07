@@ -9,7 +9,10 @@ import {
   ArrowRight,
   CheckCircle2,
   Circle,
-  AlertCircle
+  AlertCircle,
+  Building2,
+  Briefcase,
+  GraduationCap
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import BrandMark from '../components/ui/BrandMark';
@@ -41,7 +44,14 @@ const GitHubMark = () => (
   </svg>
 );
 
+const REGISTRATION_MODES = [
+  { id: 'INDIVIDUAL', label: 'Individual', icon: User },
+  { id: 'INSTITUTION', label: 'Student / Institution', icon: GraduationCap },
+  { id: 'EMPLOYER', label: 'Employer / Company', icon: Briefcase }
+];
+
 const RegisterPage = () => {
+  const [accountMode, setAccountMode] = useState('INDIVIDUAL');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -120,7 +130,7 @@ const RegisterPage = () => {
           <p className="auth-subtitle">Join the unified developer &amp; learning platform</p>
         </div>
 
-        {error && (
+        {error && accountMode === 'INDIVIDUAL' && (
           <div className="alert-banner alert-error" role="alert" style={{ marginBottom: '1rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <AlertCircle size={16} style={{ flexShrink: 0 }} />
@@ -129,7 +139,107 @@ const RegisterPage = () => {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        <div
+          role="tablist"
+          aria-label="Account registration type"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+            gap: '0.45rem',
+            marginBottom: '1.1rem'
+          }}
+        >
+          {REGISTRATION_MODES.map((mode) => {
+            const Icon = mode.icon;
+            const active = accountMode === mode.id;
+            return (
+              <button
+                key={mode.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  setAccountMode(mode.id);
+                  setError('');
+                }}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: '0.3rem',
+                  padding: '0.6rem 0.45rem',
+                  borderRadius: '10px',
+                  border: active
+                    ? '1.5px solid var(--accent-primary, #6366f1)'
+                    : '1px solid var(--border-color, rgba(255,255,255,0.12))',
+                  background: active ? 'rgba(99, 102, 241, 0.12)' : 'transparent',
+                  color: 'inherit',
+                  fontSize: '0.78rem',
+                  fontWeight: active ? 600 : 500,
+                  cursor: 'pointer'
+                }}
+              >
+                <Icon size={15} />
+                <span>{mode.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {accountMode === 'INSTITUTION' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem', marginBottom: '0.5rem' }}>
+            <div className="alert-banner" style={{ marginBottom: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.55rem' }}>
+                <Building2 size={17} style={{ marginTop: '0.15rem', flexShrink: 0 }} />
+                <div style={{ fontSize: '0.88rem', lineHeight: 1.5 }}>
+                  <strong>Universities, Colleges &amp; Training Institutes:</strong> Academic
+                  organizations must submit a verification request before provisioning campus
+                  admins, faculty, placement heads, and students.
+                </div>
+              </div>
+            </div>
+            <Link to="/organizations/apply" className="btn btn-primary btn-auth-submit" style={{ textDecoration: 'none' }}>
+              <span>Apply to Register Institution</span>
+              <ArrowRight size={16} />
+            </Link>
+            <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', textAlign: 'center' }}>
+              Already invited by your campus administrator or placement office?{' '}
+              <Link to="/login" className="auth-link">
+                Sign in with your campus account
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {accountMode === 'EMPLOYER' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem', marginBottom: '0.5rem' }}>
+            <div className="alert-banner" style={{ marginBottom: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.55rem' }}>
+                <Briefcase size={17} style={{ marginTop: '0.15rem', flexShrink: 0 }} />
+                <div style={{ fontSize: '0.88rem', lineHeight: 1.5 }}>
+                  <strong>Direct Employers &amp; Companies Only:</strong> Software companies,
+                  product firms, financial institutions, and consulting organizations hiring
+                  directly can verify their corporate domain email and apply for employer access.
+                  Third-party recruitment agencies are not permitted.
+                </div>
+              </div>
+            </div>
+            <Link to="/employer/register" className="btn btn-primary btn-auth-submit" style={{ textDecoration: 'none' }}>
+              <span>Register Direct Employer Company</span>
+              <ArrowRight size={16} />
+            </Link>
+            <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', textAlign: 'center' }}>
+              Have an employer team invitation token?{' '}
+              <Link to="/employer/invitations/accept" className="auth-link">
+                Accept Team Invitation
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {accountMode === 'INDIVIDUAL' && (
+          <>
+            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
           <div className="form-group" style={{ marginBottom: 0 }}>
             <label className="form-label" htmlFor="register-name">
               Full Name
@@ -248,10 +358,12 @@ const RegisterPage = () => {
             onClick={() => handleOAuth('github')}
             disabled={isSubmitting || Boolean(oauthProvider)}
           >
-            <GitHubMark />
-            <span>{oauthProvider === 'github' ? 'Redirecting...' : 'GitHub'}</span>
-          </button>
-        </div>
+              <GitHubMark />
+              <span>{oauthProvider === 'github' ? 'Redirecting...' : 'GitHub'}</span>
+            </button>
+          </div>
+          </>
+        )}
 
         <div className="so-auth-footer">
           Already have an account?{' '}

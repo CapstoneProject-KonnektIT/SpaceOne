@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Briefcase, Building2, Shield, Settings } from 'lucide-react';
+import { Briefcase, Building2, Shield, Settings, ClipboardCheck, PlusCircle } from 'lucide-react';
 import { adminRecruitmentAPI } from '../../services/api';
 import { usePermission } from '../../hooks/usePermission';
 import { PERMISSIONS } from '../../constants/rbac';
@@ -16,11 +16,26 @@ const AdminRecruitmentPage = () => {
   const { hasPermission } = usePermission();
   const canManage = hasPermission(PERMISSIONS.RECRUITMENT_ADMIN_MANAGE);
 
-  const [tab, setTab] = useState('organizations'); // organizations | opportunities | audit | settings
+  const [tab, setTab] = useState('organizations'); // organizations | employerApps | opportunities | audit | settings
   const [overview, setOverview] = useState(null);
   const [organizations, setOrganizations] = useState([]);
+  const [employerApps, setEmployerApps] = useState([]);
+  const [employerAppFilter, setEmployerAppFilter] = useState('');
   const [opportunities, setOpportunities] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createForm, setCreateForm] = useState({
+    companyName: '',
+    officialEmail: '',
+    adminName: '',
+    adminEmail: '',
+    industry: '',
+    companySize: '11-50',
+    headquarters: '',
+    website: '',
+    description: ''
+  });
+  const [actionNote, setActionNote] = useState('');
   const [settings, setSettings] = useState({
     recruitmentEnabled: true,
     recruitmentSettings: {
@@ -35,16 +50,22 @@ const AdminRecruitmentPage = () => {
   const [toast, setToast] = useState(null);
   const [confirmAction, setConfirmAction] = useState(null);
 
-  const loadAll = async ({ nextOrgStatus = orgFilter, nextReported = reportedOnly } = {}) => {
-    const [ovRes, orgRes, oppRes, logRes, setRes] = await Promise.all([
+  const loadAll = async ({
+    nextOrgStatus = orgFilter,
+    nextReported = reportedOnly,
+    nextAppStatus = employerAppFilter
+  } = {}) => {
+    const [ovRes, orgRes, appRes, oppRes, logRes, setRes] = await Promise.all([
       adminRecruitmentAPI.getOverview(),
       adminRecruitmentAPI.listOrganizations({ status: nextOrgStatus }),
+      adminRecruitmentAPI.listEmployerApplications({ status: nextAppStatus }).catch(() => ({ success: false })),
       adminRecruitmentAPI.listOpportunities({ reportedOnly: nextReported ? 'true' : '' }),
       adminRecruitmentAPI.listAuditLogs({ limit: 30 }),
       adminRecruitmentAPI.getSettings()
     ]);
     if (ovRes.success) setOverview(ovRes.data);
     if (orgRes.success) setOrganizations(orgRes.data?.organizations || []);
+    if (appRes.success) setEmployerApps(appRes.data?.applications || []);
     if (oppRes.success) setOpportunities(oppRes.data?.opportunities || []);
     if (logRes.success) setAuditLogs(logRes.data?.logs || []);
     if (setRes.success && setRes.data) setSettings(setRes.data);
@@ -74,6 +95,31 @@ const AdminRecruitmentPage = () => {
           status: confirmAction.status
         });
         setToast({ type: 'success', message: `Organization marked ${confirmAction.status}.` });
+      } else if (confirmAction.kind === 'orgStatus') {
+        await adminRecruitmentAPI.setEmployerStatus(
+          confirmAction.target._id,
+          confirmAction.organizationStatus,
+          actionNote
+        );
+        setToast({
+          type: 'success',
+          message: `Employer operational status updated to ${confirmAction.organizationStatus}.`
+        });
+      } else if (confirmAction.kind === 'empApprove') {
+        await adminRecruitmentAPI.approveEmployerApplication(confirmAction.target._id, actionNote);
+        setToast({ type: 'success', message: 'Direct employer approved and workspace provisioned.' });
+      } else if (confirmAction.kind === 'empReject') {
+        await adminRecruitmentAPI.rejectEmployerApplication(
+          confirmAction.target._id,
+          actionNote || 'Did not meet direct employer verification criteria'
+        );
+        setToast({ type: 'success', message: 'Employer application rejected.' });
+      } else if (confirmAction.kind === 'empInfo') {
+        await adminRecruitmentAPI.requestEmployerAppInfo(
+          confirmAction.target._id,
+          actionNote || 'Please share official domain & incorporation details.'
+        );
+        setToast({ type: 'success', message: 'Additional information requested from employer applicant.' });
       } else if (confirmAction.kind === 'opp') {
         await adminRecruitmentAPI.moderateOpportunity(confirmAction.target._id, {
           action: confirmAction.action
@@ -81,9 +127,36 @@ const AdminRecruitmentPage = () => {
         setToast({ type: 'success', message: `Opportunity action (${confirmAction.action}) applied.` });
       }
       setConfirmAction(null);
+      setActionNote('');
       await loadAll();
     } catch (err) {
       setToast({ type: 'error', message: err.message || 'Moderation failed.' });
+    }
+  };
+
+  const handleCreateEmployer = async (e) => {
+    e.preventDefault();
+    try {
+      await adminRecruitmentAPI.createEmployerDirectly({
+        ...createForm,
+        organizationType: 'EMPLOYER'
+      });
+      setCreateOpen(false);
+      setCreateForm({
+        companyName: '',
+        officialEmail: '',
+        adminName: '',
+        adminEmail: '',
+        industry: '',
+        companySize: '11-50',
+        headquarters: '',
+        website: '',
+        description: ''
+      });
+      setToast({ type: 'success', message: 'Direct employer organization created and verified.' });
+      await loadAll();
+    } catch (err) {
+      setToast({ type: 'error', message: err.message || 'Unable to create employer organization.' });
     }
   };
 
@@ -136,6 +209,9 @@ const AdminRecruitmentPage = () => {
         <button type="button" className={`adm-btn ${tab === 'organizations' ? 'adm-btn-primary' : ''}`} onClick={() => setTab('organizations')}>
           <Building2 size={14} /> Organizations
         </button>
+        <button type="button" className={`adm-btn ${tab === 'employerApps' ? 'adm-btn-primary' : ''}`} onClick={() => setTab('employerApps')}>
+          <ClipboardCheck size={14} /> Employer Applications ({employerApps.length})
+        </button>
         <button type="button" className={`adm-btn ${tab === 'opportunities' ? 'adm-btn-primary' : ''}`} onClick={() => setTab('opportunities')}>
           <Briefcase size={14} /> Opportunities &amp; Reports
         </button>
@@ -151,7 +227,7 @@ const AdminRecruitmentPage = () => {
         <AdminSkeleton rows={5} />
       ) : tab === 'organizations' ? (
         <div className="adm-card">
-          <div className="adm-toolbar">
+          <div className="adm-toolbar" style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
             <select
               className="adm-select"
               value={orgFilter}
@@ -166,7 +242,78 @@ const AdminRecruitmentPage = () => {
               <option value="REJECTED">Rejected</option>
               <option value="SUSPENDED">Suspended</option>
             </select>
+            {canManage && (
+              <button
+                type="button"
+                className="adm-btn adm-btn-sm adm-btn-primary"
+                onClick={() => setCreateOpen((v) => !v)}
+              >
+                <PlusCircle size={14} /> {createOpen ? 'Cancel Create' : 'Create Direct Employer'}
+              </button>
+            )}
           </div>
+
+          {createOpen && canManage && (
+            <form
+              onSubmit={handleCreateEmployer}
+              style={{
+                padding: '1rem',
+                marginBottom: '1rem',
+                borderRadius: 8,
+                border: '1px solid var(--color-border-subtle)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.7rem'
+              }}
+            >
+              <strong style={{ fontSize: '0.92rem' }}>Provision Direct Employer Organization</strong>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '0.6rem' }}>
+                <input
+                  required
+                  className="adm-input"
+                  placeholder="Company name *"
+                  value={createForm.companyName}
+                  onChange={(e) => setCreateForm((p) => ({ ...p, companyName: e.target.value }))}
+                />
+                <input
+                  required
+                  type="email"
+                  className="adm-input"
+                  placeholder="Official corporate email *"
+                  value={createForm.officialEmail}
+                  onChange={(e) => setCreateForm((p) => ({ ...p, officialEmail: e.target.value }))}
+                />
+                <input
+                  className="adm-input"
+                  placeholder="Admin name"
+                  value={createForm.adminName}
+                  onChange={(e) => setCreateForm((p) => ({ ...p, adminName: e.target.value }))}
+                />
+                <input
+                  type="email"
+                  className="adm-input"
+                  placeholder="Admin email (defaults to official)"
+                  value={createForm.adminEmail}
+                  onChange={(e) => setCreateForm((p) => ({ ...p, adminEmail: e.target.value }))}
+                />
+                <input
+                  className="adm-input"
+                  placeholder="Industry (e.g. Fintech)"
+                  value={createForm.industry}
+                  onChange={(e) => setCreateForm((p) => ({ ...p, industry: e.target.value }))}
+                />
+                <input
+                  className="adm-input"
+                  placeholder="Headquarters"
+                  value={createForm.headquarters}
+                  onChange={(e) => setCreateForm((p) => ({ ...p, headquarters: e.target.value }))}
+                />
+              </div>
+              <button type="submit" className="adm-btn adm-btn-sm adm-btn-primary" style={{ alignSelf: 'flex-start' }}>
+                Create Verified Employer
+              </button>
+            </form>
+          )}
           <div className="adm-table-wrap">
             <table className="adm-table">
               <thead>
@@ -224,9 +371,18 @@ const AdminRecruitmentPage = () => {
                             <button
                               type="button"
                               className="adm-btn adm-btn-sm adm-btn-danger"
-                              onClick={() => setConfirmAction({ kind: 'org', target: org, status: 'SUSPENDED' })}
+                              onClick={() => setConfirmAction({ kind: 'orgStatus', target: org, organizationStatus: 'SUSPENDED' })}
                             >
                               Suspend
+                            </button>
+                          )}
+                          {(org.organizationStatus === 'SUSPENDED' || org.verificationStatus === 'SUSPENDED') && (
+                            <button
+                              type="button"
+                              className="adm-btn adm-btn-sm adm-btn-primary"
+                              onClick={() => setConfirmAction({ kind: 'orgStatus', target: org, organizationStatus: 'ACTIVE' })}
+                            >
+                              Reactivate
                             </button>
                           )}
                         </div>
@@ -234,6 +390,118 @@ const AdminRecruitmentPage = () => {
                     )}
                   </tr>
                 ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : tab === 'employerApps' ? (
+        <div className="adm-card">
+          <div className="adm-toolbar">
+            <select
+              className="adm-select"
+              value={employerAppFilter}
+              onChange={(e) => {
+                setEmployerAppFilter(e.target.value);
+                loadAll({ nextAppStatus: e.target.value });
+              }}
+            >
+              <option value="">All Employer Applications</option>
+              <option value="PENDING">Pending</option>
+              <option value="UNDER_REVIEW">Under Review</option>
+              <option value="APPROVED">Approved</option>
+              <option value="REJECTED">Rejected</option>
+            </select>
+          </div>
+          <div className="adm-table-wrap">
+            <table className="adm-table">
+              <thead>
+                <tr>
+                  <th>Company</th>
+                  <th>Official Domain &amp; OTP</th>
+                  <th>Contact</th>
+                  <th>Status</th>
+                  <th>Submitted</th>
+                  {canManage && <th>Review</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {employerApps.length === 0 ? (
+                  <tr>
+                    <td colSpan={canManage ? 6 : 5} style={{ textAlign: 'center', padding: '1.25rem' }}>
+                      No direct employer onboarding applications found.
+                    </td>
+                  </tr>
+                ) : (
+                  employerApps.map((app) => (
+                    <tr key={app._id}>
+                      <td>
+                        <strong>{app.organizationName}</strong>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--adm-text-muted)' }}>
+                          {app.industry || 'Direct Employer'} {app.companySize ? `• ${app.companySize}` : ''}
+                        </div>
+                      </td>
+                      <td>
+                        <div>{app.officialDomain || app.officialEmail}</div>
+                        <div style={{ fontSize: '0.74rem', color: app.officialEmailVerified ? '#22c55e' : 'var(--adm-text-muted)' }}>
+                          {app.officialEmailVerified ? 'Email OTP Verified' : 'Unverified'}
+                        </div>
+                      </td>
+                      <td>
+                        <div>{app.contactPersonName}</div>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--adm-text-muted)' }}>{app.contactEmail}</div>
+                      </td>
+                      <td>
+                        <span className={`adm-badge ${statusBadgeClass(app.status)}`}>
+                          {formatStatusLabel(app.status)}
+                        </span>
+                      </td>
+                      <td>{formatDate(app.createdAt)}</td>
+                      {canManage && (
+                        <td>
+                          <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                            {app.status === 'PENDING' && (
+                              <button
+                                type="button"
+                                className="adm-btn adm-btn-sm"
+                                onClick={async () => {
+                                  await adminRecruitmentAPI.startReviewEmployerApplication(app._id);
+                                  await loadAll();
+                                }}
+                              >
+                                Review
+                              </button>
+                            )}
+                            {['PENDING', 'UNDER_REVIEW'].includes(app.status) && (
+                              <>
+                                <button
+                                  type="button"
+                                  className="adm-btn adm-btn-sm adm-btn-primary"
+                                  onClick={() => setConfirmAction({ kind: 'empApprove', target: app })}
+                                >
+                                  Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  className="adm-btn adm-btn-sm"
+                                  onClick={() => setConfirmAction({ kind: 'empInfo', target: app })}
+                                >
+                                  Request Info
+                                </button>
+                                <button
+                                  type="button"
+                                  className="adm-btn adm-btn-sm adm-btn-danger"
+                                  onClick={() => setConfirmAction({ kind: 'empReject', target: app })}
+                                >
+                                  Reject
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -408,13 +676,45 @@ const AdminRecruitmentPage = () => {
         message={
           confirmAction?.kind === 'org'
             ? `Change verification status of "${confirmAction?.target?.companyName}" to ${confirmAction?.status}?`
-            : `Apply "${confirmAction?.action}" to "${confirmAction?.target?.title}"?`
+            : confirmAction?.kind === 'orgStatus'
+              ? `Set operational status of "${confirmAction?.target?.companyName}" to ${confirmAction?.organizationStatus}?`
+              : confirmAction?.kind === 'empApprove'
+                ? `Approve "${confirmAction?.target?.organizationName}" as a verified Direct Employer and provision its Employer Admin workspace?`
+                : confirmAction?.kind === 'empReject'
+                  ? `Reject employer application for "${confirmAction?.target?.organizationName}"?`
+                  : confirmAction?.kind === 'empInfo'
+                    ? `Request additional verification info from "${confirmAction?.target?.organizationName}"?`
+                    : `Apply "${confirmAction?.action}" to "${confirmAction?.target?.title}"?`
         }
         confirmLabel="Confirm"
-        danger={confirmAction?.status === 'SUSPENDED' || confirmAction?.action === 'CLOSE'}
+        danger={
+          confirmAction?.status === 'SUSPENDED' ||
+          confirmAction?.organizationStatus === 'SUSPENDED' ||
+          confirmAction?.kind === 'empReject' ||
+          confirmAction?.action === 'CLOSE'
+        }
         onConfirm={executeConfirmedAction}
-        onCancel={() => setConfirmAction(null)}
-      />
+        onCancel={() => {
+          setConfirmAction(null);
+          setActionNote('');
+        }}
+      >
+        {['orgStatus', 'empApprove', 'empReject', 'empInfo'].includes(confirmAction?.kind) && (
+          <input
+            className="adm-input"
+            style={{ width: '100%', marginTop: '0.65rem' }}
+            placeholder={
+              confirmAction?.kind === 'empReject'
+                ? 'Rejection reason...'
+                : confirmAction?.kind === 'empInfo'
+                  ? 'Describe requested documents / verification note...'
+                  : 'Optional note / reason...'
+            }
+            value={actionNote}
+            onChange={(e) => setActionNote(e.target.value)}
+          />
+        )}
+      </ConfirmDialog>
     </div>
   );
 };

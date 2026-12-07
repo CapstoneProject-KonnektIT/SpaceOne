@@ -9,13 +9,20 @@ const verificationTokenSchema = new mongoose.Schema(
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      required: [true, 'User ID is required'],
+      default: null,
+      index: true
+    },
+    email: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      default: null,
       index: true
     },
     purpose: {
       type: String,
       enum: {
-        values: ['PASSWORD_RESET', 'EMAIL_VERIFICATION'],
+        values: ['PASSWORD_RESET', 'EMAIL_VERIFICATION', 'ACCOUNT_SETUP', 'EMPLOYER_EMAIL_OTP'],
         message: 'Invalid verification token purpose: {VALUE}'
       },
       required: [true, 'Token purpose is required']

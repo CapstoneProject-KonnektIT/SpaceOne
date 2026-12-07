@@ -2,6 +2,7 @@ const opportunityService = require('../services/opportunityService');
 const applicationService = require('../services/applicationService');
 const visibilityService = require('../services/visibilityService');
 const shortlistPipelineService = require('../services/shortlistPipelineService');
+const resumeService = require('../services/resumeService');
 
 const getIp = (req) => req.ip || req.socket?.remoteAddress || '';
 
@@ -208,9 +209,64 @@ const listMyAccessHistory = async (req, res, next) => {
   }
 };
 
+const checkOpportunityEligibility = async (req, res, next) => {
+  try {
+    const data = await opportunityService.checkOpportunityEligibility({
+      opportunityId: req.params.opportunityId,
+      userId: req.user._id
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const uploadResume = async (req, res, next) => {
+  try {
+    const resume = await resumeService.uploadResume({
+      userId: req.user._id,
+      fileName: req.body?.fileName,
+      mimeType: req.body?.mimeType,
+      contentBase64: req.body?.contentBase64,
+      ipAddress: getIp(req)
+    });
+    res.status(201).json({ success: true, data: { resume } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const getMyResume = async (req, res, next) => {
+  try {
+    const resume = await resumeService.getMyResume(req.user._id);
+    res.json({ success: true, data: { resume } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const downloadResume = async (req, res, next) => {
+  try {
+    const file = await resumeService.getAuthorizedResumeFile({
+      resumeId: req.params.resumeId,
+      actor: req.user
+    });
+    res.setHeader('Content-Type', file.mimeType);
+    res.setHeader('Content-Length', String(file.sizeBytes));
+    res.setHeader('Content-Disposition', `inline; filename="${file.fileName}"`);
+    res.send(file.buffer);
+  } catch (err) {
+    next(err);
+  }
+};
+
 module.exports = {
   listOpportunities,
   getOpportunityDetail,
+  checkOpportunityEligibility,
+  uploadResume,
+  getMyResume,
+  downloadResume,
   saveOpportunity,
   unsaveOpportunity,
   reportOpportunity,

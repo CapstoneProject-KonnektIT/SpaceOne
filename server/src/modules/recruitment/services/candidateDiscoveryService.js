@@ -4,6 +4,9 @@ const InstitutionMembership = require('../../identity/models/InstitutionMembersh
 const ExternalCodingPlatform = require('../../identity/models/ExternalCodingPlatform');
 const CodingSubmission = require('../../coding/models/Submission');
 const Enrollment = require('../../learning/models/Enrollment');
+const CodingProfileConnection = require('../../integrations/models/CodingProfileConnection');
+const CodingProfileSnapshot = require('../../integrations/models/CodingProfileSnapshot');
+const SkillAnalysis = require('../../integrations/models/SkillAnalysis');
 const {
   CandidateVisibility,
   CandidateContactRequest,
@@ -22,13 +25,15 @@ const buildCandidateStatsMaps = async (userIds = []) => {
       codingMap: new Map(),
       externalLinksMap: new Map(),
       learningMap: new Map(),
-      institutionMap: new Map()
+      institutionMap: new Map(),
+      connectedProfilesMap: new Map(),
+      skillAnalysisMap: new Map()
     };
   }
 
   const objectIds = userIds.map((id) => new mongoose.Types.ObjectId(id));
 
-  const [solvedAgg, extLinks, enrollments, instMemberships] = await Promise.all([
+  const [solvedAgg, extLinks, enrollments, instMemberships, connectedConns, connSnapshots, skillAnalyses] = await Promise.all([
     CodingSubmission.aggregate([
       { $match: { userId: { $in: objectIds }, verdict: 'ACCEPTED' } },
       { $group: { _id: { userId: '$userId', problemId: '$problemId' } } },
@@ -42,6 +47,23 @@ const buildCandidateStatsMaps = async (userIds = []) => {
       .lean(),
     InstitutionMembership.find({ userId: { $in: objectIds }, status: 'ACTIVE' })
       .populate('institutionId', 'name slug institutionType')
+      .lean(),
+    CodingProfileConnection.find({
+      userId: { $in: objectIds },
+      connectionStatus: 'CONNECTED',
+      visibility: { $in: ['RECRUITERS', 'PUBLIC'] }
+    })
+      .select('userId provider username profileUrl connectionMethod ownershipStatus selectedRepositories lastSyncedAt manualStats visibility')
+      .lean(),
+    CodingProfileSnapshot.find({ userId: { $in: objectIds } })
+      .select('userId provider metrics source collectionMethod capturedAt')
+      .sort({ capturedAt: -1 })
+      .limit(150)
+      .lean(),
+    SkillAnalysis.find({ userId: { $in: objectIds } })
+      .select('userId strengths improvementAreas confidence limitations analyzedSources createdAt')
+      .sort({ analysisVersion: -1 })
+      .limit(80)
       .lean()
   ]);
 
@@ -77,15 +99,69 @@ const buildCandidateStatsMaps = async (userIds = []) => {
     if (!mem.institutionId) continue;
     const key = mem.userId.toString();
     if (!institutionMap.has(key)) institutionMap.set(key, []);
+    const instObjId = mem.institutionId._id || mem.institutionId;
     institutionMap.get(key).push({
-      institutionId: mem.institutionId._id.toString(),
-      name: mem.institutionId.name,
-      institutionType: mem.institutionId.institutionType,
+      institutionId: instObjId.toString(),
+      name: mem.institutionId.name || '',
+      institutionType: mem.institutionId.institutionType || '',
       role: mem.role
     });
   }
 
-  return { codingMap, externalLinksMap, learningMap, institutionMap };
+  const snapByUserProvider = new Map();
+  for (const snap of connSnapshots) {
+    const k = `${snap.userId.toString()}:${snap.provider}`;
+    if (!snapByUserProvider.has(k)) {
+      snapByUserProvider.set(k, snap);
+    }
+  }
+
+  const connectedProfilesMap = new Map();
+  for (const conn of connectedConns) {
+    const uid = conn.userId.toString();
+    const snap = snapByUserProvider.get(`${uid}:${conn.provider}`) || null;
+    if (!connectedProfilesMap.has(uid)) connectedProfilesMap.set(uid, []);
+    connectedProfilesMap.get(uid).push({
+      provider: conn.provider,
+      username: conn.username || '',
+      profileUrl: conn.profileUrl || '',
+      connectionMethod: conn.connectionMethod,
+      ownershipStatus: conn.ownershipStatus,
+      lastSyncedAt: conn.lastSyncedAt || null,
+      provenance: snap?.collectionMethod || (conn.connectionMethod === 'MANUAL_URL' ? 'USER_PROVIDED' : 'OFFICIAL_API'),
+      selectedRepositories: Array.isArray(conn.selectedRepositories) ? conn.selectedRepositories : [],
+      manualStats: conn.manualStats || null,
+      metricsSummary: snap?.metrics
+        ? {
+            publicRepoCount: snap.metrics.publicRepoCount ?? null,
+            totalStars: snap.metrics.totalStars ?? null,
+            languageRepoCounts: snap.metrics.languageRepoCounts || null,
+            currentRating: snap.metrics.currentRating ?? null,
+            maxRating: snap.metrics.maxRating ?? null,
+            currentRank: snap.metrics.currentRank || null,
+            uniqueSolvedCount: snap.metrics.uniqueSolvedCount ?? null,
+            contestCount: snap.metrics.contestCount ?? null
+          }
+        : null
+    });
+  }
+
+  const skillAnalysisMap = new Map();
+  for (const sa of skillAnalyses) {
+    const uid = sa.userId.toString();
+    if (!skillAnalysisMap.has(uid)) {
+      skillAnalysisMap.set(uid, {
+        strengths: (sa.strengths || []).slice(0, 6),
+        improvementAreasCount: (sa.improvementAreas || []).length,
+        confidence: sa.confidence || 'LOW',
+        limitations: sa.limitations || [],
+        analyzedAt: sa.createdAt || null,
+        advisoryNote: 'Normalized skill evidence only. Requires human review; missing external profiles are not penalized.'
+      });
+    }
+  }
+
+  return { codingMap, externalLinksMap, learningMap, institutionMap, connectedProfilesMap, skillAnalysisMap };
 };
 
 const projectCandidateCard = ({
@@ -195,7 +271,16 @@ const searchCandidates = async ({ organizationId, query = {} }) => {
 
     if (skillFilters.length > 0) {
       if (sharing.skills === false) continue;
-      const candidateSkills = (cp.skills || []).map((s) => s.toLowerCase());
+      const connectedConns = sharing.connectedProfiles !== false ? statsMaps.connectedProfilesMap.get(uid) || [] : [];
+      const skillIntel = sharing.skillIntelligence !== false ? statsMaps.skillAnalysisMap.get(uid) : null;
+      const candidateSkills = [
+        ...(cp.skills || []),
+        ...((skillIntel?.strengths || []).map((s) => s.skill)),
+        ...connectedConns.flatMap((c) => [
+          ...Object.keys(c.metricsSummary?.languageRepoCounts || {}),
+          ...(c.selectedRepositories || []).map((r) => r.language).filter(Boolean)
+        ])
+      ].map((s) => String(s).toLowerCase());
       const matchesAll = skillFilters.every((reqSkill) =>
         candidateSkills.some((cs) => cs.includes(reqSkill))
       );
@@ -259,6 +344,21 @@ const searchCandidates = async ({ organizationId, query = {} }) => {
       if (sharing.education !== false) {
         searchableParts.push(...(cp.education || []).map((e) => `${e.institution} ${e.degree}`));
       }
+      if (sharing.connectedProfiles !== false) {
+        const conns = statsMaps.connectedProfilesMap.get(uid) || [];
+        searchableParts.push(
+          ...conns.flatMap((c) => [
+            c.provider,
+            c.username,
+            ...Object.keys(c.metricsSummary?.languageRepoCounts || {}),
+            ...(c.selectedRepositories || []).map((r) => `${r.name} ${r.language}`)
+          ])
+        );
+      }
+      if (sharing.skillIntelligence !== false) {
+        const si = statsMaps.skillAnalysisMap.get(uid);
+        if (si?.strengths) searchableParts.push(...si.strengths.map((s) => s.skill));
+      }
       const haystack = searchableParts.filter(Boolean).join(' ').toLowerCase();
       if (!haystack.includes(searchText)) continue;
     }
@@ -309,6 +409,8 @@ const buildAuthorizedProfilePayload = ({
   contactRequest,
   codingStats,
   externalLinks,
+  connectedProfiles = [],
+  skillIntelligence = null,
   learningAchievements,
   institutions,
   isSaved
@@ -340,6 +442,8 @@ const buildAuthorizedProfilePayload = ({
     certifications: sharing.certifications !== false ? cp.certifications || [] : [],
     codingActivity: sharing.codingActivity !== false ? codingStats : null,
     externalCodingLinks: sharing.externalCodingLinks !== false ? externalLinks : [],
+    connectedProfiles: sharing.connectedProfiles !== false ? connectedProfiles : [],
+    skillIntelligence: sharing.skillIntelligence !== false ? skillIntelligence : null,
     learningAchievements: sharing.learningAchievements !== false ? learningAchievements : [],
     contact: allowContact
       ? {
@@ -360,6 +464,8 @@ const buildAuthorizedProfilePayload = ({
       certifications: sharing.certifications !== false,
       codingActivity: sharing.codingActivity !== false,
       externalCodingLinks: sharing.externalCodingLinks !== false,
+      connectedProfiles: sharing.connectedProfiles !== false,
+      skillIntelligence: sharing.skillIntelligence !== false,
       learningAchievements: sharing.learningAchievements !== false,
       contactInfo: allowContact
     },
@@ -437,6 +543,8 @@ const getAuthorizedCandidateProfile = async ({
     contactRequest,
     codingStats: statsMaps.codingMap.get(uid) || { totalSolved: 0 },
     externalLinks: statsMaps.externalLinksMap.get(uid) || [],
+    connectedProfiles: statsMaps.connectedProfilesMap.get(uid) || [],
+    skillIntelligence: statsMaps.skillAnalysisMap.get(uid) || null,
     learningAchievements: statsMaps.learningMap.get(uid) || [],
     institutions: statsMaps.institutionMap.get(uid) || [],
     isSaved: Boolean(shortlistEntry)

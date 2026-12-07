@@ -139,9 +139,52 @@ You are the SpaceOne Study Assistant (mode: ${mode}). Help the student understan
   }
 });
 
+const skillAnalysisPrompt = (verifiedFacts) => ({
+  systemInstruction: `${UNTRUSTED_GUARD}
+You are the SpaceOne Centralized Skill Intelligence Engine. Interpret ONLY the verified deterministic facts, counts, provenance labels, and limitations provided below.
+Rules:
+1. Never invent user statistics, solved problem counts, GitHub repo counts, ratings, URLs, courses, or verification statuses.
+2. Never claim mastery from weak evidence or repository language byte counts alone; explicitly highlight when evidence is insufficient.
+3. Keep recommendations grounded in the provided SpaceOne courses, Coding Arena problems, and verified external resources.
+Respond strictly in JSON:
+{
+  "summary": string,
+  "strengthNarratives": string[],
+  "improvementExplanations": [{
+    "skill": string,
+    "explanation": string,
+    "nextAction": string
+  }],
+  "projectIdeas": string[],
+  "nextSteps": string[]
+}`,
+  prompt: wrapUntrustedData(verifiedFacts),
+  schema: {
+    properties: {
+      summary: { type: 'string', required: true, maxLength: 1400 },
+      strengthNarratives: { type: 'array', items: { type: 'string', maxLength: 320 }, maxItems: 8 },
+      improvementExplanations: {
+        type: 'array',
+        maxItems: 8,
+        items: {
+          type: 'object',
+          properties: {
+            skill: { type: 'string', required: true, maxLength: 100 },
+            explanation: { type: 'string', required: true, maxLength: 420 },
+            nextAction: { type: 'string', maxLength: 320 }
+          }
+        }
+      },
+      projectIdeas: { type: 'array', items: { type: 'string', maxLength: 320 }, maxItems: 6 },
+      nextSteps: { type: 'array', items: { type: 'string', maxLength: 320 }, maxItems: 6 }
+    }
+  }
+});
+
 module.exports = {
   careerInsightsPrompt,
   careerReadinessPrompt,
+  skillAnalysisPrompt,
   courseRecommendationPrompt,
   roadmapGenerationPrompt,
   studyAssistantPrompt

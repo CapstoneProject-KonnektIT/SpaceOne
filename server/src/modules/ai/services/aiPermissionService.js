@@ -55,6 +55,7 @@ const resolveRoleCategory = async (user, { institutionId = null, recruiterOrgani
 const FEATURE_SETTING_KEYS = Object.freeze({
   CAREER_INSIGHTS: 'studentAiEnabled',
   CAREER_READINESS: 'studentAiEnabled',
+  SKILL_ANALYSIS: 'studentAiEnabled',
   COURSE_RECOMMENDATIONS: 'studentAiEnabled',
   LEARNING_ROADMAP: 'studentAiEnabled',
   STUDY_ASSISTANT: 'studentAiEnabled',

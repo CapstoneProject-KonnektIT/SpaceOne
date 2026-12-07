@@ -15,6 +15,8 @@ const SHARING_SECTIONS = [
   { key: 'certifications', label: 'Certifications', desc: 'Verified credentials and external course certificates' },
   { key: 'codingActivity', label: 'Coding Arena Activity', desc: 'Count of solved SpaceOne problems (solutions & hidden tests never shared)' },
   { key: 'externalCodingLinks', label: 'External Coding Profile Links', desc: 'User-entered coding platform URLs without scraping' },
+  { key: 'connectedProfiles', label: 'Connected Platform Summaries', desc: 'Synced GitHub/Codeforces/LinkedIn profiles marked visible to recruiters (private data & tokens never shared)' },
+  { key: 'skillIntelligence', label: 'Verified Skill Intelligence Summary', desc: 'Evidence-backed skill strengths and provenance indicators (requires human review)' },
   { key: 'learningAchievements', label: 'Learning Progress', desc: 'Completed or active course titles (exam answers never shared)' },
   { key: 'contactInfo', label: 'Direct Contact Info (Requires Request Approval)', desc: 'Email & phone remain hidden unless enabled here AND you accept a contact request' }
 ];

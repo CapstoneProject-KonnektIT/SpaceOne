@@ -1,4 +1,5 @@
 const express = require('express');
+const rateLimit = require('express-rate-limit');
 const router = express.Router();
 const institutionController = require('../controllers/institutionController');
 const membershipController = require('../controllers/membershipController');
@@ -9,6 +10,21 @@ const {
   requireInstitutionAccess
 } = require('../../../middleware/rbacMiddleware');
 const { validateInvite, validateStatusUpdate } = require('../validators/authValidators');
+
+const publicOrgAppLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: process.env.NODE_ENV === 'test' ? 500 : 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'Too many organization application requests. Please try again later.'
+  }
+});
+
+// Public organization onboarding application & verified directory
+router.post('/applications', publicOrgAppLimiter, institutionController.submitApplication);
+router.get('/directory/public', institutionController.listPublicDirectory);
 
 // Platform-level institution creation (restricted to PLATFORM_ADMIN / PLATFORM_SUPER_ADMIN)
 router.post('/', authenticate, requirePlatformRole('PLATFORM_ADMIN'), institutionController.createInstitution);

@@ -1,5 +1,8 @@
 const crypto = require('crypto');
+const mongoose = require('mongoose');
 const User = require('../models/User');
+const Institution = require('../models/Institution');
+const InstitutionMembership = require('../models/InstitutionMembership');
 const RefreshSession = require('../models/RefreshSession');
 const VerificationToken = require('../models/VerificationToken');
 const emailService = require('./emailService');
@@ -262,10 +265,101 @@ const registerUser = async ({ name, email, password, userAgent = '', ipAddress =
   };
 };
 
+const escapeRegex = (value = '') => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const resolveOrganizationScope = async ({ organizationId = null, organizationSlug = null }) => {
+  let institution = null;
+  if (organizationId && mongoose.Types.ObjectId.isValid(String(organizationId))) {
+    institution = await Institution.findById(organizationId);
+  } else if (organizationSlug && typeof organizationSlug === 'string' && organizationSlug.trim()) {
+    const normalized = organizationSlug.trim().toLowerCase();
+    institution = await Institution.findOne({
+      $or: [{ slug: normalized }, { officialDomain: normalized }]
+    });
+  }
+
+  if (!institution) {
+    throw createAuthError('Organization not found', 404, 'ORGANIZATION_NOT_FOUND');
+  }
+
+  if (institution.status === 'SUSPENDED') {
+    throw createAuthError(
+      'This organization is currently suspended. Please contact platform support.',
+      403,
+      'ORGANIZATION_SUSPENDED'
+    );
+  }
+
+  if (institution.status !== 'ACTIVE') {
+    throw createAuthError('This organization is not currently active.', 403, 'ORGANIZATION_INACTIVE');
+  }
+
+  return institution;
+};
+
 /**
- * Log in an existing user
+ * Look up an active organization by slug, official domain, email domain, or exact name for unified login
  */
-const loginUser = async ({ email, password, userAgent = '', ipAddress = '' }) => {
+const lookupOrganizationForLogin = async ({ query = '', organizationSlug = '', domain = '' }) => {
+  const raw = String(query || organizationSlug || domain || '').trim().toLowerCase();
+  if (raw.length < 2) {
+    throw createAuthError('Enter an organization code, domain, or email domain', 400, 'VALIDATION_ERROR');
+  }
+
+  const emailDomain = raw.includes('@') ? raw.split('@').pop() : null;
+  const conditions = [
+    { slug: raw },
+    { officialDomain: raw },
+    { name: new RegExp(`^${escapeRegex(raw)}$`, 'i') }
+  ];
+  if (emailDomain && emailDomain.length >= 3) {
+    conditions.push({ officialDomain: emailDomain });
+  }
+
+  const institution = await Institution.findOne({ $or: conditions });
+  if (!institution) {
+    throw createAuthError(
+      'No matching organization found for that code or domain.',
+      404,
+      'ORGANIZATION_NOT_FOUND'
+    );
+  }
+
+  if (institution.status === 'SUSPENDED') {
+    throw createAuthError(
+      'This organization is currently suspended. Contact your organization admin or SpaceOne support.',
+      403,
+      'ORGANIZATION_SUSPENDED'
+    );
+  }
+
+  if (institution.status !== 'ACTIVE') {
+    throw createAuthError('This organization is not currently active.', 403, 'ORGANIZATION_INACTIVE');
+  }
+
+  return {
+    organization: {
+      _id: institution._id,
+      name: institution.name,
+      slug: institution.slug,
+      type: institution.type,
+      officialDomain: institution.officialDomain || '',
+      status: institution.status
+    }
+  };
+};
+
+/**
+ * Log in an existing user (optionally scoped to an organization slug or ID)
+ */
+const loginUser = async ({
+  email,
+  password,
+  organizationId = null,
+  organizationSlug = null,
+  userAgent = '',
+  ipAddress = ''
+}) => {
   const normalizedEmail = (email || '').trim().toLowerCase();
 
   // Retrieve user with passwordHash
@@ -315,6 +409,45 @@ const loginUser = async ({ email, password, userAgent = '', ipAddress = '' }) =>
     throw error;
   }
 
+  let resolvedOrganization = null;
+  if (organizationId || (organizationSlug && String(organizationSlug).trim())) {
+    const institution = await resolveOrganizationScope({ organizationId, organizationSlug });
+    const membership = await InstitutionMembership.findOne({
+      userId: user._id,
+      institutionId: institution._id,
+      status: 'ACTIVE'
+    });
+
+    if (!membership) {
+      await recordAuditEvent({
+        actorId: user._id,
+        targetUserId: user._id,
+        institutionId: institution._id,
+        action: 'auth.user.login_failed',
+        ipAddress,
+        status: 'FAILURE',
+        metadata: {
+          email: normalizedEmail,
+          organizationSlug: institution.slug,
+          reason: 'No active membership in requested organization'
+        }
+      });
+      throw createAuthError(
+        `Your account does not have an active membership in ${institution.name}.`,
+        403,
+        'ORGANIZATION_MEMBERSHIP_REQUIRED'
+      );
+    }
+
+    resolvedOrganization = {
+      _id: institution._id,
+      name: institution.name,
+      slug: institution.slug,
+      type: institution.type,
+      role: membership.role
+    };
+  }
+
   // Record last login timestamp
   user.lastLoginAt = new Date();
   await user.save();
@@ -324,13 +457,20 @@ const loginUser = async ({ email, password, userAgent = '', ipAddress = '' }) =>
   await recordAuditEvent({
     actorId: user._id,
     targetUserId: user._id,
+    institutionId: resolvedOrganization?._id || null,
     action: 'auth.user.login',
     ipAddress,
     status: 'SUCCESS',
-    metadata: { email: user.email }
+    metadata: {
+      email: user.email,
+      ...(resolvedOrganization ? { organizationSlug: resolvedOrganization.slug } : {})
+    }
   });
 
-  return session;
+  return {
+    ...session,
+    resolvedOrganization
+  };
 };
 
 /**
@@ -599,6 +739,76 @@ const resetPassword = async ({ token, newPassword }) => {
 };
 
 /**
+ * Complete account setup using a password-free invitation token (from admin or org provisioning)
+ */
+const completeAccountSetup = async ({
+  token,
+  password,
+  name = null,
+  userAgent = '',
+  ipAddress = ''
+}) => {
+  if (!token || typeof token !== 'string') {
+    throw createAuthError('Account setup token is required', 400, 'INVALID_SETUP_TOKEN');
+  }
+  if (!password || typeof password !== 'string' || password.length < 8) {
+    throw createAuthError('Password must be at least 8 characters long', 400, 'VALIDATION_ERROR');
+  }
+
+  const tokenHash = VerificationToken.hashToken(token.trim());
+  const tokenDoc = await VerificationToken.findOne({
+    tokenHash,
+    purpose: 'ACCOUNT_SETUP',
+    usedAt: null,
+    expiresAt: { $gt: new Date() }
+  });
+
+  if (!tokenDoc) {
+    throw createAuthError('Invalid or expired account setup link', 400, 'INVALID_SETUP_TOKEN');
+  }
+
+  const user = await User.findById(tokenDoc.userId);
+  if (!user || user.status === 'SUSPENDED' || user.status === 'DELETED') {
+    throw createAuthError('User account is invalid or suspended', 403, 'ACCOUNT_UNAVAILABLE');
+  }
+
+  user.passwordHash = await User.hashPassword(password);
+  user.isEmailVerified = true;
+  user.status = 'ACTIVE';
+  if (name && typeof name === 'string' && name.trim().length >= 2) {
+    user.name = name.trim();
+  }
+  user.lastLoginAt = new Date();
+  await user.save();
+
+  tokenDoc.usedAt = new Date();
+  await tokenDoc.save();
+
+  await InstitutionMembership.updateMany(
+    { userId: user._id, status: 'INVITED' },
+    { $set: { status: 'ACTIVE', joinedAt: new Date() } }
+  );
+
+  await invalidateUserAuthorization(user._id);
+
+  const session = await createSessionForUser(user, { userAgent, ipAddress });
+
+  await recordAuditEvent({
+    actorId: user._id,
+    actorRole: user.platformRole,
+    targetUserId: user._id,
+    targetEntityType: 'User',
+    targetEntityId: String(user._id),
+    action: 'auth.account.setup_completed',
+    ipAddress,
+    status: 'SUCCESS',
+    metadata: { email: user.email }
+  });
+
+  return session;
+};
+
+/**
  * Request a SpaceOne 6-digit email verification OTP for an authenticated user or unverified email
  */
 const requestEmailVerification = async ({ userId = null, email = null }) => {
@@ -806,7 +1016,9 @@ module.exports = {
   clearAccountOtpRateTracking,
   createSessionForUser,
   registerUser,
+  lookupOrganizationForLogin,
   loginUser,
+  completeAccountSetup,
   refreshAccessToken,
   logoutUser,
   logoutAllSessions,

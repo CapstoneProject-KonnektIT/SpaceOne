@@ -15,6 +15,7 @@ const adminInstitutionService = require('../services/adminInstitutionService');
 const adminModuleService = require('../services/adminModuleService');
 const adminSecurityService = require('../services/adminSecurityService');
 const adminSettingsService = require('../services/adminSettingsService');
+const adminGlobalDataService = require('../services/adminGlobalDataService');
 const {
   PLATFORM_ROLES,
   INSTITUTION_ROLES,
@@ -184,6 +185,36 @@ const getUserDetail = async (req, res, next) => {
   try {
     const data = await adminUserService.getUserDetail(req.params.userId);
     return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const getUserPermissions = async (req, res, next) => {
+  try {
+    const data = await adminUserService.getUserPermissions(req.params.userId);
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const updateUserPermissions = async (req, res, next) => {
+  try {
+    const data = await adminUserService.updateUserPermissions({
+      targetUserId: req.params.userId,
+      permissionMode: req.body?.permissionMode || null,
+      grantedPermissions: req.body?.grantedPermissions || [],
+      revokedPermissions: req.body?.revokedPermissions || [],
+      reason: req.body?.reason || '',
+      actor: req.user,
+      ipAddress: getClientIp(req)
+    });
+    return res.status(200).json({
+      success: true,
+      message: 'User granular permissions updated successfully',
+      data
+    });
   } catch (error) {
     return next(error);
   }
@@ -640,6 +671,82 @@ const getInstitutionAuditLogs = async (req, res, next) => {
   }
 };
 
+const listOrganizationApplications = async (req, res, next) => {
+  try {
+    const data = await adminInstitutionService.listOrganizationApplications(req.query);
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const getOrganizationApplicationDetail = async (req, res, next) => {
+  try {
+    const application = await adminInstitutionService.getOrganizationApplicationDetail(req.params.applicationId);
+    return res.status(200).json({ success: true, data: { application } });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const reviewOrganizationApplication = async (req, res, next) => {
+  try {
+    const application = await adminInstitutionService.reviewOrganizationApplication({
+      applicationId: req.params.applicationId,
+      status: req.body?.status || null,
+      internalNote: req.body?.internalNote || '',
+      actor: req.user,
+      ipAddress: getClientIp(req)
+    });
+    return res.status(200).json({
+      success: true,
+      message: 'Organization application updated',
+      data: { application }
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const approveOrganizationApplication = async (req, res, next) => {
+  try {
+    const result = await adminInstitutionService.approveOrganizationApplication({
+      applicationId: req.params.applicationId,
+      internalNote: req.body?.internalNote || '',
+      actor: req.user,
+      ipAddress: getClientIp(req)
+    });
+    return res.status(200).json({
+      success: true,
+      message: result.alreadyProvisioned
+        ? 'Organization application already approved and provisioned'
+        : 'Organization approved, tenant created, and Institution Admin provisioned',
+      data: result
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const rejectOrganizationApplication = async (req, res, next) => {
+  try {
+    const application = await adminInstitutionService.rejectOrganizationApplication({
+      applicationId: req.params.applicationId,
+      reason: req.body?.reason,
+      internalNote: req.body?.internalNote || '',
+      actor: req.user,
+      ipAddress: getClientIp(req)
+    });
+    return res.status(200).json({
+      success: true,
+      message: 'Organization application rejected',
+      data: { application }
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 const listAllMemberships = async (req, res, next) => {
   try {
     const data = await adminInstitutionService.listAllMemberships(req.query);
@@ -950,6 +1057,66 @@ const getIntegrationsStatus = (req, res, next) => {
   }
 };
 
+// ============================================================================
+// Super Admin Global Data Management
+// ============================================================================
+
+const getGlobalDataSummary = async (req, res, next) => {
+  try {
+    const data = await adminGlobalDataService.getGlobalDataSummary();
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const listGlobalDomainRecords = async (req, res, next) => {
+  try {
+    const data = await adminGlobalDataService.listGlobalDomainRecords(req.params.domain, req.query);
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const updateGlobalDomainRecordStatus = async (req, res, next) => {
+  try {
+    const record = await adminGlobalDataService.updateGlobalDomainRecordStatus(
+      req.params.domain,
+      req.params.recordId,
+      req.body || {},
+      req.user,
+      getClientIp(req)
+    );
+    return res.status(200).json({
+      success: true,
+      message: 'Record status updated successfully',
+      data: { record }
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const softDeleteGlobalDomainRecord = async (req, res, next) => {
+  try {
+    const record = await adminGlobalDataService.softDeleteGlobalDomainRecord(
+      req.params.domain,
+      req.params.recordId,
+      req.body || {},
+      req.user,
+      getClientIp(req)
+    );
+    return res.status(200).json({
+      success: true,
+      message: 'Record archived successfully',
+      data: { record }
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 module.exports = {
   getDashboardOverview,
   getDashboardActivity,
@@ -962,6 +1129,8 @@ module.exports = {
   listUsers,
   createUser,
   getUserDetail,
+  getUserPermissions,
+  updateUserPermissions,
   updateUserProfile,
   updateUserPlatformRole,
   updateUserAccountStatus,
@@ -979,6 +1148,11 @@ module.exports = {
   suspendInstitution,
   activateInstitution,
   deleteInstitution,
+  listOrganizationApplications,
+  getOrganizationApplicationDetail,
+  reviewOrganizationApplication,
+  approveOrganizationApplication,
+  rejectOrganizationApplication,
   listInstitutionMembers,
   addInstitutionMember,
   updateInstitutionMember,
@@ -1005,5 +1179,9 @@ module.exports = {
   getAuditLogDetail,
   getPlatformSettings,
   updatePlatformSettings,
-  getIntegrationsStatus
+  getIntegrationsStatus,
+  getGlobalDataSummary,
+  listGlobalDomainRecords,
+  updateGlobalDomainRecordStatus,
+  softDeleteGlobalDomainRecord
 };

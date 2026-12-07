@@ -8,8 +8,7 @@ import {
   ShieldAlert,
   FileWarning,
   Cpu,
-  RefreshCw,
-  FileCheck2
+  RefreshCw
 } from 'lucide-react';
 import { adminAPI } from '../../services/api';
 import { formatAuditAction, formatStatusLabel } from '../../utils/formatters';
@@ -68,9 +67,11 @@ const AdminOverviewPage = () => {
     setRefreshTick((n) => n + 1);
   };
 
+  const pendingApplications = overview?.institutions?.pendingApplications || 0;
   const pendingVerifications =
     (overview?.institutions?.pendingVerification || 0) +
-    (overview?.institutions?.pendingDocuments || 0);
+    (overview?.institutions?.pendingDocuments || 0) +
+    pendingApplications;
   const quotaUsage = moduleStats?.coding?.quotaUsage || null;
 
   return (
@@ -138,32 +139,32 @@ const AdminOverviewPage = () => {
           {/* Operational Health & Quota Telemetry */}
           <div className="adm-stat-grid">
             <AdminStatCard
-              label="Pending Verifications"
+              label="Account Mix"
+              value={overview.users.students ?? 0}
+              subtitle={`Students • ${overview.users.individualUsers ?? 0} individuals • ${overview.users.recruiters ?? 0} recruiters`}
+              icon={Users}
+            />
+            <AdminStatCard
+              label="Pending Applications & Review"
               value={pendingVerifications}
-              subtitle={`${overview.institutions.pendingVerification} institutions • ${overview.institutions.pendingDocuments} docs`}
+              subtitle={`${pendingApplications} org applications • ${overview.institutions.pendingVerification} orgs • ${overview.institutions.pendingDocuments} docs`}
               tone={pendingVerifications > 0 ? 'warn' : 'success'}
               icon={FileWarning}
             />
             <AdminStatCard
               label={`Security Events (${days}d)`}
               value={overview.security.recentSecurityEvents ?? overview.security.recentSecurityEvents7d ?? 0}
-              subtitle={`${overview.security.activeSessions} active sessions`}
+              subtitle={`${overview.security.activeSessions} active sessions • ${overview.users.suspended ?? 0} suspended`}
               tone={(overview.security.tokenReuseAlerts ?? 0) > 0 ? 'danger' : 'default'}
               icon={ShieldAlert}
             />
             <AdminStatCard
-              label="Assessment Attempts"
-              value={overview.learning.assessmentAttempts}
-              subtitle={`Across ${overview.learning.exams} exams`}
-              icon={FileCheck2}
-            />
-            <AdminStatCard
-              label="Execution Quota"
-              value={quotaUsage ? `${quotaUsage.monthlyRuns ?? 0} runs` : '0 runs'}
+              label="Execution & Assessments"
+              value={quotaUsage ? `${quotaUsage.monthlyRuns ?? 0} runs` : `${overview.learning.assessmentAttempts} attempts`}
               subtitle={
                 quotaUsage
-                  ? `${quotaUsage.dailyRuns ?? 0} today • ${quotaUsage.inFlightCount ?? 0} open reservations`
-                  : 'No monthly ledger usage yet'
+                  ? `${quotaUsage.dailyRuns ?? 0} today • ${overview.learning.assessmentAttempts} exam attempts`
+                  : `Across ${overview.learning.exams} exams`
               }
               icon={Cpu}
             />
@@ -196,10 +197,15 @@ const AdminOverviewPage = () => {
               <h3 className="adm-card-title" style={{ margin: 0 }}>
                 Recent Governance Activity
               </h3>
-              <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                {pendingApplications > 0 && (
+                  <Link to="/admin/organization-applications" className="adm-btn adm-btn-sm adm-btn-primary">
+                    Org Applications ({pendingApplications})
+                  </Link>
+                )}
                 {pendingVerifications > 0 && (
                   <Link to="/admin/documents" className="adm-btn adm-btn-sm">
-                    Review Documents ({pendingVerifications})
+                    Review Documents ({overview?.institutions?.pendingDocuments || 0})
                   </Link>
                 )}
                 <Link to="/admin/audit-logs" className="adm-btn adm-btn-sm">

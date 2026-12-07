@@ -5,6 +5,7 @@ const {
   RecruiterOrganization,
   RecruiterMembership,
   RecruiterVerification,
+  EmployerInvitation,
   JobOpportunity,
   JobApplication,
   CandidateShortlist,
@@ -17,8 +18,33 @@ const { ORGANIZATION_SIZES } = require('../models/RecruiterOrganization');
 const { RECRUITER_ROLES } = require('../../rbac/roles');
 const { RECRUITER_ASSIGNABLE_PERMISSIONS } = require('../../rbac/permissions');
 const auditService = require('../../rbac/auditService');
+const { invalidateUserAuthorization } = require('../../rbac/sessionSecurity');
+const emailService = require('../../identity/services/emailService');
 const notificationService = require('../../notifications/services/notificationService');
 const { runInTransaction, sessionOpts, createHttpError, safeHttpUrl } = require('./txHelper');
+
+const ADMIN_RECRUITER_ROLES = [
+  RECRUITER_ROLES.RECRUITER_ADMIN,
+  RECRUITER_ROLES.EMPLOYER_ADMIN
+];
+const STANDARD_RECRUITER_ROLES = [
+  RECRUITER_ROLES.RECRUITER,
+  RECRUITER_ROLES.EMPLOYER_RECRUITER
+];
+const isOrgAdminRole = (role) => ADMIN_RECRUITER_ROLES.includes(role);
+const isStandardRecruiterRole = (role) => STANDARD_RECRUITER_ROLES.includes(role);
+const SIMPLE_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const normalizeTeamRole = (requestedRole) => {
+  if (!requestedRole || typeof requestedRole !== 'string') {
+    return RECRUITER_ROLES.EMPLOYER_RECRUITER;
+  }
+  const clean = requestedRole.trim().toUpperCase();
+  if (Object.values(RECRUITER_ROLES).includes(clean)) {
+    return clean;
+  }
+  throw createHttpError(`Invalid employer team role: ${requestedRole}`, 400);
+};
 
 const slugifyCompany = (name) => {
   const base = String(name || 'org')
@@ -295,15 +321,11 @@ const addOrInviteMember = async ({ orgId, actor, payload = {}, ipAddress = '' })
     throw createHttpError('Target user account is not active', 400);
   }
 
-  const role =
-    payload.role === RECRUITER_ROLES.RECRUITER_ADMIN
-      ? RECRUITER_ROLES.RECRUITER_ADMIN
-      : RECRUITER_ROLES.RECRUITER;
+  const role = normalizeTeamRole(payload.role || RECRUITER_ROLES.RECRUITER);
 
-  const assignedPermissions =
-    role === RECRUITER_ROLES.RECRUITER
-      ? sanitizeAssignablePermissions(payload.assignedPermissions)
-      : [];
+  const assignedPermissions = isStandardRecruiterRole(role)
+    ? sanitizeAssignablePermissions(payload.assignedPermissions)
+    : [];
 
   let membership = await RecruiterMembership.findOne({
     organizationId: orgId,
@@ -334,6 +356,7 @@ const addOrInviteMember = async ({ orgId, actor, payload = {}, ipAddress = '' })
   }
 
   const org = await RecruiterOrganization.findById(orgId).select('companyName').lean();
+  await invalidateUserAuthorization(targetUser._id, `Added to ${org?.companyName || 'employer organization'}`);
 
   await Promise.all([
     RecruitmentActivity.create({
@@ -373,12 +396,12 @@ const ensureAnotherAdminRemains = async (orgId, excludingMemberId) => {
   const otherAdmins = await RecruiterMembership.countDocuments({
     organizationId: orgId,
     _id: { $ne: excludingMemberId },
-    role: RECRUITER_ROLES.RECRUITER_ADMIN,
+    role: { $in: ADMIN_RECRUITER_ROLES },
     status: 'ACTIVE'
   });
   if (otherAdmins === 0) {
     throw createHttpError(
-      'Organization must keep at least one active Recruiter Admin',
+      'Organization must keep at least one active Employer / Recruiter Admin',
       400
     );
   }
@@ -408,22 +431,24 @@ const updateMember = async ({ orgId, memberId, actor, updates = {}, ipAddress = 
       : member.status;
 
   if (
-    member.role === RECRUITER_ROLES.RECRUITER_ADMIN &&
-    (nextRole !== RECRUITER_ROLES.RECRUITER_ADMIN || nextStatus !== 'ACTIVE')
+    isOrgAdminRole(member.role) &&
+    (!isOrgAdminRole(nextRole) || nextStatus !== 'ACTIVE')
   ) {
     await ensureAnotherAdminRemains(orgId, member._id);
   }
 
   member.role = nextRole;
   member.status = nextStatus;
-  if (updates.assignedPermissions !== undefined) {
-    member.assignedPermissions =
-      nextRole === RECRUITER_ROLES.RECRUITER
-        ? sanitizeAssignablePermissions(updates.assignedPermissions)
-        : [];
+  if (nextRole === RECRUITER_ROLES.EMPLOYER_VIEWER || isOrgAdminRole(nextRole)) {
+    member.assignedPermissions = [];
+  } else if (updates.assignedPermissions !== undefined) {
+    member.assignedPermissions = isStandardRecruiterRole(nextRole)
+      ? sanitizeAssignablePermissions(updates.assignedPermissions)
+      : [];
   }
 
   await member.save();
+  await invalidateUserAuthorization(member.userId, `Employer membership updated to ${member.role}/${member.status}`);
 
   await Promise.all([
     RecruitmentActivity.create({
@@ -463,12 +488,13 @@ const removeMember = async ({ orgId, memberId, actor, ipAddress = '' }) => {
     throw createHttpError('Recruiter member not found in this organization', 404);
   }
 
-  if (member.role === RECRUITER_ROLES.RECRUITER_ADMIN) {
+  if (isOrgAdminRole(member.role)) {
     await ensureAnotherAdminRemains(orgId, member._id);
   }
 
   member.status = 'REMOVED';
   await member.save();
+  await invalidateUserAuthorization(member.userId, 'Removed from employer organization');
 
   await Promise.all([
     RecruitmentActivity.create({
@@ -559,7 +585,77 @@ const getVerificationStatus = async (orgId) => {
   return { organization, history };
 };
 
-const getRecruiterOverview = async (orgId) => {
+const getRecruiterOverview = async (orgIdOrScope, actor = null) => {
+  const isScopeObj = orgIdOrScope && typeof orgIdOrScope === 'object' && orgIdOrScope.mode;
+  const scope = isScopeObj ? orgIdOrScope : { mode: 'RECRUITER_ORG_SCOPED', organizationId: orgIdOrScope };
+
+  if (scope.mode !== 'RECRUITER_ORG_SCOPED' || !scope.organizationId) {
+    const opportunityService = require('./opportunityService');
+    const oppFilter = opportunityService.buildScopeFilter(scope, actor);
+    const scopedOppIds = await JobOpportunity.find(oppFilter).distinct('_id');
+    const [activeOpportunities, totalOpportunities, totalApplications, recentApplications] =
+      await Promise.all([
+        JobOpportunity.countDocuments({ ...oppFilter, status: 'PUBLISHED' }),
+        JobOpportunity.countDocuments(oppFilter),
+        scopedOppIds.length > 0
+          ? JobApplication.countDocuments({
+              opportunityId: { $in: scopedOppIds },
+              status: { $ne: 'WITHDRAWN' }
+            })
+          : 0,
+        scopedOppIds.length > 0
+          ? JobApplication.find({ opportunityId: { $in: scopedOppIds } })
+              .populate('opportunityId', 'title opportunityType')
+              .populate('candidateId', 'name avatarUrl careerProfile.headline')
+              .sort({ createdAt: -1 })
+              .limit(6)
+              .lean()
+          : []
+      ]);
+
+    return {
+      organization: {
+        companyName:
+          scope.mode === 'INSTITUTION_SCOPED'
+            ? 'Institutional Placement Portal'
+            : 'SpaceOne Global Recruitment',
+        verificationStatus: 'VERIFIED'
+      },
+      scope,
+      stats: {
+        activeOpportunities,
+        totalOpportunities,
+        totalApplications,
+        shortlistedCandidates: 0,
+        pendingInvitations: 0
+      },
+      pipelineStages: {},
+      recentApplications: recentApplications.map((a) => ({
+        id: a._id,
+        status: a.status,
+        createdAt: a.createdAt,
+        opportunity: a.opportunityId
+          ? {
+              id: a.opportunityId._id,
+              title: a.opportunityId.title,
+              opportunityType: a.opportunityId.opportunityType
+            }
+          : null,
+        candidate: a.candidateId
+          ? {
+              id: a.candidateId._id,
+              name: a.candidateId.name,
+              avatarUrl: a.candidateId.avatarUrl || '',
+              headline: a.candidateId.careerProfile?.headline || ''
+            }
+          : null
+      })),
+      recentActivity: [],
+      candidateRecommendations: []
+    };
+  }
+
+  const orgId = scope.organizationId;
   const org = await RecruiterOrganization.findById(orgId).lean();
   if (!org) {
     throw createHttpError('Recruiter organization not found', 404);
@@ -567,8 +663,13 @@ const getRecruiterOverview = async (orgId) => {
 
   const [
     activeOpportunities,
+    draftOpportunities,
+    closedOpportunities,
     totalOpportunities,
     totalApplications,
+    awaitingReviewApplications,
+    interviewsScheduled,
+    selectedCandidates,
     shortlistedCandidates,
     pendingInvitations,
     recentApplications,
@@ -577,8 +678,19 @@ const getRecruiterOverview = async (orgId) => {
     discoverableVisibilities
   ] = await Promise.all([
     JobOpportunity.countDocuments({ organizationId: orgId, status: 'PUBLISHED' }),
+    JobOpportunity.countDocuments({ organizationId: orgId, status: 'DRAFT' }),
+    JobOpportunity.countDocuments({ organizationId: orgId, status: { $in: ['CLOSED', 'EXPIRED'] } }),
     JobOpportunity.countDocuments({ organizationId: orgId }),
     JobApplication.countDocuments({ organizationId: orgId, status: { $ne: 'WITHDRAWN' } }),
+    JobApplication.countDocuments({
+      organizationId: orgId,
+      status: { $in: ['SUBMITTED', 'APPLIED', 'UNDER_REVIEW'] }
+    }),
+    JobApplication.countDocuments({
+      organizationId: orgId,
+      status: { $in: ['INTERVIEW', 'INTERVIEW_SCHEDULED'] }
+    }),
+    JobApplication.countDocuments({ organizationId: orgId, status: 'SELECTED' }),
     CandidateShortlist.countDocuments({ organizationId: orgId }),
     CandidateInvitation.countDocuments({ organizationId: orgId, status: 'PENDING' }),
     JobApplication.find({ organizationId: orgId })
@@ -634,8 +746,13 @@ const getRecruiterOverview = async (orgId) => {
     organization: org,
     stats: {
       activeOpportunities,
+      draftOpportunities,
+      closedOpportunities,
       totalOpportunities,
       totalApplications,
+      awaitingReviewApplications,
+      interviewsScheduled,
+      selectedCandidates,
       shortlistedCandidates,
       pendingInvitations
     },
@@ -668,6 +785,233 @@ const getRecruiterOverview = async (orgId) => {
   };
 };
 
+const inviteTeamMember = async ({ orgId, actor, payload = {}, ipAddress = '' }) => {
+  const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
+  if (!email || !SIMPLE_EMAIL_REGEX.test(email)) {
+    throw createHttpError('A valid email address is required for team invitation', 400);
+  }
+
+  const org = await RecruiterOrganization.findById(orgId).lean();
+  if (!org) {
+    throw createHttpError('Employer organization not found', 404);
+  }
+  if (org.organizationStatus === 'SUSPENDED' || org.verificationStatus === 'SUSPENDED') {
+    throw createHttpError('Suspended organizations cannot invite team members', 403);
+  }
+  if (org.organizationStatus === 'INACTIVE') {
+    throw createHttpError('Inactive organizations cannot invite team members', 403);
+  }
+
+  const role = normalizeTeamRole(payload.role || RECRUITER_ROLES.EMPLOYER_RECRUITER);
+  const assignedPermissions = isStandardRecruiterRole(role)
+    ? sanitizeAssignablePermissions(payload.assignedPermissions)
+    : [];
+
+  await EmployerInvitation.updateMany(
+    { organizationId: org._id, email, status: 'PENDING' },
+    { $set: { status: 'REVOKED', revokedAt: new Date(), revokedBy: actor._id } }
+  );
+
+  const rawToken = crypto.randomBytes(24).toString('hex');
+  const tokenHash = EmployerInvitation.hashToken(rawToken);
+  const expiryHours = 72;
+
+  const invitation = await EmployerInvitation.create({
+    organizationId: org._id,
+    email,
+    role,
+    assignedPermissions,
+    tokenHash,
+    status: 'PENDING',
+    invitedBy: actor._id,
+    expiresAt: new Date(Date.now() + expiryHours * 60 * 60 * 1000)
+  });
+
+  if (emailService.isSmtpConfigured() || emailService.hasCustomTransporter()) {
+    try {
+      const roleLabel = role.replace(/_/g, ' ');
+      await emailService.sendEmployerTeamInviteEmail({
+        to: email,
+        companyName: org.companyName,
+        roleLabel,
+        inviteToken: rawToken,
+        expiryHours
+      });
+    } catch {
+      // Do not fail invitation creation if SMTP delivery is unavailable
+    }
+  }
+
+  await Promise.all([
+    RecruitmentActivity.create({
+      organizationId: org._id,
+      actorId: actor._id,
+      action: 'team.invitation_sent',
+      visibilityScope: 'ORG_ONLY',
+      summary: `${actor.name} invited ${email} as ${role}`
+    }),
+    auditService.recordAuditEvent({
+      actorId: actor._id,
+      action: 'employer.team.invited',
+      ipAddress,
+      status: 'SUCCESS',
+      metadata: {
+        organizationId: org._id.toString(),
+        email,
+        role
+      }
+    })
+  ]);
+
+  const jsonInvite = typeof invitation.toJSON === 'function' ? invitation.toJSON() : { ...invitation };
+  return {
+    invitation: jsonInvite,
+    ...(process.env.NODE_ENV !== 'production' ? { devInviteToken: rawToken } : {})
+  };
+};
+
+const listTeamInvitations = async (orgId) => {
+  const invitations = await EmployerInvitation.find({ organizationId: orgId })
+    .populate('invitedBy', 'name email')
+    .sort({ createdAt: -1 })
+    .lean();
+  return invitations.map((inv) => {
+    const clean = { ...inv };
+    delete clean.tokenHash;
+    return clean;
+  });
+};
+
+const revokeTeamInvitation = async ({ orgId, invitationId, actor, ipAddress = '' }) => {
+  if (!mongoose.isValidObjectId(invitationId)) {
+    throw createHttpError('Invalid invitation ID', 400);
+  }
+  const invitation = await EmployerInvitation.findOne({
+    _id: invitationId,
+    organizationId: orgId
+  });
+  if (!invitation) {
+    throw createHttpError('Invitation not found in this organization', 404);
+  }
+  if (invitation.status !== 'PENDING') {
+    throw createHttpError(`Cannot revoke an invitation that is already ${invitation.status}`, 400);
+  }
+
+  invitation.status = 'REVOKED';
+  invitation.revokedAt = new Date();
+  invitation.revokedBy = actor._id;
+  await invitation.save();
+
+  await auditService.recordAuditEvent({
+    actorId: actor._id,
+    action: 'employer.team.invitation_revoked',
+    ipAddress,
+    status: 'SUCCESS',
+    metadata: {
+      organizationId: String(orgId),
+      invitationId: invitation._id.toString(),
+      email: invitation.email
+    }
+  });
+
+  return typeof invitation.toJSON === 'function' ? invitation.toJSON() : invitation;
+};
+
+const acceptTeamInvitation = async ({ rawToken, actor, ipAddress = '' }) => {
+  const cleanToken = String(rawToken || '').trim();
+  if (!cleanToken) {
+    throw createHttpError('Invitation token is required', 400);
+  }
+  if (!actor?._id || !actor?.email) {
+    throw createHttpError('Authentication required to accept employer team invitation', 401);
+  }
+
+  const tokenHash = EmployerInvitation.hashToken(cleanToken);
+  const invitation = await EmployerInvitation.findOne({ tokenHash });
+  if (!invitation) {
+    throw createHttpError('Invalid or unknown employer invitation token', 404);
+  }
+  if (invitation.status !== 'PENDING') {
+    throw createHttpError(`Invitation is no longer valid (status: ${invitation.status})`, 400);
+  }
+  if (invitation.expiresAt && new Date(invitation.expiresAt) <= new Date()) {
+    invitation.status = 'EXPIRED';
+    await invitation.save();
+    throw createHttpError('Employer team invitation has expired', 400);
+  }
+
+  if (String(actor.email).trim().toLowerCase() !== String(invitation.email).trim().toLowerCase()) {
+    throw createHttpError(
+      'Forbidden: this invitation was issued for a different email address',
+      403
+    );
+  }
+
+  const org = await RecruiterOrganization.findById(invitation.organizationId).lean();
+  if (!org) {
+    throw createHttpError('Employer organization no longer exists', 404);
+  }
+  if (org.organizationStatus === 'SUSPENDED' || org.verificationStatus === 'SUSPENDED') {
+    throw createHttpError('Cannot join a suspended employer organization', 403);
+  }
+  if (org.organizationStatus === 'INACTIVE') {
+    throw createHttpError('Cannot join an inactive employer organization', 403);
+  }
+
+  const membership = await RecruiterMembership.findOneAndUpdate(
+    { organizationId: org._id, userId: actor._id },
+    {
+      $set: {
+        role: invitation.role,
+        assignedPermissions:
+          invitation.role === RECRUITER_ROLES.EMPLOYER_VIEWER || isOrgAdminRole(invitation.role)
+            ? []
+            : sanitizeAssignablePermissions(invitation.assignedPermissions),
+        status: 'ACTIVE',
+        invitedBy: invitation.invitedBy,
+        joinedAt: new Date()
+      }
+    },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
+
+  invitation.status = 'ACCEPTED';
+  invitation.acceptedAt = new Date();
+  invitation.acceptedBy = actor._id;
+  await invitation.save();
+
+  await invalidateUserAuthorization(
+    actor._id,
+    `Accepted ${invitation.role} invitation for ${org.companyName}`
+  );
+
+  await Promise.all([
+    RecruitmentActivity.create({
+      organizationId: org._id,
+      actorId: actor._id,
+      action: 'team.invitation_accepted',
+      visibilityScope: 'ORG_ONLY',
+      summary: `${actor.name} joined ${org.companyName} as ${invitation.role}`
+    }),
+    auditService.recordAuditEvent({
+      actorId: actor._id,
+      action: 'employer.team.invitation_accepted',
+      ipAddress,
+      status: 'SUCCESS',
+      metadata: {
+        organizationId: org._id.toString(),
+        invitationId: invitation._id.toString(),
+        role: invitation.role
+      }
+    })
+  ]);
+
+  return {
+    organization: org,
+    membership: typeof membership.toObject === 'function' ? membership.toObject() : membership
+  };
+};
+
 module.exports = {
   registerOrganization,
   listMyOrganizations,
@@ -677,6 +1021,10 @@ module.exports = {
   addOrInviteMember,
   updateMember,
   removeMember,
+  inviteTeamMember,
+  listTeamInvitations,
+  revokeTeamInvitation,
+  acceptTeamInvitation,
   submitVerification,
   getVerificationStatus,
   getRecruiterOverview

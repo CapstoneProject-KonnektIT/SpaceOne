@@ -106,6 +106,7 @@ const codingSubmissionSchema = new mongoose.Schema(
 );
 
 codingSubmissionSchema.index({ reservationId: 1 }, { unique: true, sparse: true });
+codingSubmissionSchema.index({ userId: 1, createdAt: -1 });
 codingSubmissionSchema.index({ userId: 1, problemId: 1, createdAt: -1 });
 codingSubmissionSchema.index({ reservationId: 1, createdAt: 1 });
 

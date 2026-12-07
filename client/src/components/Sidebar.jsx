@@ -20,7 +20,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useRole } from '../hooks/useRole';
 import { usePermission } from '../hooks/usePermission';
-import { PERMISSIONS } from '../constants/rbac';
+import { INSTITUTION_ROLES, PERMISSIONS } from '../constants/rbac';
 import { resolveDisplayRole } from '../utils/formatters';
 import BrandMark from './ui/BrandMark';
 
@@ -79,6 +79,7 @@ const Sidebar = ({
 }) => {
   const { user, activeInstitutionId, activeRecruiterOrgId } = useAuth();
   const {
+    isPlatformSuperAdmin,
     isPlatformPrivileged,
     canonicalPlatformRole,
     accountType,
@@ -88,7 +89,11 @@ const Sidebar = ({
   const { hasPermission } = usePermission();
   const location = useLocation();
 
-  const hasInstAdminScope = institutionScopes.some((s) => s.role === 'INSTITUTION_ADMIN');
+  const hasInstAdminScope = institutionScopes.some((s) => s.role === INSTITUTION_ROLES.INSTITUTION_ADMIN);
+  const hasPlacementHeadScope = institutionScopes.some((s) => s.role === INSTITUTION_ROLES.PLACEMENT_HEAD);
+  const hasStudentScope =
+    institutionScopes.some((s) => s.role === INSTITUTION_ROLES.STUDENT) ||
+    canonicalPlatformRole === 'STUDENT';
   const canManageDocuments =
     !isPlatformPrivileged &&
     !hasInstAdminScope &&
@@ -121,6 +126,11 @@ const Sidebar = ({
     activeRecruiterOrgId
   });
   const hasRecruiterScope = Array.isArray(recruiterScopes) && recruiterScopes.length > 0;
+  const hasExplicitRecruitmentAccess =
+    hasPermission(PERMISSIONS.RECRUITMENT_ACCESS, null, null) ||
+    hasPermission(PERMISSIONS.RECRUITMENT_MANAGE_ALL, null, null);
+  const canAccessRecruitmentPortal =
+    isPlatformSuperAdmin || hasPlacementHeadScope || hasRecruiterScope || hasExplicitRecruitmentAccess;
   const userInitial = user?.name ? user.name.charAt(0).toUpperCase() : 'U';
 
   return (
@@ -183,12 +193,18 @@ const Sidebar = ({
                     </div>
                   )}
                   {[
-                    { to: '/careers/opportunities', label: 'Career Opportunities', icon: Briefcase },
+                    { to: '/careers/opportunities', label: 'Career Opportunities', icon: Briefcase, isCampus: false },
+                    ...(hasStudentScope
+                      ? [{ to: '/careers/opportunities?scope=campus', label: 'Campus Placement', icon: Building2, isCampus: true }]
+                      : []),
                     { to: '/careers/applications', label: 'My Applications', icon: FileText },
                     { to: '/careers/invitations', label: 'Recruiter Invitations', icon: Send },
                     { to: '/careers/visibility', label: 'Career Profile Visibility', icon: Eye }
                   ].map((cItem) => {
-                    const active = location.pathname.startsWith(cItem.to);
+                    const isCampusRoute = location.search.includes('scope=campus');
+                    const active = cItem.to.startsWith('/careers/opportunities')
+                      ? location.pathname === '/careers/opportunities' && Boolean(cItem.isCampus) === isCampusRoute
+                      : location.pathname.startsWith(cItem.to);
                     const CIcon = cItem.icon;
                     return (
                       <Link
@@ -209,83 +225,74 @@ const Sidebar = ({
                 </>
               )}
 
-              {!collapsed && (
-                <div className="so-sidebar-group-label" style={{ marginTop: '0.75rem' }}>
-                  Management
-                </div>
-              )}
+              {(canAccessRecruitmentPortal || hasInstAdminScope || isPlatformPrivileged || canManageDocuments) && (
+                <>
+                  {!collapsed && (
+                    <div className="so-sidebar-group-label" style={{ marginTop: '0.75rem' }}>
+                      Management
+                    </div>
+                  )}
 
-              {hasRecruiterScope ? (
-                <Link
-                  to="/recruiter"
-                  onClick={onClose}
-                  className={`sidebar-nav-link ${location.pathname === '/recruiter' || (location.pathname.startsWith('/recruiter/') && !location.pathname.startsWith('/recruiter/onboarding')) ? 'active' : ''}`}
-                  aria-current={location.pathname.startsWith('/recruiter') ? 'page' : undefined}
-                  title={collapsed ? 'Recruiter Portal' : undefined}
-                >
-                  <span className="sidebar-nav-icon">
-                    <Briefcase size={18} strokeWidth={1.9} />
-                  </span>
-                  {!collapsed && <span className="sidebar-nav-label">Recruiter Portal</span>}
-                </Link>
-              ) : user ? (
-                <Link
-                  to="/recruiter/onboarding"
-                  onClick={onClose}
-                  className={`sidebar-nav-link ${location.pathname.startsWith('/recruiter/onboarding') ? 'active' : ''}`}
-                  aria-current={location.pathname.startsWith('/recruiter/onboarding') ? 'page' : undefined}
-                  title={collapsed ? 'For Recruiters' : undefined}
-                >
-                  <span className="sidebar-nav-icon">
-                    <Briefcase size={18} strokeWidth={1.9} />
-                  </span>
-                  {!collapsed && <span className="sidebar-nav-label">For Recruiters</span>}
-                </Link>
-              ) : null}
+                  {canAccessRecruitmentPortal && (
+                    <Link
+                      to="/recruiter"
+                      onClick={onClose}
+                      className={`sidebar-nav-link ${location.pathname === '/recruiter' || (location.pathname.startsWith('/recruiter/') && !location.pathname.startsWith('/recruiter/onboarding')) ? 'active' : ''}`}
+                      aria-current={location.pathname.startsWith('/recruiter') ? 'page' : undefined}
+                      title={collapsed ? 'For Recruiters' : undefined}
+                    >
+                      <span className="sidebar-nav-icon">
+                        <Briefcase size={18} strokeWidth={1.9} />
+                      </span>
+                      {!collapsed && <span className="sidebar-nav-label">For Recruiters</span>}
+                    </Link>
+                  )}
 
-              {hasInstAdminScope && (
-                <Link
-                  to="/institution-admin"
-                  onClick={onClose}
-                  className={`sidebar-nav-link ${location.pathname.startsWith('/institution-admin') ? 'active' : ''}`}
-                  aria-current={location.pathname.startsWith('/institution-admin') ? 'page' : undefined}
-                  title={collapsed ? 'Institution Portal' : undefined}
-                >
-                  <span className="sidebar-nav-icon">
-                    <Building2 size={18} strokeWidth={1.9} />
-                  </span>
-                  {!collapsed && <span className="sidebar-nav-label">Institution Portal</span>}
-                </Link>
-              )}
+                  {hasInstAdminScope && (
+                    <Link
+                      to="/institution-admin"
+                      onClick={onClose}
+                      className={`sidebar-nav-link ${location.pathname.startsWith('/institution-admin') ? 'active' : ''}`}
+                      aria-current={location.pathname.startsWith('/institution-admin') ? 'page' : undefined}
+                      title={collapsed ? 'Institution Portal' : undefined}
+                    >
+                      <span className="sidebar-nav-icon">
+                        <Building2 size={18} strokeWidth={1.9} />
+                      </span>
+                      {!collapsed && <span className="sidebar-nav-label">Institution Portal</span>}
+                    </Link>
+                  )}
 
-              {isPlatformPrivileged && (
-                <Link
-                  to="/admin"
-                  onClick={onClose}
-                  className={`sidebar-nav-link ${location.pathname.startsWith('/admin') ? 'active' : ''}`}
-                  aria-current={location.pathname.startsWith('/admin') ? 'page' : undefined}
-                  title={collapsed ? 'Admin Center' : undefined}
-                >
-                  <span className="sidebar-nav-icon">
-                    <Shield size={18} strokeWidth={1.9} />
-                  </span>
-                  {!collapsed && <span className="sidebar-nav-label">Admin Center</span>}
-                </Link>
-              )}
+                  {isPlatformPrivileged && (
+                    <Link
+                      to="/admin"
+                      onClick={onClose}
+                      className={`sidebar-nav-link ${location.pathname.startsWith('/admin') ? 'active' : ''}`}
+                      aria-current={location.pathname.startsWith('/admin') ? 'page' : undefined}
+                      title={collapsed ? 'Admin Center' : undefined}
+                    >
+                      <span className="sidebar-nav-icon">
+                        <Shield size={18} strokeWidth={1.9} />
+                      </span>
+                      {!collapsed && <span className="sidebar-nav-label">Admin Center</span>}
+                    </Link>
+                  )}
 
-              {canManageDocuments && (
-                <Link
-                  to="/admin/documents"
-                  onClick={onClose}
-                  className={`sidebar-nav-link ${location.pathname.startsWith('/admin/documents') ? 'active' : ''}`}
-                  aria-current={location.pathname.startsWith('/admin/documents') ? 'page' : undefined}
-                  title={collapsed ? 'Document Queue' : undefined}
-                >
-                  <span className="sidebar-nav-icon">
-                    <FileCheck2 size={18} strokeWidth={1.9} />
-                  </span>
-                  {!collapsed && <span className="sidebar-nav-label">Document Queue</span>}
-                </Link>
+                  {canManageDocuments && (
+                    <Link
+                      to="/admin/documents"
+                      onClick={onClose}
+                      className={`sidebar-nav-link ${location.pathname.startsWith('/admin/documents') ? 'active' : ''}`}
+                      aria-current={location.pathname.startsWith('/admin/documents') ? 'page' : undefined}
+                      title={collapsed ? 'Document Queue' : undefined}
+                    >
+                      <span className="sidebar-nav-icon">
+                        <FileCheck2 size={18} strokeWidth={1.9} />
+                      </span>
+                      {!collapsed && <span className="sidebar-nav-label">Document Queue</span>}
+                    </Link>
+                  )}
+                </>
               )}
 
               {user && (

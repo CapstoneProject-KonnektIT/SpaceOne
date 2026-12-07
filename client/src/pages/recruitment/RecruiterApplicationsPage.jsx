@@ -8,7 +8,15 @@ import EmptyState from '../../components/ui/EmptyState';
 import StatusBadge from '../../components/ui/StatusBadge';
 import { formatDate, formatStatusLabel } from '../../utils/formatters';
 
-const STATUS_ACTIONS = ['UNDER_REVIEW', 'SHORTLISTED', 'INTERVIEW', 'SELECTED', 'REJECTED'];
+const STATUS_ACTIONS = [
+  'UNDER_REVIEW',
+  'SHORTLISTED',
+  'ASSESSMENT',
+  'INTERVIEW',
+  'INTERVIEW_SCHEDULED',
+  'SELECTED',
+  'REJECTED'
+];
 
 const RecruiterApplicationsPage = () => {
   const { activeRecruiterOrgId } = useAuth();
@@ -16,6 +24,8 @@ const RecruiterApplicationsPage = () => {
   const [opportunities, setOpportunities] = useState([]);
   const [filters, setFilters] = useState({ opportunityId: '', status: '', q: '' });
   const [selectedApp, setSelectedApp] = useState(null);
+  const [privateNoteInput, setPrivateNoteInput] = useState('');
+  const [savingNote, setSavingNote] = useState(false);
   const [statusUpdate, setStatusUpdate] = useState({
     status: 'UNDER_REVIEW',
     note: '',
@@ -85,7 +95,10 @@ const RecruiterApplicationsPage = () => {
         status: statusUpdate.status,
         note: statusUpdate.note
       };
-      if (statusUpdate.status === 'INTERVIEW' || statusUpdate.scheduledAt) {
+      if (
+        ['INTERVIEW', 'INTERVIEW_SCHEDULED'].includes(statusUpdate.status) ||
+        statusUpdate.scheduledAt
+      ) {
         body.interviewDetails = {
           scheduledAt: statusUpdate.scheduledAt || null,
           mode: statusUpdate.mode,
@@ -98,6 +111,28 @@ const RecruiterApplicationsPage = () => {
       await loadData(filters);
     } catch (err) {
       setError(err.message || 'Unable to update application status.');
+    }
+  };
+
+  const handleAddPrivateNote = async (e) => {
+    e.preventDefault();
+    if (!selectedApp || !privateNoteInput.trim()) return;
+    setSavingNote(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await recruiterAPI.addApplicationNote(selectedApp.id, privateNoteInput.trim());
+      const nextNotes = res?.data?.privateNotes || [];
+      setSelectedApp((prev) => (prev ? { ...prev, privateNotes: nextNotes } : prev));
+      setApplications((prev) =>
+        prev.map((a) => (a.id === selectedApp.id ? { ...a, privateNotes: nextNotes } : a))
+      );
+      setPrivateNoteInput('');
+      setNotice('Internal recruiter note saved (hidden from candidate).');
+    } catch (err) {
+      setError(err.message || 'Unable to save internal recruiter note.');
+    } finally {
+      setSavingNote(false);
     }
   };
 
@@ -154,9 +189,12 @@ const RecruiterApplicationsPage = () => {
         >
           <option value="">All Statuses</option>
           <option value="SUBMITTED">Submitted</option>
+          <option value="APPLIED">Applied</option>
           <option value="UNDER_REVIEW">Under Review</option>
           <option value="SHORTLISTED">Shortlisted</option>
+          <option value="ASSESSMENT">Assessment</option>
           <option value="INTERVIEW">Interview</option>
+          <option value="INTERVIEW_SCHEDULED">Interview Scheduled</option>
           <option value="SELECTED">Selected</option>
           <option value="REJECTED">Rejected</option>
           <option value="WITHDRAWN">Withdrawn</option>
@@ -213,7 +251,7 @@ const RecruiterApplicationsPage = () => {
               </div>
             </div>
 
-            {statusUpdate.status === 'INTERVIEW' && (
+            {['INTERVIEW', 'INTERVIEW_SCHEDULED'].includes(statusUpdate.status) && (
               <div className="rec-grid-3">
                 <div className="form-group">
                   <label><Calendar size={13} /> Interview Date &amp; Time</label>
@@ -252,6 +290,44 @@ const RecruiterApplicationsPage = () => {
               </button>
             </div>
           </form>
+
+          <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--color-border-subtle)' }}>
+            <h3 style={{ margin: '0 0 0.5rem', fontSize: '0.92rem' }}>
+              Private Employer Notes (Internal Only — Never Shared With Candidate)
+            </h3>
+            {(selectedApp.privateNotes || []).length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginBottom: '0.75rem' }}>
+                {selectedApp.privateNotes.map((pn, idx) => (
+                  <div
+                    key={pn._id || idx}
+                    style={{
+                      padding: '0.55rem 0.75rem',
+                      borderRadius: 8,
+                      background: 'var(--color-surface-subtle)',
+                      fontSize: '0.84rem'
+                    }}
+                  >
+                    <div>{pn.note}</div>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--color-text-muted)', marginTop: '0.2rem' }}>
+                      {pn.authorId?.name || 'Team Member'} &bull; {formatDate(pn.createdAt)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <form onSubmit={handleAddPrivateNote} style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap' }}>
+              <input
+                className="adm-input"
+                style={{ flex: 1, minWidth: '220px' }}
+                placeholder="Add internal review note..."
+                value={privateNoteInput}
+                onChange={(e) => setPrivateNoteInput(e.target.value)}
+              />
+              <button type="submit" className="btn btn-secondary btn-sm" disabled={savingNote}>
+                {savingNote ? 'Saving...' : 'Add Private Note'}
+              </button>
+            </form>
+          </div>
         </div>
       )}
 

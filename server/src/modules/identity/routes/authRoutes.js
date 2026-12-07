@@ -20,6 +20,8 @@ const {
 // Public endpoints with rate limiting
 router.post('/register', authRateLimiter, validateRegister, authController.register);
 router.post('/login', authRateLimiter, validateLogin, authController.login);
+router.post('/organization-lookup', authRateLimiter, authController.lookupOrganization);
+router.post('/complete-setup', authRateLimiter, authController.completeAccountSetup);
 router.post('/refresh', authController.refresh);
 router.post('/logout', authController.logout);
 router.post('/forgot-password', authRateLimiter, authController.forgotPassword);

@@ -23,7 +23,12 @@ const {
   isPlatformAdminRole,
   isSuperAdminRole
 } = require('./roles');
-const { PERMISSIONS, ALL_PERMISSIONS, ROLE_PERMISSIONS } = require('./permissions');
+const {
+  PERMISSIONS,
+  ALL_PERMISSIONS,
+  ROLE_PERMISSIONS,
+  RECRUITER_ASSIGNABLE_PERMISSIONS
+} = require('./permissions');
 
 const getRecruiterModels = () => {
   try {
@@ -78,16 +83,41 @@ const getExplicitGrantedPermissions = (user) => {
   return user.grantedPermissions.filter((perm) => typeof perm === 'string' && validSet.has(perm));
 };
 
+const getExplicitRevokedPermissions = (user) => {
+  if (!user || !Array.isArray(user.revokedPermissions) || user.revokedPermissions.length === 0) {
+    return [];
+  }
+  const validSet = new Set(ALL_PERMISSIONS);
+  return user.revokedPermissions.filter((perm) => typeof perm === 'string' && validSet.has(perm));
+};
+
 const getPlatformPermissions = (user) => {
   const identity = getPlatformIdentity(user);
+  if (identity.isPlatformSuperAdmin) {
+    return [...ALL_PERMISSIONS];
+  }
+
   const rolePerms = identity.canonicalPlatformRole
     ? getPermissionsForRole(identity.canonicalPlatformRole)
     : getPermissionsForRole(ACCOUNT_TYPES.INDIVIDUAL_USER);
   const explicitPerms = getExplicitGrantedPermissions(user);
-  if (explicitPerms.length === 0) {
-    return [...rolePerms];
-  }
-  return [...new Set([...rolePerms, ...explicitPerms])];
+  const revokedSet = new Set(getExplicitRevokedPermissions(user));
+  const mode = user?.permissionMode === 'CUSTOM_ONLY' ? 'CUSTOM_ONLY' : 'ROLE_DEFAULT';
+
+  const combined =
+    mode === 'CUSTOM_ONLY'
+      ? [...new Set(explicitPerms)]
+      : [...new Set([...rolePerms, ...explicitPerms])];
+
+  // Non-Super-Admins can never hold platform:manage_admins or users:manage_permissions or manage_admins escalation
+  const restrictedForNonSuperAdmin = new Set([
+    PERMISSIONS.PLATFORM_MANAGE_ADMINS,
+    PERMISSIONS.USERS_MANAGE_PERMISSIONS
+  ]);
+
+  return combined.filter(
+    (perm) => !revokedSet.has(perm) && !restrictedForNonSuperAdmin.has(perm)
+  );
 };
 
 const getActiveInstitutionMembership = async (userId, institutionId) => {
@@ -258,13 +288,17 @@ const resolveRecruiterMembershipPermissions = (membership) => {
   const canonicalRole = normalizeRecruiterRole(membership.role);
   if (!canonicalRole) return [];
   const rolePerms = getPermissionsForRole(canonicalRole);
+  if (canonicalRole === RECRUITER_ROLES.EMPLOYER_VIEWER) {
+    return [...rolePerms];
+  }
   if (
-    canonicalRole === RECRUITER_ROLES.RECRUITER &&
+    (canonicalRole === RECRUITER_ROLES.RECRUITER ||
+      canonicalRole === RECRUITER_ROLES.EMPLOYER_RECRUITER) &&
     Array.isArray(membership.assignedPermissions) &&
     membership.assignedPermissions.length > 0
   ) {
-    const allowedSet = new Set(membership.assignedPermissions);
-    return rolePerms.filter((perm) => allowedSet.has(perm));
+    const assignableSet = new Set(RECRUITER_ASSIGNABLE_PERMISSIONS);
+    return [...new Set(membership.assignedPermissions.filter((perm) => assignableSet.has(perm)))];
   }
   return [...rolePerms];
 };
@@ -359,9 +393,19 @@ const getEffectiveAuthorizationContext = async (user) => {
   const identity = getPlatformIdentity(user);
   const platformPermissions = getPlatformPermissions(user);
 
+  const roleTemplateKey = identity.canonicalPlatformRole || ACCOUNT_TYPES.INDIVIDUAL_USER;
+  const roleTemplatePermissions = getPermissionsForRole(roleTemplateKey);
+  const permissionMode = user?.permissionMode === 'CUSTOM_ONLY' ? 'CUSTOM_ONLY' : 'ROLE_DEFAULT';
+  const grantedPermissions = getExplicitGrantedPermissions(user);
+  const revokedPermissions = getExplicitRevokedPermissions(user);
+
   if (!user || !user._id) {
     return {
       ...identity,
+      permissionMode,
+      roleTemplatePermissions,
+      grantedPermissions,
+      revokedPermissions,
       platformPermissions,
       institutionScopes: [],
       tenantScopes: [],
@@ -432,6 +476,10 @@ const getEffectiveAuthorizationContext = async (user) => {
   return {
     ...identity,
     isSuperAdminWildcard: identity.isPlatformSuperAdmin,
+    permissionMode,
+    roleTemplatePermissions,
+    grantedPermissions,
+    revokedPermissions,
     platformPermissions,
     institutionScopes,
     tenantScopes,
@@ -447,6 +495,8 @@ module.exports = {
   PERMISSIONS,
   getPermissionsForRole,
   getPlatformIdentity,
+  getExplicitGrantedPermissions,
+  getExplicitRevokedPermissions,
   getPlatformPermissions,
   getActiveInstitutionMembership,
   getActiveTenantMembership,

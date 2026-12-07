@@ -1,4 +1,5 @@
 const adminRecruitmentService = require('../services/adminRecruitmentService');
+const employerOnboardingService = require('../services/employerOnboardingService');
 
 const getIp = (req) => req.ip || req.socket?.remoteAddress || '';
 
@@ -90,6 +91,99 @@ const updateSettings = async (req, res, next) => {
   }
 };
 
+const listEmployerApplications = async (req, res, next) => {
+  try {
+    const data = await employerOnboardingService.listEmployerApplications(req.query);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const startReviewEmployerApplication = async (req, res, next) => {
+  try {
+    const application = await employerOnboardingService.startReviewEmployerApplication({
+      applicationId: req.params.applicationId,
+      actor: req.user,
+      ipAddress: getIp(req)
+    });
+    res.json({ success: true, data: { application } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const requestAdditionalInfo = async (req, res, next) => {
+  try {
+    const application = await employerOnboardingService.requestAdditionalInfo({
+      applicationId: req.params.applicationId,
+      note: req.body?.note,
+      actor: req.user,
+      ipAddress: getIp(req)
+    });
+    res.json({ success: true, data: { application } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const approveEmployerApplication = async (req, res, next) => {
+  try {
+    const data = await employerOnboardingService.approveEmployerApplication({
+      applicationId: req.params.applicationId,
+      internalNote: req.body?.internalNote,
+      actor: req.user,
+      ipAddress: getIp(req)
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const rejectEmployerApplication = async (req, res, next) => {
+  try {
+    const application = await employerOnboardingService.rejectEmployerApplication({
+      applicationId: req.params.applicationId,
+      reason: req.body?.reason,
+      internalNote: req.body?.internalNote,
+      actor: req.user,
+      ipAddress: getIp(req)
+    });
+    res.json({ success: true, data: { application } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const createEmployerDirectly = async (req, res, next) => {
+  try {
+    const data = await employerOnboardingService.createEmployerDirectly({
+      payload: req.body,
+      actor: req.user,
+      ipAddress: getIp(req)
+    });
+    res.status(201).json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const setEmployerOrganizationStatus = async (req, res, next) => {
+  try {
+    const organization = await employerOnboardingService.setEmployerOrganizationStatus({
+      orgId: req.params.orgId,
+      organizationStatus: req.body?.organizationStatus,
+      reason: req.body?.reason,
+      actor: req.user,
+      ipAddress: getIp(req)
+    });
+    res.json({ success: true, data: { organization } });
+  } catch (err) {
+    next(err);
+  }
+};
+
 module.exports = {
   getOverview,
   listOrganizations,
@@ -98,5 +192,12 @@ module.exports = {
   moderateOpportunity,
   listAuditLogs,
   getSettings,
-  updateSettings
+  updateSettings,
+  listEmployerApplications,
+  startReviewEmployerApplication,
+  requestAdditionalInfo,
+  approveEmployerApplication,
+  rejectEmployerApplication,
+  createEmployerDirectly,
+  setEmployerOrganizationStatus
 };

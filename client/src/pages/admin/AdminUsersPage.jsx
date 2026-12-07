@@ -41,14 +41,35 @@ const AdminUsersPage = () => {
   const [toast, setToast] = useState(null);
 
   const [showCreate, setShowCreate] = useState(false);
+  const [institutions, setInstitutions] = useState([]);
   const [createForm, setCreateForm] = useState({
     name: '',
     email: '',
     password: '',
     platformRole: 'USER',
-    isEmailVerified: true
+    permissionMode: 'ROLE_DEFAULT',
+    sendInvite: true,
+    isEmailVerified: true,
+    institutionId: '',
+    institutionRole: 'STUDENT',
+    recruiterRole: '',
+    recruiterCompanyName: ''
   });
   const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    if (!showCreate || institutions.length > 0) return;
+    let cancelled = false;
+    adminAPI
+      .listInstitutions({ limit: 100 })
+      .then((res) => {
+        if (!cancelled) setInstitutions(res.data?.institutions || []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [showCreate, institutions.length]);
 
   const [deleteModal, setDeleteModal] = useState({ open: false, user: null });
   const [deleting, setDeleting] = useState(false);
@@ -93,9 +114,40 @@ const AdminUsersPage = () => {
     e.preventDefault();
     setCreating(true);
     try {
-      await adminAPI.createUser(createForm);
-      setToast({ type: 'success', text: `User ${createForm.email} created.` });
-      setCreateForm({ name: '', email: '', password: '', platformRole: 'USER', isEmailVerified: true });
+      const payload = {
+        name: createForm.name,
+        email: createForm.email,
+        platformRole: createForm.platformRole,
+        permissionMode: createForm.permissionMode,
+        sendInvite: createForm.sendInvite,
+        isEmailVerified: createForm.isEmailVerified,
+        ...(!createForm.sendInvite && createForm.password ? { password: createForm.password } : {}),
+        ...(createForm.institutionId
+          ? { institutionId: createForm.institutionId, institutionRole: createForm.institutionRole }
+          : {}),
+        ...(createForm.recruiterRole
+          ? {
+              recruiterRole: createForm.recruiterRole,
+              recruiterCompanyName: createForm.recruiterCompanyName
+            }
+          : {})
+      };
+      const res = await adminAPI.createUser(payload);
+      const setupHint = res.data?.setupToken ? ` Setup link token: ${res.data.setupToken}` : '';
+      setToast({ type: 'success', text: `User ${createForm.email} created.${setupHint}` });
+      setCreateForm({
+        name: '',
+        email: '',
+        password: '',
+        platformRole: 'USER',
+        permissionMode: 'ROLE_DEFAULT',
+        sendInvite: true,
+        isEmailVerified: true,
+        institutionId: '',
+        institutionRole: 'STUDENT',
+        recruiterRole: '',
+        recruiterCompanyName: ''
+      });
       setShowCreate(false);
       setLoading(true);
       setReloadTick((n) => n + 1);
@@ -169,18 +221,28 @@ const AdminUsersPage = () => {
                 onChange={(e) => setCreateForm((f) => ({ ...f, email: e.target.value }))}
               />
             </label>
-            <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
-              Temporary Password (min 8 chars) *
+            <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.82rem', gridColumn: '1 / -1' }}>
               <input
-                type="password"
-                className="adm-input"
-                style={{ width: '100%', marginTop: '0.25rem' }}
-                required
-                minLength={8}
-                value={createForm.password}
-                onChange={(e) => setCreateForm((f) => ({ ...f, password: e.target.value }))}
+                type="checkbox"
+                checked={createForm.sendInvite}
+                onChange={(e) => setCreateForm((f) => ({ ...f, sendInvite: e.target.checked }))}
               />
+              <span>Password-free onboarding (generate setup invitation token for the user)</span>
             </label>
+            {!createForm.sendInvite && (
+              <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+                Temporary Password (min 8 chars) *
+                <input
+                  type="password"
+                  className="adm-input"
+                  style={{ width: '100%', marginTop: '0.25rem' }}
+                  required
+                  minLength={8}
+                  value={createForm.password}
+                  onChange={(e) => setCreateForm((f) => ({ ...f, password: e.target.value }))}
+                />
+              </label>
+            )}
             <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
               Platform Role
               <select
@@ -189,12 +251,85 @@ const AdminUsersPage = () => {
                 value={createForm.platformRole}
                 onChange={(e) => setCreateForm((f) => ({ ...f, platformRole: e.target.value }))}
               >
-                <option value="USER">Learner</option>
-                <option value="PLATFORM_SUPPORT">Support</option>
+                <option value="USER">Individual User / Organization Member</option>
+                <option value="PLATFORM_SUPPORT">Platform Support</option>
                 {isPlatformSuperAdmin && <option value="PLATFORM_ADMIN">Platform Admin</option>}
                 {isPlatformSuperAdmin && <option value="PLATFORM_SUPER_ADMIN">Super Admin</option>}
               </select>
             </label>
+            {isPlatformSuperAdmin && (
+              <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+                Permission Mode
+                <select
+                  className="adm-select"
+                  style={{ width: '100%', marginTop: '0.25rem' }}
+                  value={createForm.permissionMode}
+                  onChange={(e) => setCreateForm((f) => ({ ...f, permissionMode: e.target.value }))}
+                >
+                  <option value="ROLE_DEFAULT">Role Default</option>
+                  <option value="CUSTOM_ONLY">Custom Only (Assign per-user later)</option>
+                </select>
+              </label>
+            )}
+            <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+              Link to Institution (optional)
+              <select
+                className="adm-select"
+                style={{ width: '100%', marginTop: '0.25rem' }}
+                value={createForm.institutionId}
+                onChange={(e) => setCreateForm((f) => ({ ...f, institutionId: e.target.value }))}
+              >
+                <option value="">None (No institution scope)</option>
+                {institutions.map((inst) => (
+                  <option key={inst._id} value={inst._id}>
+                    {inst.name} ({inst.slug})
+                  </option>
+                ))}
+              </select>
+            </label>
+            {createForm.institutionId && (
+              <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+                Institution Role
+                <select
+                  className="adm-select"
+                  style={{ width: '100%', marginTop: '0.25rem' }}
+                  value={createForm.institutionRole}
+                  onChange={(e) => setCreateForm((f) => ({ ...f, institutionRole: e.target.value }))}
+                >
+                  <option value="STUDENT">Student</option>
+                  <option value="INSTITUTION_TEACHER">Teacher / Mentor</option>
+                  <option value="INSTITUTION_MODERATOR">Institution Moderator</option>
+                  <option value="PLACEMENT_HEAD">Placement Head</option>
+                  <option value="INSTITUTION_ADMIN">Institution Admin</option>
+                </select>
+              </label>
+            )}
+            <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+              Recruiter Provisioning (optional)
+              <select
+                className="adm-select"
+                style={{ width: '100%', marginTop: '0.25rem' }}
+                value={createForm.recruiterRole}
+                onChange={(e) => setCreateForm((f) => ({ ...f, recruiterRole: e.target.value }))}
+              >
+                <option value="">None</option>
+                <option value="RECRUITER">Recruiter</option>
+                <option value="RECRUITER_ADMIN">Recruiter Admin</option>
+              </select>
+            </label>
+            {createForm.recruiterRole && (
+              <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+                Recruiter Company Name *
+                <input
+                  className="adm-input"
+                  style={{ width: '100%', marginTop: '0.25rem' }}
+                  required
+                  placeholder="Acme Talent Group"
+                  value={createForm.recruiterCompanyName}
+                  onChange={(e) => setCreateForm((f) => ({ ...f, recruiterCompanyName: e.target.value }))}
+                />
+              </label>
+            )}
             <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.82rem' }}>
               <input
                 type="checkbox"
