@@ -10,6 +10,7 @@ const CandidateInvitation = require('./CandidateInvitation');
 const RecruitmentPipeline = require('./RecruitmentPipeline');
 const CandidateContactRequest = require('./CandidateContactRequest');
 const RecruitmentActivity = require('./RecruitmentActivity');
+const EmployerInvitation = require('./EmployerInvitation');
 
 module.exports = {
   RecruiterOrganization,
@@ -23,5 +24,6 @@ module.exports = {
   CandidateInvitation,
   RecruitmentPipeline,
   CandidateContactRequest,
-  RecruitmentActivity
+  RecruitmentActivity,
+  EmployerInvitation
 };

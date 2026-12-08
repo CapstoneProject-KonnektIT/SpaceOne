@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Award,
   Building2,
@@ -10,127 +10,125 @@ import {
   ShieldCheck,
   Edit3,
   Eye,
-  Sparkles
+  Sparkles,
+  Link2
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useRole } from '../hooks/useRole';
-import { codingAPI, codingPlatformAPI, learningAPI, userAPI } from '../services/api';
+import { codingAPI, codingPlatformAPI, integrationsAPI, learningAPI, userAPI } from '../services/api';
 import { formatDisplayUrl, isSafeExternalUrl } from '../utils/codingProfileLinks';
 import { formatRoleLabel, resolveDisplayRole } from '../utils/formatters';
 import StatCard from '../components/ui/StatCard';
 import StatusBadge from '../components/ui/StatusBadge';
+import UserAvatar from '../components/ui/UserAvatar';
 import EmptyState from '../components/ui/EmptyState';
 import LoadingState from '../components/ui/LoadingState';
+import ConnectedProfilesPanel from '../components/passport/ConnectedProfilesPanel';
+import ProfessionalProfilePanel from '../components/passport/ProfessionalProfilePanel';
+import CodingActivityPanel from '../components/passport/CodingActivityPanel';
+import SkillIntelligencePanel from '../components/passport/SkillIntelligencePanel';
+import PersonalizedRoadmapPanel from '../components/passport/PersonalizedRoadmapPanel';
 import '../styles/recruitment.css';
 
-const getInitials = (name = '', email = '') => {
-  const source = (name || email || 'U').trim();
-  const parts = source.split(/\s+/);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  }
-  return source.slice(0, 2).toUpperCase();
+const PASSPORT_TABS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'connections', label: 'Connected Profiles' },
+  { id: 'professional', label: 'Professional Profile' },
+  { id: 'activity', label: 'Coding Activity' },
+  { id: 'intelligence', label: 'AI Skill Intelligence' },
+  { id: 'roadmap', label: 'Roadmap' }
+];
+
+const OAUTH_PROVIDER_LABELS = {
+  github: 'GitHub',
+  linkedin: 'LinkedIn'
 };
 
 const CareerPassportPage = () => {
-  const { user, activeInstitutionId, updateProfile } = useAuth();
+  const { user, activeInstitutionId } = useAuth();
   const { accountType, canonicalPlatformRole, institutionScopes } = useRole();
+  const [searchParams, setSearchParams] = useSearchParams();
 
+  const initialTab = PASSPORT_TABS.some((t) => t.id === searchParams.get('tab'))
+    ? searchParams.get('tab')
+    : searchParams.get('integration')
+      ? 'connections'
+      : 'overview';
+
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [memberships, setMemberships] = useState([]);
   const [codingProgress, setCodingProgress] = useState(null);
   const [profileLinks, setProfileLinks] = useState([]);
   const [enrolledCourses, setEnrolledCourses] = useState([]);
+  const [providers, setProviders] = useState([]);
+  const [normalizedProfile, setNormalizedProfile] = useState(null);
+  const [professionalProfile, setProfessionalProfile] = useState(null);
+  const [skillAnalysis, setSkillAnalysis] = useState(null);
+  const [analysisHistory, setAnalysisHistory] = useState([]);
+  const [reanalysisStatus, setReanalysisStatus] = useState(null);
+  const [roadmaps, setRoadmaps] = useState([]);
   const [loading, setLoading] = useState(() => Boolean(user));
-  const [editOpen, setEditOpen] = useState(false);
-  const [savingProfile, setSavingProfile] = useState(false);
-  const [profileNotice, setProfileNotice] = useState('');
-  const [profileForm, setProfileForm] = useState({
-    headline: '',
-    location: '',
-    graduationYear: '',
-    experienceYears: 0,
-    skillsText: '',
-    eduInstitution: '',
-    eduDegree: '',
-    eduField: '',
-    projTitle: '',
-    projTech: '',
-    projRepo: ''
+  const [analyzing, setAnalyzing] = useState(false);
+  const [generatingRoadmap, setGeneratingRoadmap] = useState(false);
+  const [oauthBanner] = useState(() => {
+    const provider = searchParams.get('integration');
+    const status = searchParams.get('status');
+    const msg = searchParams.get('message');
+    if (!provider || !status) return null;
+    const providerLabel = OAUTH_PROVIDER_LABELS[provider] || provider;
+    return {
+      type: status === 'connected' ? 'success' : 'error',
+      text:
+        status === 'connected'
+          ? `${providerLabel} account connected and synchronized.`
+          : msg || `Could not complete ${providerLabel} connection.`
+    };
   });
 
-  const openCareerEditor = () => {
-    const cp = user?.careerProfile || {};
-    const firstEdu = Array.isArray(cp.education) && cp.education[0] ? cp.education[0] : {};
-    const firstProj = Array.isArray(cp.projects) && cp.projects[0] ? cp.projects[0] : {};
-    setProfileForm({
-      headline: cp.headline || '',
-      location: cp.location || '',
-      graduationYear: cp.graduationYear || '',
-      experienceYears: cp.experienceYears ?? 0,
-      skillsText: Array.isArray(cp.skills) ? cp.skills.join(', ') : '',
-      eduInstitution: firstEdu.institution || '',
-      eduDegree: firstEdu.degree || '',
-      eduField: firstEdu.fieldOfStudy || '',
-      projTitle: firstProj.title || '',
-      projTech: Array.isArray(firstProj.techStack) ? firstProj.techStack.join(', ') : '',
-      projRepo: firstProj.repoUrl || ''
-    });
-    setEditOpen(true);
-    setProfileNotice('');
-  };
-
-  const handleSaveCareerProfile = async (e) => {
-    e.preventDefault();
-    setSavingProfile(true);
-    setProfileNotice('');
-    try {
-      const existingCp = user?.careerProfile || {};
-      const nextEducation = profileForm.eduInstitution.trim()
-        ? [
-            {
-              institution: profileForm.eduInstitution.trim(),
-              degree: profileForm.eduDegree.trim(),
-              fieldOfStudy: profileForm.eduField.trim(),
-              endYear: profileForm.graduationYear ? Number(profileForm.graduationYear) : null
-            },
-            ...(Array.isArray(existingCp.education) ? existingCp.education.slice(1) : [])
-          ]
-        : existingCp.education || [];
-      const nextProjects = profileForm.projTitle.trim()
-        ? [
-            {
-              title: profileForm.projTitle.trim(),
-              techStack: profileForm.projTech
-                .split(',')
-                .map((s) => s.trim())
-                .filter(Boolean),
-              repoUrl: profileForm.projRepo.trim()
-            },
-            ...(Array.isArray(existingCp.projects) ? existingCp.projects.slice(1) : [])
-          ]
-        : existingCp.projects || [];
-
-      await updateProfile({
-        careerProfile: {
-          ...existingCp,
-          headline: profileForm.headline,
-          location: profileForm.location,
-          graduationYear: profileForm.graduationYear ? Number(profileForm.graduationYear) : null,
-          experienceYears: Number(profileForm.experienceYears) || 0,
-          skills: profileForm.skillsText
-            .split(',')
-            .map((s) => s.trim())
-            .filter(Boolean),
-          education: nextEducation,
-          projects: nextProjects
-        }
-      });
-      setProfileNotice('Career Passport profile updated.');
-      setEditOpen(false);
-    } finally {
-      setSavingProfile(false);
+  useEffect(() => {
+    if (!searchParams.get('integration') && !searchParams.get('status') && !searchParams.get('message')) {
+      return;
     }
-  };
+    const next = new URLSearchParams(searchParams);
+    if (!next.get('tab') && next.get('integration')) {
+      next.set('tab', 'connections');
+    }
+    next.delete('integration');
+    next.delete('status');
+    next.delete('message');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
+
+  const refreshIntegrations = useCallback(async () => {
+    const [provRes, normRes, profRes, latestRes, histRes, rmRes] = await Promise.allSettled([
+      integrationsAPI.listProviders(),
+      integrationsAPI.getNormalizedProfile(),
+      integrationsAPI.getProfessionalProfile(),
+      integrationsAPI.getLatestSkillAnalysis(),
+      integrationsAPI.getSkillAnalysisHistory({ limit: 5 }),
+      integrationsAPI.listRoadmaps()
+    ]);
+
+    if (provRes.status === 'fulfilled' && provRes.value?.success) {
+      setProviders(provRes.value.data?.providers || []);
+    }
+    if (normRes.status === 'fulfilled' && normRes.value?.success) {
+      setNormalizedProfile(normRes.value.data?.normalized || null);
+    }
+    if (profRes.status === 'fulfilled' && profRes.value?.success) {
+      setProfessionalProfile(profRes.value.data?.profile || null);
+    }
+    if (latestRes.status === 'fulfilled' && latestRes.value?.success) {
+      setSkillAnalysis(latestRes.value.data?.analysis || null);
+      setReanalysisStatus(latestRes.value.data?.reanalysisStatus || null);
+    }
+    if (histRes.status === 'fulfilled' && histRes.value?.success) {
+      setAnalysisHistory(histRes.value.data?.analyses || []);
+    }
+    if (rmRes.status === 'fulfilled' && rmRes.value?.success) {
+      setRoadmaps(rmRes.value.data?.roadmaps || []);
+    }
+  }, []);
 
   useEffect(() => {
     if (!user) return undefined;
@@ -166,12 +164,13 @@ const CareerPassportPage = () => {
           (Array.isArray(coursesRes.value.data) ? coursesRes.value.data : []);
         setEnrolledCourses(rawCourses.filter((c) => Boolean(c.myProgress?.enrolled)));
       }
-      setLoading(false);
+      await refreshIntegrations();
+      if (!cancelled) setLoading(false);
     })();
     return () => {
       cancelled = true;
     };
-  }, [user]);
+  }, [user, refreshIntegrations]);
 
   const roleLabel = useMemo(
     () =>
@@ -184,6 +183,102 @@ const CareerPassportPage = () => {
     [canonicalPlatformRole, accountType, institutionScopes, activeInstitutionId]
   );
 
+  const selectTab = (tabId) => {
+    setActiveTab(tabId);
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', tabId);
+    next.delete('integration');
+    next.delete('status');
+    next.delete('message');
+    setSearchParams(next, { replace: true });
+  };
+
+  const handleInitiateOAuth = async (providerId) => {
+    const res = await integrationsAPI.initiateOAuth(providerId);
+    if (res?.data?.authUrl) {
+      window.location.assign(res.data.authUrl);
+    }
+  };
+
+  const handleConnectPublicHandle = async (username) => {
+    await integrationsAPI.connectPublicHandle(username);
+    await refreshIntegrations();
+  };
+
+  const handleStartChallenge = async () => {
+    await integrationsAPI.startHandleChallenge();
+    await refreshIntegrations();
+  };
+
+  const handleVerifyOwnership = async () => {
+    const res = await integrationsAPI.verifyHandleOwnership();
+    await refreshIntegrations();
+    return res?.data;
+  };
+
+  const handleSaveManual = async (providerId, body) => {
+    await integrationsAPI.upsertManualProfile(providerId, body);
+    await refreshIntegrations();
+  };
+
+  const handleSyncProvider = async (providerId) => {
+    await integrationsAPI.syncProvider(providerId);
+    await refreshIntegrations();
+  };
+
+  const handleDisconnectProvider = async (providerId) => {
+    await integrationsAPI.disconnectProvider(providerId);
+    await refreshIntegrations();
+  };
+
+  const handleVisibilityChange = async (providerId, visibility) => {
+    await integrationsAPI.updateVisibility(providerId, visibility);
+    await refreshIntegrations();
+  };
+
+  const handleSaveGitHubRepos = async (repoIds) => {
+    await integrationsAPI.updateGitHubRepositories(repoIds);
+    await refreshIntegrations();
+  };
+
+  const handleSaveProfessionalProfile = async (payload) => {
+    const res = await integrationsAPI.updateProfessionalProfile(payload);
+    if (res?.data?.profile) setProfessionalProfile(res.data.profile);
+    await refreshIntegrations();
+  };
+
+  const handleRunSkillAnalysis = async (triggerReason = 'MANUAL_REQUEST') => {
+    setAnalyzing(true);
+    try {
+      const res = await integrationsAPI.runSkillAnalysis({ triggerReason });
+      if (res?.data?.analysis) setSkillAnalysis(res.data.analysis);
+      if (res?.data?.reanalysisStatus) setReanalysisStatus(res.data.reanalysisStatus);
+      await refreshIntegrations();
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  const handleGenerateRoadmap = async ({ objective = '', regenerateId = null } = {}) => {
+    setGeneratingRoadmap(true);
+    try {
+      await integrationsAPI.generateRoadmap({ objective, regenerateId });
+      await refreshIntegrations();
+      setActiveTab('roadmap');
+    } finally {
+      setGeneratingRoadmap(false);
+    }
+  };
+
+  const handleToggleRoadmapTask = async (roadmapId, taskId, completed) => {
+    const res = await integrationsAPI.updateRoadmapProgress(roadmapId, { taskId, completed });
+    if (res?.data?.roadmap) {
+      setRoadmaps((prev) =>
+        prev.map((rm) => (rm._id === roadmapId ? res.data.roadmap : rm))
+      );
+    }
+  };
+
   if (!user) {
     return (
       <div className="so-preview-page">
@@ -192,7 +287,7 @@ const CareerPassportPage = () => {
           SpaceOne Career Passport
         </h1>
         <p style={{ color: 'var(--color-text-secondary)', fontSize: '0.92rem', lineHeight: 1.6 }}>
-          Sign in to view your verified SpaceOne academic standing, enrolled courses, Coding Arena progress, and self-managed Coding Profiles.
+          Sign in to view your verified SpaceOne academic standing, enrolled courses, Coding Arena progress, connected developer profiles, and AI skill intelligence.
         </p>
         <div style={{ display: 'flex', gap: '0.65rem', marginTop: '1.25rem', flexWrap: 'wrap' }}>
           <Link to="/login" className="btn btn-primary">
@@ -210,6 +305,7 @@ const CareerPassportPage = () => {
   const totalSubmissions = codingProgress?.totalSubmissions || 0;
   const diff = codingProgress?.difficultyBreakdown || codingProgress?.solvedByDifficulty || {};
   const activeMemberships = memberships.filter((m) => m.status === 'ACTIVE');
+  const connectedCount = providers.filter((p) => Boolean(p.connection)).length;
 
   return (
     <div className="so-profile-shell" style={{ maxWidth: 1120 }}>
@@ -229,7 +325,7 @@ const CareerPassportPage = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', fontSize: '0.84rem' }}>
           <ShieldCheck size={16} style={{ color: 'var(--color-primary)' }} />
           <span>
-            <strong>SpaceOne Career Passport</strong> — Live academic &amp; technical portfolio derived from your verified platform records.
+            <strong>SpaceOne Career Passport</strong> — Unified developer &amp; career portfolio combining SpaceOne telemetry with connected external accounts.
           </span>
         </div>
         <span className="status-badge status-neutral">
@@ -237,7 +333,13 @@ const CareerPassportPage = () => {
         </span>
       </div>
 
-      {/* Hero Editorial Card (career_passport_2) */}
+      {oauthBanner && (
+        <div className={oauthBanner.type === 'success' ? 'alert-success' : 'alert-error'}>
+          {oauthBanner.text}
+        </div>
+      )}
+
+      {/* Hero Editorial Card */}
       <section className="card" style={{ padding: '1.5rem 1.75rem' }}>
         <div
           style={{
@@ -249,17 +351,7 @@ const CareerPassportPage = () => {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1.15rem', minWidth: 0 }}>
-            <div className="profile-avatar-large" style={{ width: 68, height: 68, fontSize: '1.25rem' }}>
-              {user.avatarUrl ? (
-                <img
-                  src={user.avatarUrl}
-                  alt={user.name}
-                  style={{ width: '100%', height: '100%', borderRadius: 'inherit', objectFit: 'cover' }}
-                />
-              ) : (
-                getInitials(user.name, user.email)
-              )}
-            </div>
+            <UserAvatar user={user} size={68} className="profile-avatar-large" />
             <div style={{ minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
                 <h1 style={{ margin: 0, fontSize: '1.45rem', fontWeight: 700, color: 'var(--color-text-primary)' }}>
@@ -274,7 +366,7 @@ const CareerPassportPage = () => {
                 )}
               </div>
               <p style={{ margin: '0.35rem 0 0', fontSize: '0.9rem', color: 'var(--color-text-secondary)', maxWidth: 640 }}>
-                {user.bio || user.email}
+                {professionalProfile?.headline || user.careerProfile?.headline || user.bio || user.email}
               </p>
               {activeMemberships.length > 0 && (
                 <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.6rem' }}>
@@ -290,17 +382,17 @@ const CareerPassportPage = () => {
           </div>
 
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-primary btn-sm" onClick={openCareerEditor}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => selectTab('professional')}>
               <Edit3 size={14} />
-              <span>Edit Career Profile</span>
+              <span>Edit Profile</span>
+            </button>
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => selectTab('connections')}>
+              <Link2 size={14} />
+              <span>Connect Accounts</span>
             </button>
             <Link to="/careers/visibility" className="btn btn-secondary btn-sm">
               <Eye size={14} />
               <span>Visibility</span>
-            </Link>
-            <Link to="/profile?tab=coding" className="btn btn-outline btn-sm">
-              <ExternalLink size={14} />
-              <span>Manage Links</span>
             </Link>
             <Link to="/coding" className="btn btn-outline btn-sm">
               <Code2 size={14} />
@@ -308,292 +400,274 @@ const CareerPassportPage = () => {
             </Link>
           </div>
         </div>
-      </section>
 
-      {profileNotice && <div className="alert-success">{profileNotice}</div>}
-
-      {editOpen && (
-        <form className="card" style={{ padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.85rem' }} onSubmit={handleSaveCareerProfile}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h2 style={{ margin: 0, fontSize: '1.05rem' }}>Edit Structured Career Profile</h2>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditOpen(false)}>Cancel</button>
-          </div>
-          <div className="rec-grid-2">
-            <div className="form-group">
-              <label>Professional Headline</label>
-              <input value={profileForm.headline} onChange={(e) => setProfileForm((p) => ({ ...p, headline: e.target.value }))} placeholder="Final-year CS student specializing in distributed systems" />
-            </div>
-            <div className="form-group">
-              <label>Location</label>
-              <input value={profileForm.location} onChange={(e) => setProfileForm((p) => ({ ...p, location: e.target.value }))} placeholder="Bengaluru, India" />
-            </div>
-          </div>
-          <div className="rec-grid-3">
-            <div className="form-group">
-              <label>Graduation Year</label>
-              <input type="number" min="1970" max="2040" value={profileForm.graduationYear} onChange={(e) => setProfileForm((p) => ({ ...p, graduationYear: e.target.value }))} placeholder="2027" />
-            </div>
-            <div className="form-group">
-              <label>Experience (Years)</label>
-              <input type="number" step="0.5" min="0" max="60" value={profileForm.experienceYears} onChange={(e) => setProfileForm((p) => ({ ...p, experienceYears: e.target.value }))} />
-            </div>
-            <div className="form-group">
-              <label>Skills (comma-separated)</label>
-              <input value={profileForm.skillsText} onChange={(e) => setProfileForm((p) => ({ ...p, skillsText: e.target.value }))} placeholder="Java, Spring Boot, PostgreSQL, React" />
-            </div>
-          </div>
-          <div className="rec-grid-3">
-            <div className="form-group">
-              <label>Primary Institution / University</label>
-              <input value={profileForm.eduInstitution} onChange={(e) => setProfileForm((p) => ({ ...p, eduInstitution: e.target.value }))} />
-            </div>
-            <div className="form-group">
-              <label>Degree</label>
-              <input value={profileForm.eduDegree} onChange={(e) => setProfileForm((p) => ({ ...p, eduDegree: e.target.value }))} placeholder="B.Tech" />
-            </div>
-            <div className="form-group">
-              <label>Field of Study</label>
-              <input value={profileForm.eduField} onChange={(e) => setProfileForm((p) => ({ ...p, eduField: e.target.value }))} placeholder="Computer Science" />
-            </div>
-          </div>
-          <div className="rec-grid-3">
-            <div className="form-group">
-              <label>Featured Project Title</label>
-              <input value={profileForm.projTitle} onChange={(e) => setProfileForm((p) => ({ ...p, projTitle: e.target.value }))} />
-            </div>
-            <div className="form-group">
-              <label>Project Tech Stack (comma-separated)</label>
-              <input value={profileForm.projTech} onChange={(e) => setProfileForm((p) => ({ ...p, projTech: e.target.value }))} />
-            </div>
-            <div className="form-group">
-              <label>Project Repo URL</label>
-              <input type="url" value={profileForm.projRepo} onChange={(e) => setProfileForm((p) => ({ ...p, projRepo: e.target.value }))} placeholder="https://github.com/..." />
-            </div>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <button type="submit" className="btn btn-primary btn-sm" disabled={savingProfile}>
-              {savingProfile ? 'Saving...' : 'Save Career Profile'}
-            </button>
-          </div>
-        </form>
-      )}
-
-      {(user.careerProfile?.headline ||
-        (user.careerProfile?.skills || []).length > 0 ||
-        (user.careerProfile?.projects || []).length > 0) && (
-        <section className="card" style={{ padding: '1.25rem 1.5rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem' }}>
-            <div>
-              {user.careerProfile?.headline && (
-                <div style={{ fontWeight: 600, fontSize: '0.96rem' }}>{user.careerProfile.headline}</div>
-              )}
-              <div style={{ fontSize: '0.82rem', color: 'var(--color-text-secondary)', marginTop: '0.2rem' }}>
-                {user.careerProfile?.location || 'Location unspecified'}
-                {user.careerProfile?.graduationYear ? ` • Class of ${user.careerProfile.graduationYear}` : ''}
-                {user.careerProfile?.experienceYears ? ` • ${user.careerProfile.experienceYears} yr(s) exp` : ''}
-              </div>
-            </div>
-            <Link to="/careers/opportunities" className="btn btn-outline btn-sm">Browse Opportunities</Link>
-          </div>
-          {(user.careerProfile?.skills || []).length > 0 && (
-            <div className="rec-chip-row" style={{ marginTop: '0.75rem' }}>
-              {user.careerProfile.skills.map((s) => (
-                <span key={s} className="rec-chip rec-chip-accent">{s}</span>
-              ))}
-            </div>
-          )}
-          {(user.careerProfile?.projects || []).length > 0 && (
-            <div style={{ marginTop: '0.75rem', fontSize: '0.84rem', color: 'var(--color-text-secondary)' }}>
-              <strong>Projects:</strong>{' '}
-              {user.careerProfile.projects.map((p) => p.title).join(', ')}
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* 4 Live Verified Metrics */}
-      <section className="dash-stat-cards-grid">
-        <StatCard
-          label="Coding Solved"
-          value={loading ? '—' : totalSolved}
-          subtitle={
-            loading
-              ? ''
-              : `Easy ${diff.EASY || 0} • Med ${diff.MEDIUM || 0} • Hard ${diff.HARD || 0}`
-          }
-          icon={Code2}
-        />
-        <StatCard
-          label="Arena Submissions"
-          value={loading ? '—' : totalSubmissions}
-          subtitle={
-            codingProgress?.acceptanceRate != null
-              ? `${codingProgress.acceptanceRate}% acceptance rate`
-              : 'SpaceOne judge telemetry'
-          }
-          icon={Award}
-        />
-        <StatCard
-          label="Enrolled Courses"
-          value={loading ? '—' : enrolledCourses.length}
-          subtitle={`${enrolledCourses.filter((c) => Number(c.myProgress?.percent) >= 100).length} completed`}
-          icon={BookOpen}
-        />
-        <StatCard
-          label="Coding Profiles"
-          value={loading ? '—' : profileLinks.length}
-          subtitle="Self-managed external URLs"
-          icon={ExternalLink}
-        />
+        {/* Clean Tab Bar */}
+        <div
+          role="tablist"
+          aria-label="Career Passport Sections"
+          style={{
+            display: 'flex',
+            gap: '0.45rem',
+            flexWrap: 'wrap',
+            marginTop: '1.15rem',
+            paddingTop: '1rem',
+            borderTop: '1px solid var(--color-border-subtle)'
+          }}
+        >
+          {PASSPORT_TABS.map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                className={isActive ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'}
+                onClick={() => selectTab(tab.id)}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
       </section>
 
       {loading ? (
         <LoadingState message="Assembling your Career Passport..." />
       ) : (
-        /* 2-Column Career Passport Body (career_passport_2) */
-        <div className="dash-two-col-layout">
-          {/* Left Column: SpaceOne Verified Activity */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-            <section className="card" style={{ padding: '1.35rem 1.5rem' }}>
-              <div className="dash-panel-header" style={{ marginBottom: '0.85rem' }}>
-                <h2 className="dash-panel-title" style={{ margin: 0 }}>
-                  SpaceOne Verified Learning
-                </h2>
-                <Link to="/courses" className="btn btn-ghost btn-sm">
-                  Catalog
-                </Link>
-              </div>
-              {enrolledCourses.length === 0 ? (
-                <EmptyState
-                  icon={BookOpen}
-                  title="No enrolled courses recorded"
-                  description="Completed and active SpaceOne courses will appear here automatically."
+        <>
+          {activeTab === 'overview' && (
+            <>
+              {/* 4 Live Verified Metrics */}
+              <section className="dash-stat-cards-grid">
+                <StatCard
+                  label="Arena Solved"
+                  value={totalSolved}
+                  subtitle={`Easy ${diff.EASY || 0} • Med ${diff.MEDIUM || 0} • Hard ${diff.HARD || 0}`}
+                  icon={Code2}
                 />
-              ) : (
-                <div>
-                  {enrolledCourses.map((course) => {
-                    const pct = Number(course.myProgress?.percent) || 0;
-                    return (
-                      <div key={course._id} className="so-section-list-row">
-                        <div style={{ minWidth: 0 }}>
-                          <Link
-                            to={`/courses/${course._id}`}
-                            style={{ fontWeight: 600, color: 'var(--color-text-primary)', display: 'block' }}
-                          >
-                            {course.title}
-                          </Link>
-                          <div style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>
-                            {course.category || 'Course'} • {pct}% complete
-                          </div>
-                        </div>
-                        <StatusBadge
-                          status={pct >= 100 ? 'COMPLETED' : 'ACTIVE'}
-                          label={pct >= 100 ? 'Completed' : `${pct}%`}
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
+                <StatCard
+                  label="Arena Submissions"
+                  value={totalSubmissions}
+                  subtitle={
+                    codingProgress?.acceptanceRate != null
+                      ? `${codingProgress.acceptanceRate}% acceptance rate`
+                      : 'SpaceOne judge telemetry'
+                  }
+                  icon={Award}
+                />
+                <StatCard
+                  label="Enrolled Courses"
+                  value={enrolledCourses.length}
+                  subtitle={`${enrolledCourses.filter((c) => Number(c.myProgress?.percent) >= 100).length} completed`}
+                  icon={BookOpen}
+                />
+                <StatCard
+                  label="Connected Platforms"
+                  value={connectedCount}
+                  subtitle={`${profileLinks.length} custom link(s) stored`}
+                  icon={Link2}
+                />
+              </section>
 
-            <section className="card" style={{ padding: '1.35rem 1.5rem' }}>
-              <div className="dash-panel-header" style={{ marginBottom: '0.85rem' }}>
-                <h2 className="dash-panel-title" style={{ margin: 0 }}>
-                  Education &amp; Institutions
-                </h2>
-              </div>
-              {memberships.length === 0 ? (
-                <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--color-text-secondary)' }}>
-                  No institutional affiliations linked to this account yet.
-                </p>
-              ) : (
-                memberships.map((m) => (
-                  <div key={m.id || m._id || m.institutionId} className="so-section-list-row">
-                    <div>
-                      <strong style={{ fontSize: '0.92rem', color: 'var(--color-text-primary)' }}>
-                        {m.institution?.name || m.institutionId?.name || 'Institution'}
-                      </strong>
-                      <div style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>
-                        {formatRoleLabel(m.role)}
-                      </div>
+              <div className="dash-two-col-layout">
+                {/* Left Column */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+                  <section className="card" style={{ padding: '1.35rem 1.5rem' }}>
+                    <div className="dash-panel-header" style={{ marginBottom: '0.85rem' }}>
+                      <h2 className="dash-panel-title" style={{ margin: 0 }}>
+                        SpaceOne Verified Learning
+                      </h2>
+                      <Link to="/courses" className="btn btn-ghost btn-sm">
+                        Catalog
+                      </Link>
                     </div>
-                    <StatusBadge status={m.status} />
-                  </div>
-                ))
-              )}
-            </section>
-          </div>
-
-          {/* Right Column: User-Managed Coding Profiles + AI Career Coach Summary */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', alignSelf: 'start' }}>
-          <section className="card" style={{ padding: '1.35rem 1.5rem' }} aria-label="AI Career Coach">
-            <div className="dash-panel-header" style={{ marginBottom: '0.5rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                <Sparkles size={16} style={{ color: 'var(--color-primary)' }} />
-                <h2 className="dash-panel-title" style={{ margin: 0 }}>AI Career Coach</h2>
-              </div>
-              <Link to="/intelligence" className="btn btn-primary btn-sm">Open Coach</Link>
-            </div>
-            <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
-              Analyze your skills, generate course recommendations, or build a custom learning roadmap on demand.
-            </p>
-          </section>
-
-          <section className="card" style={{ padding: '1.35rem 1.5rem' }} aria-label="Coding Profiles">
-            <div className="dash-panel-header" style={{ marginBottom: '0.85rem' }}>
-              <div>
-                <h2 className="dash-panel-title" style={{ margin: 0 }}>
-                  Coding Profiles
-                </h2>
-                <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>
-                  User-managed external developer links
-                </p>
-              </div>
-              <Link to="/profile?tab=coding" className="btn btn-outline btn-sm">
-                Manage Links
-              </Link>
-            </div>
-
-            {profileLinks.length === 0 ? (
-              <EmptyState
-                icon={ExternalLink}
-                title="No coding profile links yet"
-                description="Add your external engineering or competitive programming links in your Profile settings."
-                action={
-                  <Link to="/profile?tab=coding" className="btn btn-primary btn-sm">
-                    Add Profile Link
-                  </Link>
-                }
-              />
-            ) : (
-              <div className="so-cp-list">
-                {profileLinks.map((item) => {
-                  const safeHref = isSafeExternalUrl(item.profileUrl) ? item.profileUrl : '#';
-                  return (
-                    <a
-                      key={item._id || item.id}
-                      href={safeHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="so-cp-passport-row"
-                    >
-                      <div className="so-cp-meta">
-                        <span className="so-cp-name">{item.platformName}</span>
-                        <span className="so-cp-link-text">{formatDisplayUrl(item.profileUrl)}</span>
+                    {enrolledCourses.length === 0 ? (
+                      <EmptyState
+                        icon={BookOpen}
+                        title="No enrolled courses recorded"
+                        description="Completed and active SpaceOne courses will appear here automatically."
+                      />
+                    ) : (
+                      <div>
+                        {enrolledCourses.map((course) => {
+                          const pct = Number(course.myProgress?.percent) || 0;
+                          return (
+                            <div key={course._id} className="so-section-list-row">
+                              <div style={{ minWidth: 0 }}>
+                                <Link
+                                  to={`/courses/${course._id}`}
+                                  style={{ fontWeight: 600, color: 'var(--color-text-primary)', display: 'block' }}
+                                >
+                                  {course.title}
+                                </Link>
+                                <div style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>
+                                  {course.category || 'Course'} • {pct}% complete
+                                </div>
+                              </div>
+                              <StatusBadge
+                                status={pct >= 100 ? 'COMPLETED' : 'ACTIVE'}
+                                label={pct >= 100 ? 'Completed' : `${pct}%`}
+                              />
+                            </div>
+                          );
+                        })}
                       </div>
-                      <span className="so-cp-ext-indicator">
-                        Visit
-                        <ExternalLink size={13} />
-                      </span>
-                    </a>
-                  );
-                })}
+                    )}
+                  </section>
+
+                  <section className="card" style={{ padding: '1.35rem 1.5rem' }}>
+                    <div className="dash-panel-header" style={{ marginBottom: '0.85rem' }}>
+                      <h2 className="dash-panel-title" style={{ margin: 0 }}>
+                        Education &amp; Institutions
+                      </h2>
+                    </div>
+                    {memberships.length === 0 ? (
+                      <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--color-text-secondary)' }}>
+                        No institutional affiliations linked to this account yet.
+                      </p>
+                    ) : (
+                      memberships.map((m) => (
+                        <div key={m.id || m._id || m.institutionId} className="so-section-list-row">
+                          <div>
+                            <strong style={{ fontSize: '0.92rem', color: 'var(--color-text-primary)' }}>
+                              {m.institution?.name || m.institutionId?.name || 'Institution'}
+                            </strong>
+                            <div style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>
+                              {formatRoleLabel(m.role)}
+                            </div>
+                          </div>
+                          <StatusBadge status={m.status} />
+                        </div>
+                      ))
+                    )}
+                  </section>
+                </div>
+
+                {/* Right Column */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', alignSelf: 'start' }}>
+                  <section className="card" style={{ padding: '1.35rem 1.5rem' }} aria-label="AI Skill Intelligence">
+                    <div className="dash-panel-header" style={{ marginBottom: '0.5rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                        <Sparkles size={16} style={{ color: 'var(--color-primary)' }} />
+                        <h2 className="dash-panel-title" style={{ margin: 0 }}>AI Skill Intelligence</h2>
+                      </div>
+                      <button type="button" className="btn btn-primary btn-sm" onClick={() => selectTab('intelligence')}>
+                        Open Analysis
+                      </button>
+                    </div>
+                    <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
+                      {skillAnalysis?.summary ||
+                        'Analyze your external coding profiles, SpaceOne Coding Arena activity, courses, and career history on demand.'}
+                    </p>
+                  </section>
+
+                  <section className="card" style={{ padding: '1.35rem 1.5rem' }} aria-label="Coding Profiles">
+                    <div className="dash-panel-header" style={{ marginBottom: '0.85rem' }}>
+                      <div>
+                        <h2 className="dash-panel-title" style={{ margin: 0 }}>
+                          Coding Profiles
+                        </h2>
+                        <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>
+                          User-managed external developer links
+                        </p>
+                      </div>
+                      <Link to="/profile?tab=coding" className="btn btn-outline btn-sm">
+                        Manage Links
+                      </Link>
+                    </div>
+
+                    {profileLinks.length === 0 ? (
+                      <EmptyState
+                        icon={ExternalLink}
+                        title="No custom profile links yet"
+                        description="Add custom developer URLs in Profile settings or connect official platforms under Connected Profiles."
+                        action={
+                          <Link to="/profile?tab=coding" className="btn btn-primary btn-sm">
+                            Add Profile Link
+                          </Link>
+                        }
+                      />
+                    ) : (
+                      <div className="so-cp-list">
+                        {profileLinks.map((item) => {
+                          const safeHref = isSafeExternalUrl(item.profileUrl) ? item.profileUrl : '#';
+                          return (
+                            <a
+                              key={item._id || item.id}
+                              href={safeHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="so-cp-passport-row"
+                            >
+                              <div className="so-cp-meta">
+                                <span className="so-cp-name">{item.platformName}</span>
+                                <span className="so-cp-link-text">{formatDisplayUrl(item.profileUrl)}</span>
+                              </div>
+                              <span className="so-cp-ext-indicator">
+                                Visit
+                                <ExternalLink size={13} />
+                              </span>
+                            </a>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                </div>
               </div>
-            )}
-          </section>
-          </div>
-        </div>
+            </>
+          )}
+
+          {activeTab === 'connections' && (
+            <ConnectedProfilesPanel
+              providers={providers}
+              onInitiateOAuth={handleInitiateOAuth}
+              onConnectPublicHandle={handleConnectPublicHandle}
+              onStartCfChallenge={handleStartChallenge}
+              onVerifyCfOwnership={handleVerifyOwnership}
+              onSaveManual={handleSaveManual}
+              onSync={handleSyncProvider}
+              onDisconnect={handleDisconnectProvider}
+              onVisibilityChange={handleVisibilityChange}
+              onSaveGitHubRepos={handleSaveGitHubRepos}
+            />
+          )}
+
+          {activeTab === 'professional' && (
+            <ProfessionalProfilePanel
+              profile={professionalProfile}
+              onSave={handleSaveProfessionalProfile}
+            />
+          )}
+
+          {activeTab === 'activity' && (
+            <CodingActivityPanel
+              codingProgress={codingProgress}
+              normalizedProfile={normalizedProfile}
+            />
+          )}
+
+          {activeTab === 'intelligence' && (
+            <SkillIntelligencePanel
+              analysis={skillAnalysis}
+              history={analysisHistory}
+              reanalysisStatus={reanalysisStatus}
+              analyzing={analyzing}
+              onRunAnalysis={handleRunSkillAnalysis}
+              onGenerateRoadmap={() => handleGenerateRoadmap()}
+            />
+          )}
+
+          {activeTab === 'roadmap' && (
+            <PersonalizedRoadmapPanel
+              roadmaps={roadmaps}
+              generating={generatingRoadmap}
+              onGenerate={handleGenerateRoadmap}
+              onToggleTask={handleToggleRoadmapTask}
+            />
+          )}
+        </>
       )}
     </div>
   );

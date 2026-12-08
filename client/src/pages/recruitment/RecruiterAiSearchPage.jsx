@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Sparkles, ShieldAlert, Search, UserCheck, Briefcase, GitCompare } from 'lucide-react';
 import { aiAPI, recruiterAPI } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import EmptyState from '../../components/ui/EmptyState';
 import LoadingState from '../../components/ui/LoadingState';
 import AiDisclaimerBanner from '../../components/ai/AiDisclaimerBanner';
@@ -12,6 +13,7 @@ const EXAMPLE_QUERY =
   'Find final-year computer science students with strong Java, Spring Boot and PostgreSQL skills, good coding activity and at least two relevant projects.';
 
 const RecruiterAiSearchPage = () => {
+  const { activeRecruiterOrgId, activeInstitutionId } = useAuth();
   const [activeTab, setActiveTab] = useState('search'); // 'search' | 'match' | 'compare'
 
   // Tab 1: NL Search + Conversational Refinement
@@ -43,10 +45,10 @@ const RecruiterAiSearchPage = () => {
       .then((res) => {
         const list = res.data?.opportunities || [];
         setOpportunities(list);
-        if (list[0]?._id) setSelectedOppId(list[0]._id);
+        setSelectedOppId(list[0]?._id || '');
       })
       .catch(() => {});
-  }, []);
+  }, [activeRecruiterOrgId, activeInstitutionId]);
 
   const executeSearch = async (queryText, isRefinement = false) => {
     setLoading(true);

@@ -10,7 +10,8 @@ const ConfirmDialog = ({
   danger = false,
   loading = false,
   onConfirm,
-  onCancel
+  onCancel,
+  children = null
 }) => {
   useEffect(() => {
     if (!open) return undefined;
@@ -58,6 +59,8 @@ const ConfirmDialog = ({
             {message}
           </p>
         )}
+
+        {children && <div style={{ marginBottom: '1rem' }}>{children}</div>}
 
         <div className="so-modal-footer">
           <button

@@ -16,7 +16,8 @@ import {
   EyeOff,
   Save,
   Link2,
-  Unlink
+  Unlink,
+  Camera
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -24,7 +25,9 @@ import { useRole } from '../hooks/useRole';
 import { userAPI } from '../services/api';
 import { formatDate, formatRoleLabel, resolveDisplayRole } from '../utils/formatters';
 import CodingProfilesSection from '../components/profile/CodingProfilesSection';
+import AvatarEditorModal from '../components/profile/AvatarEditorModal';
 import StatusBadge from '../components/ui/StatusBadge';
+import UserAvatar from '../components/ui/UserAvatar';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import LoadingState from '../components/ui/LoadingState';
 
@@ -35,13 +38,15 @@ const TABS = [
   { id: 'security', label: 'Security & Sessions', icon: Shield }
 ];
 
-const getInitials = (name = '', email = '') => {
-  const source = (name || email || 'U').trim();
-  const parts = source.split(/\s+/);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+const extractInstitutionId = (membership) => {
+  if (!membership || typeof membership !== 'object') return '';
+  const candidate = membership.institutionId ?? membership.institution ?? null;
+  if (typeof candidate === 'string') return candidate.trim();
+  if (candidate && typeof candidate === 'object') {
+    const id = candidate._id || candidate.id || '';
+    return typeof id === 'string' ? id.trim() : id ? String(id).trim() : '';
   }
-  return source.slice(0, 2).toUpperCase();
+  return '';
 };
 
 const ProfilePage = () => {
@@ -51,6 +56,8 @@ const ProfilePage = () => {
     activeInstitutionId,
     setActiveInstitutionId,
     updateProfile,
+    uploadAvatar,
+    deleteAvatar,
     changePassword,
     logoutAll,
     refreshSession,
@@ -69,9 +76,15 @@ const ProfilePage = () => {
   const [activeTab, setActiveTab] = useState(initialTab);
 
   // Profile Information State
+  const [prevUser, setPrevUser] = useState(user);
   const [name, setName] = useState(user?.name || '');
   const [bio, setBio] = useState(user?.bio || '');
-  const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl || '');
+  if (user !== prevUser) {
+    setPrevUser(user);
+    setName(user?.name || '');
+    setBio(user?.bio || '');
+  }
+  const [avatarEditorOpen, setAvatarEditorOpen] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileNotice, setProfileNotice] = useState('');
   const [profileError, setProfileError] = useState('');
@@ -80,6 +93,7 @@ const ProfilePage = () => {
   const [memberships, setMemberships] = useState([]);
   const [loadingMemberships, setLoadingMemberships] = useState(true);
   const [acceptingInstId, setAcceptingInstId] = useState('');
+  const [renderNowMs] = useState(() => Date.now());
 
   // Coding Profile Count (from backend child component)
   const [codingCount, setCodingCount] = useState(null);
@@ -100,12 +114,6 @@ const ProfilePage = () => {
   const [loggingOutAll, setLoggingOutAll] = useState(false);
   const [sendingVerifyOtp, setSendingVerifyOtp] = useState(false);
 
-  useEffect(() => {
-    setName(user?.name || '');
-    setBio(user?.bio || '');
-    setAvatarUrl(user?.avatarUrl || '');
-  }, [user]);
-
   const loadMemberships = useCallback(async () => {
     setLoadingMemberships(true);
     try {
@@ -120,7 +128,13 @@ const ProfilePage = () => {
   }, [institutionScopes]);
 
   useEffect(() => {
-    loadMemberships();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadMemberships();
+    });
+    return () => {
+      active = false;
+    };
   }, [loadMemberships]);
 
   const switchTab = (tabId) => {
@@ -147,8 +161,7 @@ const ProfilePage = () => {
     try {
       await updateProfile({
         name: name.trim(),
-        bio: bio.trim(),
-        avatarUrl: avatarUrl.trim()
+        bio: bio.trim()
       });
       setProfileNotice('Profile information saved.');
     } catch (err) {
@@ -158,13 +171,34 @@ const ProfilePage = () => {
     }
   };
 
+  const handleAvatarSave = async (payload) => {
+    await uploadAvatar(payload);
+    setProfileError('');
+    setProfileNotice('Profile picture updated.');
+  };
+
+  const handleAvatarRemove = async () => {
+    await deleteAvatar();
+    setProfileError('');
+    setProfileNotice('Profile picture removed.');
+  };
+
   const handleAcceptInvitation = async (institutionId) => {
-    if (!institutionId) return;
+    const cleanId =
+      typeof institutionId === 'string'
+        ? institutionId.trim()
+        : institutionId && typeof institutionId === 'object'
+          ? String(institutionId._id || institutionId.id || '').trim()
+          : '';
+    if (!cleanId || cleanId === '[object Object]') {
+      setProfileError('Invalid institution identifier on this invitation.');
+      return;
+    }
     setProfileError('');
     setProfileNotice('');
-    setAcceptingInstId(String(institutionId));
+    setAcceptingInstId(cleanId);
     try {
-      await userAPI.acceptInvitation(institutionId);
+      await userAPI.acceptInvitation(cleanId);
       setProfileNotice('Institution invitation accepted.');
       await Promise.all([loadMemberships(), refreshSession()]);
     } catch (err) {
@@ -246,16 +280,17 @@ const ProfilePage = () => {
       {/* Compact Stitch Profile Header Card */}
       <section className="card so-profile-summary">
         <div className="so-profile-identity">
-          <div className="profile-avatar-large">
-            {user?.avatarUrl ? (
-              <img
-                src={user.avatarUrl}
-                alt={user.name || 'User'}
-                style={{ width: '100%', height: '100%', borderRadius: 'inherit', objectFit: 'cover' }}
-              />
-            ) : (
-              getInitials(user?.name, user?.email)
-            )}
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.4rem' }}>
+            <UserAvatar user={user} size={64} className="profile-avatar-large" />
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setAvatarEditorOpen(true)}
+              style={{ fontSize: '0.72rem', padding: '0.25rem 0.55rem' }}
+            >
+              <Camera size={12} />
+              <span>{user?.avatarUrl ? 'Edit Photo' : 'Add Photo'}</span>
+            </button>
           </div>
           <div style={{ minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
@@ -387,18 +422,32 @@ const ProfilePage = () => {
               </div>
 
               <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label" htmlFor="prof-avatar">
-                  Avatar URL (optional)
-                </label>
-                <input
-                  id="prof-avatar"
-                  type="url"
-                  className="form-input"
-                  value={avatarUrl}
-                  onChange={(e) => setAvatarUrl(e.target.value)}
-                  placeholder="https://example.com/avatar.png"
-                  disabled={profileSaving}
-                />
+                <label className="form-label">Profile Picture</label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flexWrap: 'wrap' }}>
+                  <UserAvatar user={user} size={48} />
+                  <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setAvatarEditorOpen(true)}
+                      disabled={profileSaving}
+                    >
+                      <Camera size={14} />
+                      <span>{user?.avatarUrl ? 'Edit / Replace Photo' : 'Upload Photo'}</span>
+                    </button>
+                    {user?.avatarUrl && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={handleAvatarRemove}
+                        disabled={profileSaving}
+                        style={{ color: 'var(--color-danger, #dc2626)' }}
+                      >
+                        Remove Photo
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
 
               <div className="form-group" style={{ marginBottom: 0 }}>
@@ -453,31 +502,48 @@ const ProfilePage = () => {
             ) : (
               <div>
                 {memberships.map((m) => {
-                  const instId = m.institutionId || m.institution?._id || m.institution?.id || m._id;
+                  const instId = extractInstitutionId(m);
                   const instName =
                     m.institutionName ||
+                    m.institutionId?.name ||
                     m.institution?.name ||
                     rbac?.institutionScopes?.find((s) => String(s.institutionId) === String(instId))?.institutionName ||
                     'Institution Workspace';
                   const status = String(m.status || 'ACTIVE').toUpperCase();
+                  const expiry = m.invitationExpiresAt || m.expiresAt;
+                  const isExpired = Boolean(
+                    status === 'INVITED' && expiry && new Date(expiry).getTime() < renderNowMs
+                  );
                   return (
-                    <div key={`${instId}-${m.role}`} className="so-section-list-row">
+                    <div key={`${instId || m._id}-${m.role}`} className="so-section-list-row">
                       <div>
                         <div style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>{instName}</div>
                         <div style={{ fontSize: '0.82rem', color: 'var(--color-text-secondary)', marginTop: '0.15rem' }}>
                           Role: <strong>{formatRoleLabel(m.role)}</strong>
+                          {m.departmentId?.name ? ` • ${m.departmentId.name}` : ''}
+                          {status === 'INVITED' && expiry && (
+                            <span style={{ marginLeft: '0.45rem', color: isExpired ? 'var(--color-error)' : 'var(--color-text-muted)' }}>
+                              {isExpired
+                                ? '• Invitation Expired'
+                                : `• Expires ${new Date(expiry).toLocaleDateString()}`}
+                            </span>
+                          )}
                         </div>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-                        <StatusBadge status={status} />
+                        <StatusBadge status={isExpired ? 'EXPIRED' : status} />
                         {status === 'INVITED' && (
                           <button
                             type="button"
                             className="btn btn-primary btn-sm"
                             onClick={() => handleAcceptInvitation(instId)}
-                            disabled={acceptingInstId === String(instId)}
+                            disabled={!instId || isExpired || acceptingInstId === String(instId)}
                           >
-                            {acceptingInstId === String(instId) ? 'Accepting...' : 'Accept Invitation'}
+                            {isExpired
+                              ? 'Expired'
+                              : acceptingInstId === String(instId)
+                              ? 'Accepting...'
+                              : 'Accept Invitation'}
                           </button>
                         )}
                       </div>
@@ -778,6 +844,14 @@ const ProfilePage = () => {
           </section>
         </div>
       )}
+
+      <AvatarEditorModal
+        open={avatarEditorOpen}
+        hasExistingAvatar={Boolean(user?.avatarUrl)}
+        onClose={() => setAvatarEditorOpen(false)}
+        onSave={handleAvatarSave}
+        onRemove={handleAvatarRemove}
+      />
 
       <ConfirmDialog
         open={Boolean(unlinkProvider)}

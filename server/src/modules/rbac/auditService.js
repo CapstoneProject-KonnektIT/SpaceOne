@@ -47,9 +47,13 @@ const sanitizeAuditMetadata = (input, depth = 0) => {
 
 const recordAuditEvent = async ({
   actorId = null,
+  actorRole = '',
   targetUserId = null,
+  targetEntityType = '',
+  targetEntityId = '',
   action,
   institutionId = null,
+  correlationId = '',
   ipAddress = '',
   status = 'SUCCESS',
   metadata = {}
@@ -62,12 +66,22 @@ const recordAuditEvent = async ({
     return null;
   }
 
+  const resolvedTargetEntityType =
+    targetEntityType ||
+    (targetUserId ? 'USER' : institutionId ? 'ORGANIZATION' : String(action.split('.')[0] || '').toUpperCase());
+  const resolvedTargetEntityId =
+    targetEntityId || (targetUserId ? String(targetUserId) : institutionId ? String(institutionId) : '');
+
   try {
     return await AuditLog.create({
       actorId: actorId && mongoose.isValidObjectId(actorId) ? actorId : null,
+      actorRole: typeof actorRole === 'string' ? actorRole.trim() : '',
       targetUserId: targetUserId && mongoose.isValidObjectId(targetUserId) ? targetUserId : null,
+      targetEntityType: typeof resolvedTargetEntityType === 'string' ? resolvedTargetEntityType.trim() : '',
+      targetEntityId: typeof resolvedTargetEntityId === 'string' ? resolvedTargetEntityId.trim() : '',
       action: action.trim(),
       institutionId: institutionId && mongoose.isValidObjectId(institutionId) ? institutionId : null,
+      correlationId: typeof correlationId === 'string' ? correlationId.trim() : '',
       ipAddress: typeof ipAddress === 'string' ? ipAddress : '',
       status: status === 'FAILURE' ? 'FAILURE' : 'SUCCESS',
       metadata: sanitizeAuditMetadata(metadata) || {}
@@ -102,6 +116,12 @@ const queryAuditLogs = async (query = {}) => {
   }
   if (query.status && ['SUCCESS', 'FAILURE'].includes(query.status)) {
     filter.status = query.status;
+  }
+  if (query.targetEntityType && typeof query.targetEntityType === 'string' && query.targetEntityType.trim()) {
+    filter.targetEntityType = query.targetEntityType.trim().toUpperCase();
+  }
+  if (query.targetEntityId && typeof query.targetEntityId === 'string' && query.targetEntityId.trim()) {
+    filter.targetEntityId = query.targetEntityId.trim();
   }
   if (query.from || query.to) {
     filter.createdAt = {};

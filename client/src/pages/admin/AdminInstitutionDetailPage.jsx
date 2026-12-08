@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { Users, BookOpen, FileCheck2, Code2, UserPlus, GraduationCap, Sparkles } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Users, BookOpen, Code2, UserPlus, GraduationCap, Sparkles } from 'lucide-react';
 import { adminAPI, aiAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { usePermission } from '../../hooks/usePermission';
 import { useRole } from '../../hooks/useRole';
 import { PERMISSIONS } from '../../constants/rbac';
-import { isSafeExternalUrl } from '../../utils/codingProfileLinks';
 import {
   formatAuditAction,
   formatRoleLabel,
@@ -16,32 +15,36 @@ import {
   AdminConfirmModal,
   AdminSkeleton,
   AdminStatCard,
-  AdminToast,
-  formatDateTime,
-  statusBadgeClass
+  AdminToast
 } from '../../components/admin/AdminUI';
+import { formatDateTime, statusBadgeClass } from '../../utils/adminFormatters';
 
 const TABS = [
   { key: 'overview', label: 'Overview' },
   { key: 'members', label: 'Members' },
-  { key: 'documents', label: 'Documents' },
-  { key: 'customFields', label: 'Custom Fields' },
+  { key: 'departments', label: 'Departments' },
   { key: 'settings', label: 'Settings & Audit' }
 ];
 
 const normalizeInitialTab = (tab) => {
   if (tab === 'invitations') return 'members';
   if (tab === 'analytics') return 'overview';
-  if (tab === 'verification') return 'documents';
   if (tab === 'audit') return 'settings';
   return tab || 'overview';
 };
 
 const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = false }) => {
   const { institutionId: routeInstId } = useParams();
-  const { activeInstitutionId } = useAuth();
+  const navigate = useNavigate();
+  const { rbac, activeInstitutionId } = useAuth();
   const { hasPermission } = usePermission();
   const { isPlatformAdmin, isPlatformSuperAdmin, institutionScopes } = useRole();
+  const canPermanentDelete =
+    isPlatformSuperAdmin ||
+    (isPlatformAdmin &&
+      Array.isArray(rbac?.grantedPermissions) &&
+      rbac.grantedPermissions.includes(PERMISSIONS.INSTITUTIONS_DELETE) &&
+      !(rbac?.revokedPermissions || []).includes(PERMISSIONS.INSTITUTIONS_DELETE));
 
   const adminScopes = institutionScopes.filter((s) => s.role === 'INSTITUTION_ADMIN');
   const institutionId = scopedPortal
@@ -54,13 +57,23 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
   );
   const [detail, setDetail] = useState(null);
   const [members, setMembers] = useState([]);
+  const [departments, setDepartments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
+  const [renderNowMs] = useState(() => Date.now());
 
   const [memberEmail, setMemberEmail] = useState('');
   const [memberRole, setMemberRole] = useState('STUDENT');
   const [memberMode, setMemberMode] = useState('INVITED');
+  const [memberDeptId, setMemberDeptId] = useState('');
+  const [memberBatch, setMemberBatch] = useState('');
   const [roleDrafts, setRoleDrafts] = useState({});
+  const [deptDrafts, setDeptDrafts] = useState({});
+
+  const [deptForm, setDeptForm] = useState({ name: '', code: '', description: '', headUserId: '' });
+  const [deptBusy, setDeptBusy] = useState(false);
+  const [editingDeptId, setEditingDeptId] = useState('');
+  const [editingDeptForm, setEditingDeptForm] = useState({ name: '', code: '', description: '', headUserId: '' });
 
   const [settingsForm, setSettingsForm] = useState({
     name: '',
@@ -72,7 +85,6 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
 
   const [modalState, setModalState] = useState({ open: false });
   const [modalBusy, setModalBusy] = useState(false);
-  const [previewDoc, setPreviewDoc] = useState(null);
   const [prevDefaultTab, setPrevDefaultTab] = useState(defaultTab);
   const [aiInsights, setAiInsights] = useState(null);
   const [aiInsightsBusy, setAiInsightsBusy] = useState(false);
@@ -94,13 +106,17 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
     }
     setLoading(true);
     try {
-      const [detRes, memRes] = await Promise.all([
+      const [detRes, memRes, deptRes] = await Promise.all([
         adminAPI.getInstitutionDetail(institutionId),
-        adminAPI.listInstitutionMembers(institutionId, { limit: 100 }).catch(() => ({ data: { members: [] } }))
+        adminAPI.listInstitutionMembers(institutionId, { limit: 100 }).catch(() => ({ data: { members: [] } })),
+        adminAPI
+          .listInstitutionDepartments(institutionId, { includeArchived: true })
+          .catch(() => ({ data: { departments: [] } }))
       ]);
       const data = detRes.data;
       setDetail(data);
       setMembers(memRes.data?.members || []);
+      setDepartments(deptRes.data?.departments || []);
       setSettingsForm({
         name: data.institution.name || '',
         institutionType: data.institution.institutionType || 'UNIVERSITY',
@@ -115,14 +131,19 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
   }, [institutionId]);
 
   useEffect(() => {
-    loadInstitution();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadInstitution();
+    });
+    return () => {
+      active = false;
+    };
   }, [loadInstitution]);
 
   const canApprove = hasPermission(PERMISSIONS.INSTITUTIONS_APPROVE);
   const canSuspend = hasPermission(PERMISSIONS.INSTITUTIONS_SUSPEND);
   const canUpdate = hasPermission(PERMISSIONS.INSTITUTIONS_UPDATE, institutionId);
   const canManageMembers = hasPermission(PERMISSIONS.INSTITUTIONS_MANAGE_MEMBERS, institutionId);
-  const canManageDocuments = hasPermission(PERMISSIONS.INSTITUTIONS_MANAGE_DOCUMENTS, institutionId);
 
   const handleAddMember = async (e) => {
     e.preventDefault();
@@ -130,13 +151,68 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
       await adminAPI.addInstitutionMember(institutionId, {
         email: memberEmail.trim(),
         role: memberRole,
-        status: memberMode
+        status: memberMode,
+        ...(memberDeptId ? { departmentId: memberDeptId } : {}),
+        ...(memberBatch.trim() ? { batch: memberBatch.trim() } : {})
       });
       setToast({ type: 'success', text: `Member ${memberEmail.trim()} added (${memberMode}).` });
       setMemberEmail('');
+      setMemberDeptId('');
+      setMemberBatch('');
       await loadInstitution();
     } catch (err) {
       setToast({ type: 'error', text: err.message || 'Failed to add member' });
+    }
+  };
+
+  const handleResendInvite = async (m) => {
+    try {
+      await adminAPI.resendInstitutionInvitation(institutionId, m._id);
+      setToast({ type: 'success', text: `Invitation resent to ${m.userId?.email || 'member'}.` });
+      await loadInstitution();
+    } catch (err) {
+      setToast({ type: 'error', text: err.message || 'Failed to resend invitation' });
+    }
+  };
+
+  const handleCreateDepartment = async (e) => {
+    e.preventDefault();
+    setDeptBusy(true);
+    try {
+      await adminAPI.createInstitutionDepartment(institutionId, {
+        name: deptForm.name.trim(),
+        code: deptForm.code.trim(),
+        description: deptForm.description.trim(),
+        headUserId: deptForm.headUserId || null
+      });
+      setToast({ type: 'success', text: `Department "${deptForm.name.trim()}" created.` });
+      setDeptForm({ name: '', code: '', description: '', headUserId: '' });
+      await loadInstitution();
+    } catch (err) {
+      setToast({ type: 'error', text: err.message || 'Failed to create department' });
+    } finally {
+      setDeptBusy(false);
+    }
+  };
+
+  const handleSaveDepartmentEdit = async (e) => {
+    e.preventDefault();
+    if (!editingDeptId) return;
+    setDeptBusy(true);
+    try {
+      await adminAPI.updateInstitutionDepartment(institutionId, editingDeptId, {
+        name: editingDeptForm.name.trim(),
+        code: editingDeptForm.code.trim(),
+        description: editingDeptForm.description.trim(),
+        headUserId: editingDeptForm.headUserId || null
+      });
+      setToast({ type: 'success', text: 'Department updated.' });
+      setEditingDeptId('');
+      await loadInstitution();
+    } catch (err) {
+      setToast({ type: 'error', text: err.message || 'Failed to update department' });
+    } finally {
+      setDeptBusy(false);
     }
   };
 
@@ -154,12 +230,17 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
     }
   };
 
-  const executeConfirmed = async (reason) => {
+  const executeConfirmed = async (reason, confirmInstitutionName) => {
     if (!modalState.onExecute) return;
     setModalBusy(true);
     try {
-      await modalState.onExecute(reason);
+      await modalState.onExecute(reason, confirmInstitutionName);
+      const redirectTo = modalState.redirectTo;
       setModalState({ open: false });
+      if (redirectTo) {
+        navigate(redirectTo, { replace: true });
+        return;
+      }
       await loadInstitution();
     } catch (err) {
       setToast({ type: 'error', text: err.message || 'Operation failed' });
@@ -239,18 +320,20 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
               Approve
             </button>
           )}
-          {canSuspend && inst.status === 'ACTIVE' && (
+          {canSuspend && inst.status !== 'SUSPENDED' && (
             <button
               type="button"
-              className="adm-btn adm-btn-danger adm-btn-sm"
+              className="adm-btn adm-btn-warning adm-btn-sm"
               onClick={() =>
                 setModalState({
                   open: true,
                   title: 'Suspend Institution',
-                  message: `Suspend ${inst.name}? Historical student records are preserved.`,
+                  message: `Temporarily disable institution access for "${inst.name}"? Institution admins, teachers, students, and placement heads will be blocked from institution-scoped operations, while all institution records, user accounts, memberships, courses, assignments, exams, and audit logs are preserved.`,
                   confirmLabel: 'Suspend Institution',
-                  danger: true,
+                  variant: 'warning',
                   requireReason: true,
+                  requireAck: true,
+                  expectedConfirmText: '',
                   onExecute: async (reason) => {
                     await adminAPI.suspendInstitution(institutionId, { reason, confirm: true });
                     setToast({ type: 'success', text: 'Institution suspended.' });
@@ -258,52 +341,87 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
                 })
               }
             >
-              Suspend
+              Suspend Institution
             </button>
           )}
-          {canSuspend && inst.status !== 'ACTIVE' && (
+          {canSuspend && inst.status === 'SUSPENDED' && (
             <button
               type="button"
               className="adm-btn adm-btn-primary adm-btn-sm"
-              onClick={async () => {
-                try {
-                  await adminAPI.activateInstitution(institutionId, 'Reactivated by administrator');
-                  setToast({ type: 'success', text: 'Institution reactivated.' });
-                  await loadInstitution();
-                } catch (err) {
-                  setToast({ type: 'error', text: err.message });
-                }
-              }}
+              onClick={() =>
+                setModalState({
+                  open: true,
+                  title: 'Reactivate Institution',
+                  message: `Restore "${inst.name}" to ACTIVE status? Active members will regain institution-scoped access immediately. Individually suspended, withdrawn, or expired invitations will remain unchanged.`,
+                  confirmLabel: 'Reactivate Institution',
+                  variant: 'primary',
+                  requireReason: false,
+                  requireAck: true,
+                  expectedConfirmText: '',
+                  onExecute: async (reason) => {
+                    await adminAPI.reactivateInstitution(institutionId, {
+                      reason: reason || 'Reactivated by administrator',
+                      confirm: true
+                    });
+                    setToast({ type: 'success', text: 'Institution reactivated.' });
+                  }
+                })
+              }
             >
-              Reactivate
+              Reactivate Institution
             </button>
           )}
-          {isPlatformSuperAdmin && !scopedPortal && (
+          {canPermanentDelete && !scopedPortal && (
             <button
               type="button"
               className="adm-btn adm-btn-danger adm-btn-sm"
               onClick={() =>
                 setModalState({
                   open: true,
-                  title: 'Delete / Archive Institution',
-                  message: `Delete or archive ${inst.name}? Student user accounts and historical records are preserved safely.`,
-                  confirmLabel: 'Delete Institution',
-                  danger: true,
+                  title: 'Permanently Delete Institution',
+                  message: `Permanently delete "${inst.name}" and all of its organizational records (departments, courses, assignments, exams, invitations, and memberships for this institution)? This action cannot be undone. All SpaceOne user accounts, personal data, platform roles, memberships in other institutions, and audit logs will be preserved.`,
+                  confirmLabel: 'Permanently Delete Institution',
+                  variant: 'danger',
                   requireReason: true,
-                  onExecute: async (reason) => {
-                    const res = await adminAPI.deleteInstitution(institutionId, { reason, confirm: true });
-                    setToast({ type: 'success', text: res.message || 'Institution removed.' });
+                  requireAck: true,
+                  expectedConfirmText: inst.name,
+                  confirmTextLabel: `Type "${inst.name}" to confirm permanent deletion *`,
+                  redirectTo: '/admin/institutions',
+                  onExecute: async (reason, confirmInstitutionName) => {
+                    const res = await adminAPI.deleteInstitution(institutionId, {
+                      reason,
+                      confirm: true,
+                      confirmInstitutionName
+                    });
+                    setToast({ type: 'success', text: res.message || 'Institution permanently deleted.' });
                   }
                 })
               }
             >
-              Delete
+              Permanently Delete Institution
             </button>
           )}
         </div>
       </div>
 
       <AdminToast toast={toast} onDismiss={() => setToast(null)} />
+
+      {scopedPortal && (activeTab === 'members' || activeTab === 'departments') && (
+        <div className="adm-tabs" role="tablist" style={{ marginBottom: '1rem' }}>
+          <Link
+            to="/institution-admin/members"
+            className={`adm-tab ${activeTab === 'members' ? 'active' : ''}`}
+          >
+            Members &amp; Invitations
+          </Link>
+          <Link
+            to="/institution-admin/departments"
+            className={`adm-tab ${activeTab === 'departments' ? 'active' : ''}`}
+          >
+            Departments ({departments.filter((d) => d.status === 'ACTIVE').length})
+          </Link>
+        </div>
+      )}
 
       {!scopedPortal && (
         <div className="adm-tabs" role="tablist">
@@ -380,14 +498,6 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
                 >
                   <UserPlus size={14} />
                   <span>Manage Members</span>
-                </button>
-                <button
-                  type="button"
-                  className="adm-btn adm-btn-sm"
-                  onClick={() => setActiveTab('documents')}
-                >
-                  <FileCheck2 size={14} />
-                  <span>Documents ({(detail.documents || []).length})</span>
                 </button>
               </div>
             </div>
@@ -498,8 +608,32 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
                 <option value="STUDENT">Student</option>
                 <option value="INSTITUTION_MODERATOR">Moderator</option>
                 <option value="INSTITUTION_TEACHER">Teacher</option>
+                <option value="PLACEMENT_HEAD">Placement Head</option>
                 {isPlatformAdmin && <option value="INSTITUTION_ADMIN">Institution Admin</option>}
               </select>
+              <select
+                className="adm-select"
+                value={memberDeptId}
+                onChange={(e) => setMemberDeptId(e.target.value)}
+                aria-label="Member department"
+              >
+                <option value="">No Department</option>
+                {departments
+                  .filter((d) => d.status === 'ACTIVE')
+                  .map((d) => (
+                    <option key={d._id} value={d._id}>
+                      {d.code} — {d.name}
+                    </option>
+                  ))}
+              </select>
+              <input
+                type="text"
+                className="adm-input"
+                style={{ width: '130px' }}
+                placeholder="Batch (opt.)"
+                value={memberBatch}
+                onChange={(e) => setMemberBatch(e.target.value)}
+              />
               <select className="adm-select" value={memberMode} onChange={(e) => setMemberMode(e.target.value)}>
                 <option value="INVITED">Send Invitation</option>
                 <option value="ACTIVE">Add Directly (Active)</option>
@@ -521,177 +655,133 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
                   <tr>
                     <th>User</th>
                     <th>Role</th>
+                    <th>Department</th>
                     <th>Status</th>
-                    <th>{memberFilter === 'INVITED' ? 'Invited' : 'Joined'}</th>
+                    <th>{memberFilter === 'INVITED' ? 'Invited / Expiry' : 'Joined'}</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredMembers.map((m) => (
-                    <tr key={m._id}>
-                      <td>
-                        <div style={{ fontWeight: 600 }}>{m.userId?.name || 'Unknown'}</div>
-                        <div style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>
-                          {m.userId?.email}
-                        </div>
-                      </td>
-                      <td>
-                        {canManageMembers ? (
-                          <select
-                            className="adm-select"
-                            value={roleDrafts[m._id] || m.role}
-                            onChange={(e) =>
-                              setRoleDrafts((prev) => ({ ...prev, [m._id]: e.target.value }))
-                            }
-                          >
-                            <option value="STUDENT">Student</option>
-                            <option value="INSTITUTION_MODERATOR">Moderator</option>
-                            <option value="INSTITUTION_TEACHER">Teacher</option>
-                            {(isPlatformAdmin || m.role === 'INSTITUTION_ADMIN') && (
-                              <option value="INSTITUTION_ADMIN">Institution Admin</option>
-                            )}
-                          </select>
-                        ) : (
-                          <span className="adm-badge adm-badge-accent">{formatRoleLabel(m.role)}</span>
-                        )}
-                      </td>
-                      <td>
-                        <span className={`adm-badge ${statusBadgeClass(m.status)}`}>{formatStatusLabel(m.status)}</span>
-                      </td>
-                      <td>{formatDateTime(m.joinedAt || m.createdAt)}</td>
-                      <td>
-                        {canManageMembers && (
-                          <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
-                            <button
-                              type="button"
-                              className="adm-btn adm-btn-sm"
-                              disabled={(roleDrafts[m._id] || m.role) === m.role}
-                              onClick={() =>
-                                setModalState({
-                                  open: true,
-                                  title: 'Confirm Member Role Change',
-                                  message: `Update ${m.userId?.email} to ${formatRoleLabel(roleDrafts[m._id] || m.role)}?`,
-                                  confirmLabel: 'Update Role',
-                                  requireReason: true,
-                                  onExecute: async (reason) => {
-                                    await adminAPI.updateInstitutionMember(institutionId, m._id, {
-                                      role: roleDrafts[m._id] || m.role,
-                                      confirm: true,
-                                      reason
-                                    });
-                                    setToast({ type: 'success', text: 'Membership role updated.' });
-                                  }
-                                })
+                  {filteredMembers.map((m) => {
+                    const currentDeptId = m.departmentId?._id || m.departmentId || '';
+                    const draftDeptId =
+                      deptDrafts[m._id] !== undefined ? deptDrafts[m._id] : String(currentDeptId);
+                    const draftRole = roleDrafts[m._id] || m.role;
+                    const expiry = m.invitationExpiresAt || m.expiresAt;
+                    const isExpired = Boolean(
+                      m.status === 'INVITED' && expiry && new Date(expiry).getTime() < renderNowMs
+                    );
+                    const hasRowChanges =
+                      draftRole !== m.role || String(draftDeptId) !== String(currentDeptId);
+
+                    return (
+                      <tr key={m._id}>
+                        <td>
+                          <div style={{ fontWeight: 600 }}>{m.userId?.name || 'Unknown'}</div>
+                          <div style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>
+                            {m.userId?.email}
+                            {m.batch ? ` • Batch: ${m.batch}` : ''}
+                          </div>
+                        </td>
+                        <td>
+                          {canManageMembers ? (
+                            <select
+                              className="adm-select"
+                              value={draftRole}
+                              onChange={(e) =>
+                                setRoleDrafts((prev) => ({ ...prev, [m._id]: e.target.value }))
                               }
                             >
-                              Save Role
-                            </button>
-                            {m.status === 'ACTIVE' && (
-                              <button
-                                type="button"
-                                className="adm-btn adm-btn-sm adm-btn-danger"
-                                onClick={() =>
-                                  setModalState({
-                                    open: true,
-                                    title: 'Remove Membership',
-                                    message: `Remove ${m.userId?.email} from ${inst.name}?`,
-                                    confirmLabel: 'Remove',
-                                    danger: true,
-                                    requireReason: true,
-                                    onExecute: async (reason) => {
-                                      await adminAPI.removeInstitutionMember(institutionId, m._id, reason);
-                                      setToast({ type: 'success', text: 'Membership removed.' });
-                                    }
-                                  })
-                                }
-                              >
-                                Remove
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
-
-      {activeTab === 'documents' && (
-        <>
-          <div className="adm-card">
-            <h3 className="adm-card-title">Institution Verification Documents ({detail.documents?.length || 0})</h3>
-            {(detail.documents || []).length === 0 ? (
-              <div className="adm-empty">No tenant verification documents linked to this institution yet.</div>
-            ) : (
-              <div className="adm-table-wrap">
-                <table className="adm-table">
-                  <thead>
-                    <tr>
-                      <th>Document Type</th>
-                      <th>File</th>
-                      <th>Status</th>
-                      <th>Uploaded By</th>
-                      <th>Uploaded</th>
-                      {canManageDocuments && <th>Actions</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {detail.documents.map((d) => {
-                      const hasHttpFile = isSafeExternalUrl(d.fileReference);
-                      return (
-                        <tr key={d._id}>
-                          <td>{d.documentTypeId?.name || 'Document'}</td>
-                          <td>
+                              <option value="STUDENT">Student</option>
+                              <option value="INSTITUTION_MODERATOR">Moderator</option>
+                              <option value="INSTITUTION_TEACHER">Teacher</option>
+                              <option value="PLACEMENT_HEAD">Placement Head</option>
+                              {(isPlatformAdmin || m.role === 'INSTITUTION_ADMIN') && (
+                                <option value="INSTITUTION_ADMIN">Institution Admin</option>
+                              )}
+                            </select>
+                          ) : (
+                            <span className="adm-badge adm-badge-accent">{formatRoleLabel(m.role)}</span>
+                          )}
+                        </td>
+                        <td>
+                          {canManageMembers ? (
+                            <select
+                              className="adm-select"
+                              value={draftDeptId}
+                              onChange={(e) =>
+                                setDeptDrafts((prev) => ({ ...prev, [m._id]: e.target.value }))
+                              }
+                              aria-label={`Department for ${m.userId?.email || 'member'}`}
+                            >
+                              <option value="">—</option>
+                              {departments
+                                .filter((d) => d.status === 'ACTIVE' || String(d._id) === String(draftDeptId))
+                                .map((d) => (
+                                  <option key={d._id} value={d._id}>
+                                    {d.code} — {d.name}
+                                  </option>
+                                ))}
+                            </select>
+                          ) : (
+                            <span>{m.departmentId?.name || '—'}</span>
+                          )}
+                        </td>
+                        <td>
+                          <span className={`adm-badge ${statusBadgeClass(m.status)}`}>
+                            {formatStatusLabel(m.status)}
+                          </span>
+                          {isExpired && (
+                            <span className="adm-badge adm-badge-danger" style={{ marginLeft: '0.3rem' }}>
+                              Expired
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          <div>{formatDateTime(m.joinedAt || m.invitedAt || m.createdAt)}</div>
+                          {m.status === 'INVITED' && expiry && (
+                            <div style={{ fontSize: '0.73rem', color: 'var(--adm-text-muted)' }}>
+                              Expires: {formatDateTime(expiry)}
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          {canManageMembers && (
                             <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
                               <button
                                 type="button"
                                 className="adm-btn adm-btn-sm"
-                                onClick={() => setPreviewDoc(d)}
+                                disabled={!hasRowChanges}
+                                onClick={() =>
+                                  setModalState({
+                                    open: true,
+                                    title: 'Confirm Member Update',
+                                    message: `Save updated role/department for ${m.userId?.email}?`,
+                                    confirmLabel: 'Save Changes',
+                                    requireReason: draftRole !== m.role,
+                                    onExecute: async (reason) => {
+                                      await adminAPI.updateInstitutionMember(institutionId, m._id, {
+                                        ...(draftRole !== m.role ? { role: draftRole, confirm: true } : {}),
+                                        ...(String(draftDeptId) !== String(currentDeptId)
+                                          ? { departmentId: draftDeptId || null }
+                                          : {}),
+                                        reason
+                                      });
+                                      setToast({ type: 'success', text: 'Membership updated.' });
+                                    }
+                                  })
+                                }
                               >
-                                Preview
+                                Save
                               </button>
-                              {hasHttpFile && (
-                                <a
-                                  href={d.fileReference}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="adm-btn adm-btn-sm"
-                                >
-                                  Open ↗
-                                </a>
-                              )}
-                            </div>
-                          </td>
-                          <td><span className={`adm-badge ${statusBadgeClass(d.verificationStatus)}`}>{formatStatusLabel(d.verificationStatus)}</span></td>
-                          <td>{d.uploadedBy?.email || '—'}</td>
-                          <td>{formatDateTime(d.createdAt)}</td>
-                          {canManageDocuments && (
-                            <td>
-                              {d.verificationStatus === 'pending' && (
-                                <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                              {m.status === 'INVITED' && (
+                                <>
                                   <button
                                     type="button"
-                                    className="adm-btn adm-btn-sm adm-btn-primary"
-                                    onClick={() =>
-                                      setModalState({
-                                        open: true,
-                                        title: 'Verify Document',
-                                        message: `Verify "${d.documentTypeId?.name || 'this document'}" for ${inst.name}?`,
-                                        confirmLabel: 'Verify Document',
-                                        danger: false,
-                                        requireReason: false,
-                                        onExecute: async () => {
-                                          await adminAPI.reviewDocument(d._id, { decision: 'verified' });
-                                          setToast({ type: 'success', text: 'Document verified.' });
-                                        }
-                                      })
-                                    }
+                                    className="adm-btn adm-btn-sm"
+                                    onClick={() => handleResendInvite(m)}
                                   >
-                                    Verify
+                                    Resend Invite
                                   </button>
                                   <button
                                     type="button"
@@ -699,99 +789,276 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
                                     onClick={() =>
                                       setModalState({
                                         open: true,
-                                        title: 'Reject Document',
-                                        message: `Provide a rejection reason for "${d.documentTypeId?.name || 'this document'}".`,
-                                        confirmLabel: 'Reject Document',
+                                        title: 'Revoke Pending Invitation',
+                                        message: `Revoke the pending invitation for ${m.userId?.email}?`,
+                                        confirmLabel: 'Revoke Invitation',
                                         danger: true,
-                                        requireReason: true,
+                                        requireReason: false,
                                         onExecute: async (reason) => {
-                                          await adminAPI.reviewDocument(d._id, {
-                                            decision: 'rejected',
-                                            rejectionReason: reason
-                                          });
-                                          setToast({ type: 'success', text: 'Document rejected with reason recorded.' });
+                                          await adminAPI.revokeInstitutionInvitation(institutionId, m._id, reason);
+                                          setToast({ type: 'success', text: 'Invitation revoked.' });
                                         }
                                       })
                                     }
                                   >
-                                    Reject
+                                    Revoke
                                   </button>
-                                </div>
+                                </>
                               )}
-                            </td>
+                              {m.status === 'ACTIVE' && (
+                                <button
+                                  type="button"
+                                  className="adm-btn adm-btn-sm adm-btn-danger"
+                                  onClick={() =>
+                                    setModalState({
+                                      open: true,
+                                      title: 'Remove Membership',
+                                      message: `Remove ${m.userId?.email} from ${inst.name}?`,
+                                      confirmLabel: 'Remove',
+                                      danger: true,
+                                      requireReason: true,
+                                      onExecute: async (reason) => {
+                                        await adminAPI.removeInstitutionMember(institutionId, m._id, reason);
+                                        setToast({ type: 'success', text: 'Membership removed.' });
+                                      }
+                                    })
+                                  }
+                                >
+                                  Remove
+                                </button>
+                              )}
+                            </div>
                           )}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-
-          <details className="adm-card">
-            <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: '0.92rem' }}>
-              Verification History ({detail.verificationHistory?.length || 0})
-            </summary>
-            <div style={{ marginTop: '0.75rem' }}>
-              {(detail.verificationHistory || []).length === 0 ? (
-                <div className="adm-empty">No document verification history records yet.</div>
-              ) : (
-                <div className="adm-table-wrap">
-                  <table className="adm-table">
-                    <thead>
-                      <tr>
-                        <th>Action</th>
-                        <th>Transition</th>
-                        <th>Reviewer</th>
-                        <th>Remarks</th>
-                        <th>Timestamp</th>
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {detail.verificationHistory.map((h) => (
-                        <tr key={h._id}>
-                          <td>{formatAuditAction(h.action)}</td>
-                          <td>{formatStatusLabel(h.previousStatus)} → {formatStatusLabel(h.newStatus)}</td>
-                          <td>{h.performedBy?.email || '—'}</td>
-                          <td>{h.remarks || '—'}</td>
-                          <td>{formatDateTime(h.createdAt)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-          </details>
-        </>
+          )}
+        </div>
       )}
 
-      {activeTab === 'customFields' && (
+      {activeTab === 'departments' && (
         <div className="adm-card">
-          <h3 className="adm-card-title">Custom Field Definitions ({detail.customFields?.length || 0})</h3>
-          {(detail.customFields || []).length === 0 ? (
-            <div className="adm-empty">No custom fields defined.</div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <h3 className="adm-card-title" style={{ margin: 0 }}>
+              Institution Departments ({departments.length})
+            </h3>
+            <span className="adm-badge adm-badge-accent">
+              {departments.filter((d) => d.status === 'ACTIVE').length} active
+            </span>
+          </div>
+
+          {canUpdate && (
+            <form onSubmit={handleCreateDepartment} className="adm-toolbar" style={{ alignItems: 'flex-end' }}>
+              <input
+                type="text"
+                required
+                minLength={2}
+                className="adm-input"
+                style={{ minWidth: '180px' }}
+                placeholder="Department Name (e.g. Computer Science)"
+                value={deptForm.name}
+                onChange={(e) => setDeptForm((f) => ({ ...f, name: e.target.value }))}
+              />
+              <input
+                type="text"
+                required
+                minLength={2}
+                maxLength={24}
+                className="adm-input"
+                style={{ width: '130px', textTransform: 'uppercase' }}
+                placeholder="Code (e.g. CSE)"
+                value={deptForm.code}
+                onChange={(e) => setDeptForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
+              />
+              <select
+                className="adm-select"
+                value={deptForm.headUserId}
+                onChange={(e) => setDeptForm((f) => ({ ...f, headUserId: e.target.value }))}
+                aria-label="Department head"
+              >
+                <option value="">No Head Assigned</option>
+                {members
+                  .filter((m) => m.status === 'ACTIVE' && m.userId?._id)
+                  .map((m) => (
+                    <option key={m.userId._id} value={m.userId._id}>
+                      {m.userId.name} ({formatRoleLabel(m.role)})
+                    </option>
+                  ))}
+              </select>
+              <input
+                type="text"
+                className="adm-input"
+                style={{ minWidth: '180px', flex: '1 1 180px' }}
+                placeholder="Short description (optional)"
+                value={deptForm.description}
+                onChange={(e) => setDeptForm((f) => ({ ...f, description: e.target.value }))}
+              />
+              <button type="submit" className="adm-btn adm-btn-primary" disabled={deptBusy}>
+                {deptBusy ? 'Creating...' : '+ Add Department'}
+              </button>
+            </form>
+          )}
+
+          {editingDeptId && canUpdate && (
+            <form
+              onSubmit={handleSaveDepartmentEdit}
+              style={{
+                padding: '0.85rem',
+                marginBottom: '0.85rem',
+                borderRadius: '8px',
+                border: '1px solid var(--color-border)',
+                display: 'flex',
+                gap: '0.5rem',
+                flexWrap: 'wrap',
+                alignItems: 'center'
+              }}
+            >
+              <strong style={{ fontSize: '0.84rem' }}>Edit Department:</strong>
+              <input
+                type="text"
+                required
+                className="adm-input"
+                value={editingDeptForm.name}
+                onChange={(e) => setEditingDeptForm((f) => ({ ...f, name: e.target.value }))}
+                placeholder="Name"
+              />
+              <input
+                type="text"
+                required
+                className="adm-input"
+                style={{ width: '110px', textTransform: 'uppercase' }}
+                value={editingDeptForm.code}
+                onChange={(e) => setEditingDeptForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
+                placeholder="Code"
+              />
+              <select
+                className="adm-select"
+                value={editingDeptForm.headUserId}
+                onChange={(e) => setEditingDeptForm((f) => ({ ...f, headUserId: e.target.value }))}
+              >
+                <option value="">No Head Assigned</option>
+                {members
+                  .filter((m) => m.status === 'ACTIVE' && m.userId?._id)
+                  .map((m) => (
+                    <option key={m.userId._id} value={m.userId._id}>
+                      {m.userId.name} ({formatRoleLabel(m.role)})
+                    </option>
+                  ))}
+              </select>
+              <input
+                type="text"
+                className="adm-input"
+                value={editingDeptForm.description}
+                onChange={(e) => setEditingDeptForm((f) => ({ ...f, description: e.target.value }))}
+                placeholder="Description"
+              />
+              <button type="submit" className="adm-btn adm-btn-primary adm-btn-sm" disabled={deptBusy}>
+                Save
+              </button>
+              <button type="button" className="adm-btn adm-btn-sm" onClick={() => setEditingDeptId('')}>
+                Cancel
+              </button>
+            </form>
+          )}
+
+          {departments.length === 0 ? (
+            <div className="adm-empty">
+              No departments created yet. Add academic departments such as Computer Science or Electrical Engineering.
+            </div>
           ) : (
             <div className="adm-table-wrap">
               <table className="adm-table">
                 <thead>
                   <tr>
-                    <th>Name</th>
-                    <th>Key</th>
-                    <th>Scope</th>
-                    <th>Owner</th>
-                    <th>Type</th>
+                    <th>Code</th>
+                    <th>Department</th>
+                    <th>Head</th>
+                    <th>Members</th>
+                    <th>Courses</th>
+                    <th>Status</th>
+                    {canUpdate && <th>Actions</th>}
                   </tr>
                 </thead>
                 <tbody>
-                  {detail.customFields.map((cf) => (
-                    <tr key={cf._id}>
-                      <td>{cf.name}</td>
-                      <td><code>{cf.key}</code></td>
-                      <td>{formatStatusLabel(cf.scope)}</td>
-                      <td><span className="adm-badge">{formatStatusLabel(cf.ownerScope)}</span></td>
-                      <td>{formatStatusLabel(cf.fieldType)}</td>
+                  {departments.map((d) => (
+                    <tr key={d._id}>
+                      <td><code>{d.code}</code></td>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{d.name}</div>
+                        {d.description && (
+                          <div style={{ fontSize: '0.75rem', color: 'var(--adm-text-muted)' }}>
+                            {d.description}
+                          </div>
+                        )}
+                      </td>
+                      <td>{d.headUserId ? `${d.headUserId.name} (${d.headUserId.email})` : '—'}</td>
+                      <td>{d.memberCount ?? 0}</td>
+                      <td>{d.courseCount ?? 0}</td>
+                      <td>
+                        <span className={`adm-badge ${statusBadgeClass(d.status)}`}>
+                          {formatStatusLabel(d.status)}
+                        </span>
+                      </td>
+                      {canUpdate && (
+                        <td>
+                          <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="adm-btn adm-btn-sm"
+                              onClick={() => {
+                                setEditingDeptId(d._id);
+                                setEditingDeptForm({
+                                  name: d.name || '',
+                                  code: d.code || '',
+                                  description: d.description || '',
+                                  headUserId: d.headUserId?._id || ''
+                                });
+                              }}
+                            >
+                              Edit
+                            </button>
+                            {d.status === 'ACTIVE' ? (
+                              <button
+                                type="button"
+                                className="adm-btn adm-btn-sm adm-btn-danger"
+                                onClick={async () => {
+                                  try {
+                                    await adminAPI.archiveInstitutionDepartment(institutionId, d._id);
+                                    setToast({ type: 'success', text: `Department "${d.name}" archived.` });
+                                    await loadInstitution();
+                                  } catch (err) {
+                                    setToast({ type: 'error', text: err.message });
+                                  }
+                                }}
+                              >
+                                Archive
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="adm-btn adm-btn-sm"
+                                onClick={async () => {
+                                  try {
+                                    await adminAPI.updateInstitutionDepartment(institutionId, d._id, {
+                                      status: 'ACTIVE'
+                                    });
+                                    setToast({ type: 'success', text: `Department "${d.name}" restored.` });
+                                    await loadInstitution();
+                                  } catch (err) {
+                                    setToast({ type: 'error', text: err.message });
+                                  }
+                                }}
+                              >
+                                Restore
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -897,56 +1164,17 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
         </>
       )}
 
-      {previewDoc && (
-        <div
-          className="adm-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Document Preview"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setPreviewDoc(null);
-          }}
-        >
-          <div className="adm-modal" style={{ maxWidth: '520px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-              <h3 style={{ margin: 0 }}>{previewDoc.documentTypeId?.name || 'Verification Document'}</h3>
-              <button type="button" className="adm-btn adm-btn-sm" onClick={() => setPreviewDoc(null)}>
-                Close
-              </button>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', fontSize: '0.84rem' }}>
-              <div><strong>Status:</strong> <span className={`adm-badge ${statusBadgeClass(previewDoc.verificationStatus)}`}>{formatStatusLabel(previewDoc.verificationStatus)}</span></div>
-              <div><strong>Uploaded By:</strong> {previewDoc.uploadedBy?.email || '—'}</div>
-              <div><strong>Uploaded:</strong> {formatDateTime(previewDoc.createdAt)}</div>
-              {previewDoc.rejectionReason && (
-                <div className="adm-alert adm-alert-error" style={{ margin: '0.25rem 0 0' }}>
-                  <strong>Rejection Reason:</strong> {previewDoc.rejectionReason}
-                </div>
-              )}
-              <div style={{ marginTop: '0.35rem', padding: '0.65rem 0.75rem', borderRadius: '8px', background: 'var(--adm-surface-alt)', border: '1px solid var(--adm-border)', wordBreak: 'break-all' }}>
-                <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', marginBottom: '0.25rem' }}>
-                  File Reference
-                </div>
-                {isSafeExternalUrl(previewDoc.fileReference) ? (
-                  <a href={previewDoc.fileReference} target="_blank" rel="noopener noreferrer">
-                    {previewDoc.fileReference} ↗
-                  </a>
-                ) : (
-                  <code>{previewDoc.fileReference || 'No file reference attached'}</code>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
       <AdminConfirmModal
         open={modalState.open}
         title={modalState.title}
         message={modalState.message}
         confirmLabel={modalState.confirmLabel}
-        danger={modalState.danger}
+        variant={modalState.variant}
+        danger={modalState.danger || modalState.variant === 'danger'}
         requireReason={modalState.requireReason}
+        requireAck={modalState.requireAck}
+        expectedConfirmText={modalState.expectedConfirmText}
+        confirmTextLabel={modalState.confirmTextLabel}
         loading={modalBusy}
         onConfirm={executeConfirmed}
         onCancel={() => setModalState({ open: false })}

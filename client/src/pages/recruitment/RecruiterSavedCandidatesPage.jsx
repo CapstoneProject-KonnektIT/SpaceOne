@@ -3,18 +3,27 @@ import { Link } from 'react-router-dom';
 import { Trash2, UserCheck } from 'lucide-react';
 import { recruiterAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { useRole } from '../../hooks/useRole';
 import LoadingState from '../../components/ui/LoadingState';
 import EmptyState from '../../components/ui/EmptyState';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 
 const RecruiterSavedCandidatesPage = () => {
   const { activeRecruiterOrgId } = useAuth();
+  const { isPlatformSuperAdmin, isPlatformAdmin, recruiterScopes } = useRole();
+  const needsOrgSelection =
+    (isPlatformSuperAdmin || isPlatformAdmin) &&
+    recruiterScopes.length === 0 &&
+    !activeRecruiterOrgId;
   const [shortlists, setShortlists] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !needsOrgSelection);
   const [error, setError] = useState('');
   const [removeTarget, setRemoveTarget] = useState(null);
 
   useEffect(() => {
+    if (needsOrgSelection) {
+      return undefined;
+    }
     let active = true;
     (async () => {
       try {
@@ -31,7 +40,7 @@ const RecruiterSavedCandidatesPage = () => {
     return () => {
       active = false;
     };
-  }, [activeRecruiterOrgId]);
+  }, [activeRecruiterOrgId, needsOrgSelection]);
 
   const handleConfirmRemove = async () => {
     if (!removeTarget) return;
@@ -45,6 +54,18 @@ const RecruiterSavedCandidatesPage = () => {
   };
 
   if (loading) return <LoadingState message="Loading saved candidates..." />;
+  if (needsOrgSelection) {
+    return (
+      <div className="rec-shell-page">
+        <div className="card" style={{ padding: '1.5rem' }}>
+          <h2 style={{ margin: '0 0 0.4rem', fontSize: '1.05rem' }}>Select an Employer Organization</h2>
+          <p style={{ margin: 0, color: 'var(--color-text-secondary)', fontSize: '0.88rem' }}>
+            Use the Active Employer Organization selector in the top bar to view shortlists saved by a specific employer organization.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="rec-shell-page">

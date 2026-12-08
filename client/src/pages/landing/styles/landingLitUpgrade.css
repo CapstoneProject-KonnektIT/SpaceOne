@@ -1,0 +1,1526 @@
+/* ============================================================================
+   SpaceOne "Lit Interface" Derived Tokens & Interactive Stage Styles
+   Sources palette strictly from tokens.css indigo + cool-blue gradient accents.
+   ============================================================================ */
+
+.so-lp-root {
+  /* Derived Visual Tokens (documented in final report) */
+  --lp-glow-indigo: rgba(99, 102, 241, 0.28);
+  --lp-glow-blue: rgba(59, 130, 246, 0.22);
+  --lp-edge-top: rgba(255, 255, 255, 0.14);
+  --lp-edge-bottom: rgba(2, 6, 23, 0.65);
+  --lp-edge-light-top: rgba(255, 255, 255, 0.9);
+  --lp-grid-dot: rgba(148, 163, 184, 0.14);
+  --lp-surface-lit-dark: rgba(16, 22, 34, 0.88);
+  --lp-surface-lit-light: #ffffff;
+  --lp-shadow-panel:
+    0 20px 44px -18px rgba(2, 6, 23, 0.65),
+    0 2px 6px rgba(2, 6, 23, 0.35);
+  --lp-shadow-panel-light:
+    0 18px 38px -18px rgba(15, 23, 42, 0.16),
+    0 2px 6px rgba(15, 23, 42, 0.06);
+  --lp-shadow-float: 0 28px 56px -20px rgba(79, 70, 229, 0.28);
+}
+
+/* Faint distance-fading architectural dot field on dark stages */
+.lp-hero-grid-field {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(var(--lp-grid-dot) 1px, transparent 1px);
+  background-size: 26px 26px;
+  mask-image: radial-gradient(ellipse 75% 68% at 50% 45%, #000 18%, transparent 82%);
+  -webkit-mask-image: radial-gradient(ellipse 75% 68% at 50% 45%, #000 18%, transparent 82%);
+}
+
+/* ============================================================================
+   Shared ProductPanel Primitive (.lp-panel)
+   ============================================================================ */
+
+.lp-panel {
+  --px: 50%;
+  --py: 50%;
+  --glow-active: 0;
+  --tilt-x: 0deg;
+  --tilt-y: 0deg;
+
+  position: relative;
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  transition:
+    transform 170ms cubic-bezier(0.22, 0.8, 0.2, 1),
+    border-color 170ms ease,
+    box-shadow 170ms ease;
+}
+
+.lp-panel.is-dark {
+  --color-text-primary: #f8fafc;
+  --color-text-secondary: #cbd5e1;
+  --color-text-muted: #94a3b8;
+  background: linear-gradient(180deg, rgba(22, 29, 44, 0.94) 0%, var(--lp-surface-lit-dark) 100%);
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-top-color: var(--lp-edge-top);
+  border-bottom-color: var(--lp-edge-bottom);
+  box-shadow: var(--lp-shadow-panel);
+}
+
+.lp-panel.is-dark :where(h1, h2, h3, h4, strong, p, li) {
+  color: #f8fafc;
+}
+
+.lp-panel.is-dark .lp-aud-header p,
+.lp-panel.is-dark .lp-aud-list,
+.lp-panel.is-dark .lp-aud-subnote,
+.lp-panel.is-dark .lp-privacy-note,
+.lp-panel.is-dark .lp-orbit-panel-summary {
+  color: #cbd5e1;
+}
+
+.lp-panel.is-dark .lp-preview-tag,
+:root[data-theme='light'] .lp-panel.is-dark .lp-preview-tag {
+  color: #cbd5e1;
+  background: rgba(148, 163, 184, 0.16);
+  border-color: rgba(148, 163, 184, 0.28);
+}
+
+.lp-panel.is-dark.has-glow::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: calc(var(--glow-active) * 0.85);
+  background: radial-gradient(
+    260px circle at var(--px) var(--py),
+    rgba(99, 102, 241, 0.14),
+    rgba(59, 130, 246, 0.05) 45%,
+    transparent 72%
+  );
+  transition: opacity 180ms ease;
+}
+
+.lp-panel.is-light {
+  background: linear-gradient(180deg, var(--lp-surface-lit-light) 0%, #f8faff 100%);
+  color: #0f172a;
+  border: 1px solid #dbe2ee;
+  border-top-color: var(--lp-edge-light-top);
+  box-shadow: var(--lp-shadow-panel-light);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lp-panel.has-tilt {
+    transform: perspective(1000px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
+  }
+  .lp-panel.is-light.lp-bento-tile:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 22px 44px -18px rgba(79, 70, 229, 0.2);
+  }
+}
+
+.lp-panel-head {
+  position: relative;
+  z-index: 1;
+  padding: 0.72rem 1rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.lp-panel.is-light .lp-panel-head {
+  border-bottom-color: #e6ecf5;
+  background: rgba(248, 250, 255, 0.85);
+}
+
+.lp-panel-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.lp-panel-icon {
+  color: #818cf8;
+  flex-shrink: 0;
+}
+
+.lp-panel.is-light .lp-panel-icon {
+  color: #4f46e5;
+}
+
+.lp-panel-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.lp-panel-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.lp-panel-body {
+  position: relative;
+  z-index: 1;
+  padding: 1rem;
+}
+
+/* ============================================================================
+   Expressive Typography & Smooth Section Transitions
+   ============================================================================ */
+
+.lp-hero-line-one,
+.lp-hero-line-two {
+  display: block;
+}
+
+@media (min-width: 1100px) {
+  .lp-hero-line-one {
+    white-space: nowrap;
+  }
+}
+
+.lp-hero-line-two {
+  font-size: 1.07em;
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  color: #ffffff;
+}
+
+/* Solid light indigo fallback + crisp indigo-to-blue gradient highlight */
+.lp-hero-gradient-word {
+  color: #c7d2fe;
+  background: linear-gradient(105deg, #e0e7ff 0%, #818cf8 48%, #60a5fa 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lp-hero-gradient-word {
+    animation: lpGradientOnce 1100ms cubic-bezier(0.22, 0.8, 0.2, 1) 1 forwards;
+  }
+}
+
+@keyframes lpGradientOnce {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.lp-h2-em {
+  color: #a5b4fc;
+  background: linear-gradient(105deg, #e0e7ff 0%, #818cf8 55%, #60a5fa 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.lp-h2-em-light {
+  color: #4f46e5;
+  background: linear-gradient(105deg, #4338ca 0%, #4f46e5 55%, #2563eb 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+:root[data-theme='light'] .lp-band-adaptive .lp-h2-em,
+:root[data-theme='light'] .lp-band-adaptive-alt .lp-h2-em {
+  color: #4f46e5;
+  background: linear-gradient(105deg, #4338ca 0%, #4f46e5 55%, #2563eb 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* ============================================================================
+   Phase 1: Hero Stage Shell, Ambient Glow, Magnetic CTA & 5 Depth Satellites
+   ============================================================================ */
+
+.lp-btn-magnetic {
+  --mag-x: 0px;
+  --mag-y: 0px;
+  box-shadow: 0 10px 28px -8px rgba(79, 70, 229, 0.65);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lp-btn-magnetic {
+    transform: translate3d(var(--mag-x), var(--mag-y), 0);
+  }
+  .lp-btn-magnetic:hover {
+    transform: translate3d(var(--mag-x), calc(var(--mag-y) - 1px), 0);
+  }
+}
+
+.lp-hero-stage-shell {
+  position: relative;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Static blurred radial light source — animates opacity ONLY (never animate blur/filter) */
+.lp-hero-screen-ambient {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  width: 560px;
+  height: 290px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    var(--lp-glow-indigo) 0%,
+    var(--lp-glow-blue) 42%,
+    transparent 74%
+  );
+  filter: blur(42px);
+  pointer-events: none;
+  transition: opacity 420ms ease;
+}
+
+.lp-hero-floor-reflection {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  width: 440px;
+  height: 36px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(129, 140, 248, 0.22) 0%, transparent 72%);
+  pointer-events: none;
+  transition: opacity 420ms ease;
+}
+
+/* Desktop 2 Satellites positioned cleanly outside center laptop (center +/- 280px) */
+.lp-hero-satellites {
+  position: absolute;
+  inset: -24px 0 -16px;
+  pointer-events: none;
+  z-index: 4;
+  transition: opacity 260ms ease, transform 260ms ease;
+}
+
+.lp-hero-stage-shell.is-hiding-satellites .lp-hero-satellites {
+  opacity: 0 !important;
+  transform: scale(0.96);
+}
+
+.lp-sat-panel {
+  position: absolute;
+  width: 232px;
+  opacity: 0;
+  transition:
+    opacity 540ms cubic-bezier(0.22, 0.8, 0.2, 1),
+    transform 540ms cubic-bezier(0.22, 0.8, 0.2, 1);
+  box-shadow: var(--lp-shadow-float);
+}
+
+.lp-sat-panel .lp-panel-head {
+  padding: 0.45rem 0.72rem;
+}
+
+.lp-sat-panel .lp-panel-title {
+  font-size: 0.74rem;
+}
+
+.lp-sat-panel .lp-preview-tag {
+  font-size: 0.62rem;
+  padding: 1px 5px;
+}
+
+.lp-sat-panel .lp-panel-body {
+  padding: 0.65rem 0.72rem;
+  font-size: 0.76rem;
+}
+
+/* Symmetrical left/right satellite anchors with zero center-laptop overlap */
+.lp-sat-sub {
+  left: 22px;
+  top: 68px;
+  transform: translate3d(-24px, 14px, 0);
+}
+
+.lp-sat-ai {
+  right: 22px;
+  top: 68px;
+  transform: translate3d(24px, 12px, 0);
+}
+
+/* Staggered reveal after screen powers on */
+.lp-hero-stage-shell.has-satellites .lp-sat-panel {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+.lp-hero-stage-shell.has-satellites .lp-sat-sub {
+  transition-delay: 90ms;
+}
+.lp-hero-stage-shell.has-satellites .lp-sat-ai {
+  transition-delay: 240ms;
+}
+
+/* Gentle non-overlapping float loops (compositor only) */
+@media (prefers-reduced-motion: no-preference) {
+  .lp-hero-stage-shell.is-floating .lp-sat-sub {
+    animation: lpFloatA 6.8s ease-in-out infinite;
+  }
+  .lp-hero-stage-shell.is-floating .lp-sat-ai {
+    animation: lpFloatA 7.8s ease-in-out 0.9s infinite;
+  }
+}
+
+@keyframes lpFloatA {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -5px, 0);
+  }
+}
+
+/* Satellite internal micro-layouts */
+.lp-sat-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #6ee7b7;
+  font-weight: 600;
+  font-size: 0.76rem;
+}
+
+.lp-sat-ticks {
+  margin-top: 0.45rem;
+  display: flex;
+  gap: 0.35rem;
+}
+
+.lp-sat-ticks span {
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 0.66rem;
+  background: rgba(16, 185, 129, 0.15);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.32);
+}
+
+.lp-sat-chip-row {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.35rem;
+}
+
+.lp-sat-chip {
+  font-size: 0.65rem;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: rgba(79, 70, 229, 0.22);
+  color: #c7d2fe;
+}
+
+.lp-sat-gap-pill {
+  font-size: 0.65rem;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: rgba(245, 158, 11, 0.16);
+  color: #fcd34d;
+}
+
+.lp-sat-course {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+
+/* ============================================================================
+   Phase 2: Interactive Ecosystem Orbit Diagram + Traveling Pulses
+   ============================================================================ */
+
+.lp-orbit-layout {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 2rem;
+  align-items: center;
+}
+
+.lp-orbit-canvas {
+  position: relative;
+  height: 410px;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-border);
+  background: radial-gradient(circle at 50% 50%, rgba(79, 70, 229, 0.12), transparent 68%), var(--color-card);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.lp-orbit-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.lp-orbit-ring {
+  fill: none;
+  stroke: var(--color-border);
+  stroke-dasharray: 2 3;
+  stroke-width: 0.35;
+}
+
+.lp-orbit-path {
+  fill: none;
+  stroke: var(--color-border);
+  stroke-width: 1.5;
+  transition: stroke 200ms ease, stroke-width 200ms ease;
+}
+
+.lp-orbit-path.is-active {
+  stroke: #6366f1;
+  stroke-width: 2.3;
+}
+
+.lp-orbit-pulse {
+  fill: none;
+  stroke: #60a5fa;
+  stroke-width: 2.4;
+  stroke-dasharray: 8 72;
+  opacity: 0;
+}
+
+.lp-orbit-layout.is-pulsing .lp-orbit-pulse {
+  opacity: 0.65;
+  animation: lpOrbitPulse 3.8s linear infinite;
+}
+
+.lp-orbit-layout.is-pulsing .lp-orbit-pulse.is-active {
+  opacity: 1;
+  stroke: #818cf8;
+}
+
+@keyframes lpOrbitPulse {
+  from {
+    stroke-dashoffset: 80;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.lp-orbit-core {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #4f46e5, #2563eb);
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 14px 36px rgba(79, 70, 229, 0.38);
+  z-index: 2;
+}
+
+.lp-orbit-core-title {
+  font-weight: 700;
+  font-size: 0.98rem;
+}
+
+.lp-orbit-core-sub {
+  font-size: 0.68rem;
+  opacity: 0.88;
+}
+
+.lp-orbit-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  min-height: 44px;
+  padding: 0.45rem 0.9rem;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-elevated);
+  color: var(--color-text-primary);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  z-index: 3;
+  box-shadow: var(--shadow-sm);
+  transition: transform 170ms ease, border-color 170ms ease, box-shadow 170ms ease;
+}
+
+.lp-orbit-node.is-active,
+.lp-orbit-node:hover {
+  transform: translate(-50%, -50%) scale(1.06);
+  border-color: #6366f1;
+  box-shadow: 0 8px 24px -6px rgba(79, 70, 229, 0.42);
+  color: var(--lp-accent);
+}
+
+.lp-orbit-panel {
+  animation: lpPanelSwap 300ms cubic-bezier(0.22, 0.8, 0.2, 1) both;
+}
+
+@keyframes lpPanelSwap {
+  from {
+    opacity: 0.65;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.lp-orbit-panel-kicker {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #a5b4fc;
+}
+
+.lp-orbit-panel-summary {
+  margin: 0.45rem 0 1rem;
+  font-size: 0.96rem;
+  color: #e2e8f0;
+}
+
+.lp-orbit-panel-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding-top: 0.8rem;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.lp-orbit-meta-chip {
+  font-size: 0.74rem;
+  color: #cbd5e1;
+  padding: 0.2rem 0.6rem;
+  border-radius: 99px;
+  background: rgba(148, 163, 184, 0.14);
+}
+
+.lp-orbit-mobile-list {
+  display: none;
+}
+
+/* ============================================================================
+   Phase 3: Learning 3-Tile Asymmetric Bento
+   ============================================================================ */
+
+.lp-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 1.1rem;
+}
+
+.lp-bento-player {
+  grid-column: span 7;
+  grid-row: span 2;
+}
+
+.lp-bento-checkpoint,
+.lp-bento-milestones {
+  grid-column: span 5;
+}
+
+.lp-bento-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.lp-bento-list-row {
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--radius-md);
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.lp-bento-list-row strong {
+  display: block;
+  font-size: 0.84rem;
+}
+
+.lp-bento-list-row small {
+  display: block;
+  font-size: 0.75rem;
+  color: #64748b;
+}
+
+.lp-bento-list-row > span {
+  font-size: 0.74rem;
+  color: #4f46e5;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.lp-panel.is-dark .lp-bento-list-row {
+  background: rgba(11, 15, 24, 0.78);
+  border-color: rgba(148, 163, 184, 0.18);
+  color: #f8fafc;
+}
+
+.lp-panel.is-dark .lp-bento-list-row small {
+  color: #94a3b8;
+}
+
+.lp-panel.is-dark .lp-bento-list-row > span {
+  color: #a5b4fc;
+}
+
+/* ============================================================================
+   Phase 4: Coding Arena Simulated Run
+   ============================================================================ */
+
+.lp-lang-btn {
+  position: relative;
+}
+
+.lp-lang-btn.is-active::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 2px;
+  border-bottom: 2px solid #ffffff;
+}
+
+.lp-arena-run-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.lp-run-verdict-pill {
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.22rem 0.65rem;
+  border-radius: 99px;
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1;
+}
+
+.lp-run-verdict-pill.is-accepted {
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.lp-run-verdict-pill.is-running {
+  background: rgba(99, 102, 241, 0.2);
+  color: #c7d2fe;
+}
+
+.lp-arena-sample {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  transition: border-color 220ms ease, background-color 220ms ease;
+}
+
+.lp-arena-sample .lp-sample-icon {
+  color: #64748b;
+  display: inline-flex;
+  margin-bottom: 0;
+}
+
+.lp-arena-sample.is-passed {
+  border-color: rgba(16, 185, 129, 0.42);
+  background: rgba(16, 185, 129, 0.08);
+}
+
+.lp-arena-sample.is-passed .lp-sample-icon {
+  color: #34d399;
+}
+
+.lp-spin {
+  animation: lpSpin 900ms linear infinite;
+}
+
+@keyframes lpSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ============================================================================
+   Phase 5: AI Intelligence 5-Stage Centerpiece
+   ============================================================================ */
+
+.lp-band-indigo {
+  background:
+    radial-gradient(ellipse 68% 55% at 50% 15%, rgba(79, 70, 229, 0.28), transparent 72%),
+    radial-gradient(ellipse 46% 35% at 75% 75%, rgba(59, 130, 246, 0.14), transparent 70%),
+    linear-gradient(180deg, #070a10 0%, #0b101b 100%);
+}
+
+.lp-ai-stepper {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.9rem;
+}
+
+.lp-ai-step-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 36px;
+  padding: 0.3rem 0.72rem;
+  border-radius: var(--radius-full);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.75);
+  color: #94a3b8;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lp-ai-step-dot.is-reached {
+  border-color: rgba(129, 140, 248, 0.45);
+  color: #e2e8f0;
+}
+
+.lp-ai-step-dot.is-current {
+  border-color: #818cf8;
+  background: rgba(79, 70, 229, 0.28);
+  color: #ffffff;
+}
+
+.lp-ai-step-num {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(148, 163, 184, 0.2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.68rem;
+}
+
+.lp-ai-step-dot.is-current .lp-ai-step-num {
+  background: #4f46e5;
+}
+
+.lp-ai-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.85rem;
+}
+
+.lp-ai-controls-row .lp-ai-stepper {
+  margin-bottom: 0;
+}
+
+.lp-ai-status-line {
+  margin: 0 0 1rem;
+  font-size: 0.86rem;
+  color: #cbd5e1;
+}
+
+.lp-ai-status-line strong {
+  color: #c7d2fe;
+}
+
+.lp-ai-pipeline-grid {
+  display: grid;
+  grid-template-columns: 0.95fr 0.95fr 1.3fr;
+  gap: 0.9rem;
+}
+
+.lp-ai-col {
+  padding: 0.9rem;
+  border-radius: var(--radius-lg);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(11, 15, 24, 0.78);
+  opacity: 0.65;
+  transform: translate3d(0, 6px, 0);
+  transition: opacity 420ms ease, transform 420ms ease, border-color 300ms ease;
+}
+
+.lp-ai-col.is-on {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  border-color: rgba(129, 140, 248, 0.34);
+}
+
+.lp-ai-col-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+  margin-bottom: 0.65rem;
+}
+
+.lp-ai-scan-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.lp-ai-scan-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.42rem 0.55rem;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 0.78rem;
+}
+
+.lp-ai-scan-row span {
+  color: #94a3b8;
+}
+
+.lp-ai-nodes-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.lp-skill-node {
+  padding: 0.32rem 0.65rem;
+  border-radius: 99px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: #cbd5e1;
+}
+
+.lp-skill-node.is-lit {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.42);
+  color: #6ee7b7;
+}
+
+.lp-skill-node.is-gap {
+  opacity: 0.92;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px dashed rgba(251, 191, 36, 0.65);
+  color: #fcd34d;
+}
+
+.lp-ai-svg {
+  width: 100%;
+  height: 40px;
+}
+
+.lp-ai-svg-track {
+  stroke: rgba(148, 163, 184, 0.22);
+  stroke-width: 2.5;
+}
+
+.lp-ai-svg-line {
+  stroke: #818cf8;
+  stroke-width: 2.8;
+  stroke-dasharray: 245;
+  stroke-dashoffset: 245;
+  transition: stroke-dashoffset 750ms cubic-bezier(0.22, 0.8, 0.2, 1);
+}
+
+.lp-ai-svg-line.is-drawn {
+  stroke-dashoffset: 0;
+}
+
+.lp-path-node {
+  fill: #475569;
+  stroke: #ffffff;
+  stroke-width: 2;
+}
+
+.lp-path-node.is-done {
+  fill: #10b981;
+}
+
+.lp-path-node.is-current {
+  fill: #6366f1;
+}
+
+.lp-ai-course-chips {
+  margin-top: 0.55rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  opacity: 0.25;
+  transform: translate3d(0, 6px, 0);
+  transition: opacity 420ms ease, transform 420ms ease;
+}
+
+.lp-ai-course-chips.is-landed {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.lp-ai-course-chip {
+  padding: 0.48rem 0.65rem;
+  border-radius: var(--radius-md);
+  background: rgba(79, 70, 229, 0.14);
+  border: 1px solid rgba(129, 140, 248, 0.34);
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.lp-ai-course-chip strong {
+  display: block;
+  font-size: 0.78rem;
+}
+
+.lp-ai-course-chip span {
+  font-size: 0.68rem;
+  color: #a5b4fc;
+}
+
+/* ============================================================================
+   Phase 6: Connected Career Passport 3-Panel Constellation
+   ============================================================================ */
+
+.lp-passport-constellation {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1.1fr 1fr;
+  gap: 1.25rem;
+  align-items: center;
+}
+
+.lp-passport-wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.lp-wire-line {
+  stroke: #cbd5e1;
+  stroke-width: 1.5;
+  stroke-dasharray: 420;
+  stroke-dashoffset: 420;
+  transition: stroke-dashoffset 850ms ease;
+}
+
+:root[data-theme='dark'] .lp-wire-line,
+html.dark .lp-wire-line {
+  stroke: rgba(129, 140, 248, 0.42);
+}
+
+.lp-passport-constellation.is-connected .lp-wire-line {
+  stroke-dashoffset: 0;
+}
+
+.lp-passport-col-panel {
+  position: relative;
+  z-index: 1;
+}
+
+.lp-passport-center-card {
+  position: relative;
+  z-index: 2;
+}
+
+.lp-passport-hero-id {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin-bottom: 0.85rem;
+}
+
+.lp-passport-hero-id h3 {
+  margin: 0;
+  font-size: 1.08rem;
+}
+
+.lp-passport-hero-id p {
+  margin: 0.15rem 0 0;
+  font-size: 0.8rem;
+  color: #64748b;
+}
+
+.lp-passport-summary-note {
+  font-size: 0.84rem;
+  color: #475569;
+  line-height: 1.5;
+  margin-bottom: 0.85rem;
+}
+
+.lp-passport-links li div {
+  display: flex;
+  flex-direction: column;
+}
+
+.lp-passport-links li span {
+  font-size: 0.74rem;
+  color: #4f46e5;
+}
+
+.lp-passport-link-note {
+  margin: 0.65rem 0 0;
+  font-size: 0.75rem;
+  color: #64748b;
+}
+
+.lp-panel.is-dark .lp-passport-hero-id p,
+.lp-panel.is-dark .lp-passport-link-note {
+  color: #94a3b8;
+}
+
+.lp-panel.is-dark .lp-passport-summary-note {
+  color: #cbd5e1;
+}
+
+/* ============================================================================
+   Phase 7: Recruitment Search Showcase
+   ============================================================================ */
+
+.lp-recruit-search-input {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.85rem;
+  border-radius: var(--radius-md);
+  background: rgba(11, 15, 23, 0.85);
+  border: 1px solid rgba(129, 140, 248, 0.32);
+  font-size: 0.84rem;
+  color: #e2e8f0;
+  margin-bottom: 0.85rem;
+}
+
+.lp-recruit-results {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.lp-recruit-result-card {
+  border-radius: var(--radius-lg);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(11, 15, 23, 0.72);
+  padding: 0.75rem 0.85rem;
+  transition: border-color 180ms ease;
+}
+
+.lp-recruit-result-card.is-selected {
+  border-color: rgba(129, 140, 248, 0.45);
+}
+
+.lp-recruit-result-trigger {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lp-recruit-cand-left {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.lp-recruit-cand-left strong {
+  display: block;
+  font-size: 0.88rem;
+}
+
+.lp-recruit-cand-left span {
+  font-size: 0.74rem;
+  color: #94a3b8;
+}
+
+.lp-sat-avatar,
+.lp-recruit-cand-left .lp-sat-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #4f46e5;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.lp-recruit-skill-tags {
+  margin-top: 0.65rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.lp-recruit-skill-tags span {
+  padding: 0.18rem 0.58rem;
+  border-radius: var(--radius-full);
+  background: rgba(99, 102, 241, 0.18);
+  border: 1px solid rgba(129, 140, 248, 0.32);
+  color: #c7d2fe;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.lp-recruit-expanded-body {
+  margin-top: 0.75rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.lp-recruit-dark-panel .lp-recruit-field,
+.lp-recruit-privacy-panel .lp-toggle-row {
+  background: rgba(15, 23, 42, 0.75);
+  border-color: rgba(148, 163, 184, 0.16);
+  color: #e2e8f0;
+}
+
+/* ============================================================================
+   Phase 8: 4-Audience Interactive Morphing Stage
+   ============================================================================ */
+
+.lp-audience-tabs {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 0.5rem;
+  margin-bottom: 1.25rem;
+  justify-content: center;
+}
+
+.lp-audience-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.lp-audience-tab {
+  position: relative;
+  flex: none;
+  min-height: 44px;
+  padding: 0.5rem 1.05rem;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-border);
+  background: var(--color-card);
+  color: var(--color-text-secondary);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 160ms ease, color 160ms ease, background-color 160ms ease;
+}
+
+.lp-audience-tab.is-selected {
+  border-color: #6366f1;
+  background: rgba(79, 70, 229, 0.16);
+  color: var(--color-text-primary);
+}
+
+.lp-audience-tab.is-selected::after {
+  content: '';
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 4px;
+  border-bottom: 2.5px solid #6366f1;
+}
+
+.lp-audience-stage-panel {
+  max-width: 920px;
+  margin: 0 auto;
+  animation: lpPanelSwap 300ms cubic-bezier(0.22, 0.8, 0.2, 1) both;
+}
+
+.lp-aud-header h3 {
+  margin: 0 0 0.35rem;
+  font-size: 1.25rem;
+}
+
+.lp-aud-header p {
+  margin: 0 0 1.25rem;
+  font-size: 0.94rem;
+  color: #cbd5e1;
+}
+
+.lp-aud-layout-progress,
+.lp-aud-layout-class,
+.lp-aud-layout-institution {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+.lp-aud-box,
+.lp-aud-inst-card,
+.lp-aud-search-bar,
+.lp-aud-cand-strip {
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-lg);
+  background: rgba(11, 15, 24, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.lp-aud-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #c7d2fe;
+  margin-bottom: 0.65rem;
+}
+
+.lp-aud-list {
+  margin: 0;
+  padding-left: 1rem;
+  font-size: 0.82rem;
+  color: #cbd5e1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.lp-aud-subnote {
+  margin: 0.75rem 0 0;
+  font-size: 0.84rem;
+  color: #94a3b8;
+}
+
+.lp-aud-inst-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+}
+
+.lp-aud-inst-card strong {
+  display: block;
+  font-size: 0.88rem;
+}
+
+.lp-aud-inst-card span {
+  font-size: 0.78rem;
+  color: #94a3b8;
+}
+
+.lp-aud-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.84rem;
+  color: #cbd5e1;
+  margin-bottom: 0.75rem;
+}
+
+.lp-aud-cand-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+/* ============================================================================
+   Phase 9: Scrollspy Active Link & Strengthened Final CTA Spotlight
+   ============================================================================ */
+
+.lp-nav-link {
+  position: relative;
+}
+
+.lp-nav-link.is-current {
+  opacity: 1;
+}
+
+.lp-nav-link.is-current::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: -4px;
+  border-bottom: 2px solid #818cf8;
+}
+
+.lp-band-cta {
+  overflow: hidden;
+}
+
+.lp-cta-spotlight {
+  position: absolute;
+  left: 22%;
+  top: 12%;
+  width: 520px;
+  height: 360px;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(99, 102, 241, 0.26) 0%,
+    rgba(59, 130, 246, 0.1) 45%,
+    transparent 74%
+  );
+  filter: blur(44px);
+  pointer-events: none;
+}
+
+.lp-final-laptop-wrap {
+  position: relative;
+}
+
+.lp-final-floor-glow {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  width: 340px;
+  height: 32px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(129, 140, 248, 0.24), transparent 74%);
+  pointer-events: none;
+}
+
+/* ============================================================================
+   Responsive Refinements & Reduced Motion Discipline
+   ============================================================================ */
+
+@media (max-width: 1099px) {
+  .lp-orbit-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .lp-bento-player,
+  .lp-bento-checkpoint,
+  .lp-bento-milestones {
+    grid-column: span 12;
+  }
+
+  .lp-ai-pipeline-grid,
+  .lp-passport-constellation {
+    grid-template-columns: 1fr;
+  }
+
+  .lp-passport-wires {
+    display: none;
+  }
+}
+
+@media (max-width: 699px) {
+  .lp-orbit-layout {
+    display: none;
+  }
+
+  .lp-orbit-mobile-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  .lp-orbit-mobile-core {
+    padding: 0.85rem 1rem;
+    border-radius: var(--radius-lg);
+    background: linear-gradient(135deg, #4f46e5, #2563eb);
+    color: #ffffff;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-weight: 700;
+    font-size: 0.9rem;
+  }
+
+  .lp-orbit-mobile-core small {
+    font-weight: 500;
+    opacity: 0.88;
+  }
+
+  .lp-orbit-mobile-item {
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--color-border);
+    background: var(--color-card);
+    padding: 0.35rem 0.65rem 0.65rem;
+  }
+
+  .lp-orbit-mobile-trigger {
+    width: 100%;
+    min-height: 44px;
+    background: transparent;
+    border: 0;
+    color: inherit;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: 600;
+    font-size: 0.94rem;
+    cursor: pointer;
+  }
+
+  .lp-orbit-mobile-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .lp-audience-tabs {
+    justify-content: flex-start;
+  }
+
+  .lp-aud-layout-progress,
+  .lp-aud-layout-class,
+  .lp-aud-layout-institution {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-sat-panel {
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
+  }
+  .lp-orbit-pulse {
+    display: none;
+  }
+  .lp-ai-svg-line,
+  .lp-wire-line {
+    stroke-dashoffset: 0;
+  }
+  .lp-panel.has-tilt,
+  .lp-btn-magnetic {
+    transform: none !important;
+  }
+}

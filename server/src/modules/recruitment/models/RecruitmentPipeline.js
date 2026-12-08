@@ -69,7 +69,13 @@ const recruitmentPipelineSchema = new mongoose.Schema(
     organizationId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'RecruiterOrganization',
-      required: true,
+      default: null,
+      index: true
+    },
+    ownerInstitutionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Institution',
+      default: null,
       index: true
     },
     opportunityId: {

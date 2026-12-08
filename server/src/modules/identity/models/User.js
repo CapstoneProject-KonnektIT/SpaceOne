@@ -37,6 +37,7 @@ const authProviderSchema = new mongoose.Schema(
     avatarUrl: {
       type: String,
       trim: true,
+      maxlength: [500, 'Avatar URL cannot exceed 500 characters'],
       default: ''
     },
     linkedAt: {
@@ -81,6 +82,13 @@ const userSchema = new mongoose.Schema(
     avatarUrl: {
       type: String,
       trim: true,
+      maxlength: [500, 'Avatar URL cannot exceed 500 characters'],
+      default: ''
+    },
+    avatarStorageKey: {
+      type: String,
+      trim: true,
+      maxlength: [300, 'Avatar storage key cannot exceed 300 characters'],
       default: ''
     },
     bio: {
@@ -88,75 +96,6 @@ const userSchema = new mongoose.Schema(
       trim: true,
       maxlength: [500, 'Bio cannot exceed 500 characters'],
       default: ''
-    },
-    careerProfile: {
-      headline: { type: String, trim: true, maxlength: 160, default: '' },
-      location: { type: String, trim: true, maxlength: 120, default: '' },
-      phone: { type: String, trim: true, maxlength: 40, default: '' },
-      graduationYear: { type: Number, min: 1980, max: 2040, default: null },
-      experienceYears: { type: Number, min: 0, max: 60, default: 0 },
-      skills: { type: [String], default: [] },
-      education: {
-        type: [
-          {
-            institution: { type: String, trim: true, maxlength: 160, default: '' },
-            degree: { type: String, trim: true, maxlength: 120, default: '' },
-            fieldOfStudy: { type: String, trim: true, maxlength: 120, default: '' },
-            startYear: { type: Number, min: 1980, max: 2040, default: null },
-            endYear: { type: Number, min: 1980, max: 2040, default: null },
-            grade: { type: String, trim: true, maxlength: 40, default: '' }
-          }
-        ],
-        default: []
-      },
-      experience: {
-        type: [
-          {
-            title: { type: String, trim: true, maxlength: 140, default: '' },
-            organization: { type: String, trim: true, maxlength: 140, default: '' },
-            location: { type: String, trim: true, maxlength: 120, default: '' },
-            startDate: { type: String, trim: true, maxlength: 30, default: '' },
-            endDate: { type: String, trim: true, maxlength: 30, default: '' },
-            current: { type: Boolean, default: false },
-            description: { type: String, trim: true, maxlength: 1000, default: '' }
-          }
-        ],
-        default: []
-      },
-      projects: {
-        type: [
-          {
-            title: { type: String, trim: true, maxlength: 140, default: '' },
-            description: { type: String, trim: true, maxlength: 1200, default: '' },
-            techStack: { type: [String], default: [] },
-            repoUrl: { type: String, trim: true, maxlength: 500, default: '' },
-            liveUrl: { type: String, trim: true, maxlength: 500, default: '' }
-          }
-        ],
-        default: []
-      },
-      achievements: {
-        type: [
-          {
-            title: { type: String, trim: true, maxlength: 160, default: '' },
-            issuer: { type: String, trim: true, maxlength: 140, default: '' },
-            date: { type: String, trim: true, maxlength: 40, default: '' },
-            description: { type: String, trim: true, maxlength: 600, default: '' }
-          }
-        ],
-        default: []
-      },
-      certifications: {
-        type: [
-          {
-            title: { type: String, trim: true, maxlength: 160, default: '' },
-            issuer: { type: String, trim: true, maxlength: 140, default: '' },
-            issueDate: { type: String, trim: true, maxlength: 40, default: '' },
-            credentialUrl: { type: String, trim: true, maxlength: 500, default: '' }
-          }
-        ],
-        default: []
-      }
     },
     platformRole: {
       type: String,
@@ -169,6 +108,18 @@ const userSchema = new mongoose.Schema(
     grantedPermissions: {
       type: [String],
       default: []
+    },
+    revokedPermissions: {
+      type: [String],
+      default: []
+    },
+    permissionMode: {
+      type: String,
+      enum: {
+        values: ['ROLE_DEFAULT', 'CUSTOM_ONLY'],
+        message: 'Invalid permission mode: {VALUE}'
+      },
+      default: 'ROLE_DEFAULT'
     },
     status: {
       type: String,
@@ -284,6 +235,16 @@ const userSchema = new mongoose.Schema(
           )
         ],
         default: []
+      },
+      resume: {
+        resumeId: { type: String, trim: true, maxlength: 120, default: '' },
+        fileName: { type: String, trim: true, maxlength: 180, default: '' },
+        mimeType: { type: String, trim: true, maxlength: 100, default: '' },
+        url: { type: String, trim: true, maxlength: 500, default: '' },
+        storageKey: { type: String, trim: true, maxlength: 300, default: '' },
+        storageProvider: { type: String, trim: true, maxlength: 40, default: 'local' },
+        sizeBytes: { type: Number, min: 0, max: 4194304, default: 0 },
+        uploadedAt: { type: Date, default: null }
       }
     }
   },

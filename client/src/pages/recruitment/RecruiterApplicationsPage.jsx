@@ -8,14 +8,38 @@ import EmptyState from '../../components/ui/EmptyState';
 import StatusBadge from '../../components/ui/StatusBadge';
 import { formatDate, formatStatusLabel } from '../../utils/formatters';
 
-const STATUS_ACTIONS = ['UNDER_REVIEW', 'SHORTLISTED', 'INTERVIEW', 'SELECTED', 'REJECTED'];
+const STATUS_ACTIONS = [
+  'UNDER_REVIEW',
+  'SHORTLISTED',
+  'ASSESSMENT',
+  'INTERVIEW',
+  'INTERVIEW_SCHEDULED',
+  'SELECTED',
+  'REJECTED'
+];
 
 const RecruiterApplicationsPage = () => {
-  const { activeRecruiterOrgId } = useAuth();
+  const { activeRecruiterOrgId, activeInstitutionId } = useAuth();
   const [applications, setApplications] = useState([]);
   const [opportunities, setOpportunities] = useState([]);
   const [filters, setFilters] = useState({ opportunityId: '', status: '', q: '' });
   const [selectedApp, setSelectedApp] = useState(null);
+  const [appAssessments, setAppAssessments] = useState(null);
+  const [privateNoteInput, setPrivateNoteInput] = useState('');
+  const [savingNote, setSavingNote] = useState(false);
+  const [ivForm, setIvForm] = useState({
+    roundName: 'Technical Round 1',
+    scheduledAt: '',
+    durationMinutes: 45,
+    mode: 'VIDEO',
+    meetingLink: '',
+    location: '',
+    interviewersText: '',
+    notes: ''
+  });
+  const [rescheduleTargetId, setRescheduleTargetId] = useState('');
+  const [rescheduleAt, setRescheduleAt] = useState('');
+  const [ivBusy, setIvBusy] = useState(false);
   const [statusUpdate, setStatusUpdate] = useState({
     status: 'UNDER_REVIEW',
     note: '',
@@ -49,6 +73,9 @@ const RecruiterApplicationsPage = () => {
           recruiterAPI.listOpportunities({ limit: 50 })
         ]);
         if (!active) return;
+        setSelectedApp(null);
+        setAppAssessments(null);
+        setError('');
         if (appRes.success) setApplications(appRes.data?.applications || []);
         if (oppRes.success) setOpportunities(oppRes.data?.opportunities || []);
       } catch (err) {
@@ -60,10 +87,22 @@ const RecruiterApplicationsPage = () => {
     return () => {
       active = false;
     };
-  }, [activeRecruiterOrgId]);
+  }, [activeRecruiterOrgId, activeInstitutionId]);
 
-  const handleOpenUpdate = (app) => {
+  const handleOpenUpdate = async (app) => {
     setSelectedApp(app);
+    setAppAssessments(null);
+    setRescheduleTargetId('');
+    setIvForm({
+      roundName: `Interview Round ${(app.interviews?.length || 0) + 1}`,
+      scheduledAt: '',
+      durationMinutes: 45,
+      mode: 'VIDEO',
+      meetingLink: '',
+      location: '',
+      interviewersText: '',
+      notes: ''
+    });
     setStatusUpdate({
       status: app.status === 'SUBMITTED' ? 'UNDER_REVIEW' : app.status,
       note: '',
@@ -73,6 +112,125 @@ const RecruiterApplicationsPage = () => {
       mode: app.interviewDetails?.mode || 'VIDEO',
       meetingLink: app.interviewDetails?.meetingLink || ''
     });
+    try {
+      const res = await recruiterAPI.getApplicationAssessments(app.id);
+      if (res?.success) setAppAssessments(res.data || null);
+    } catch {
+      setAppAssessments(null);
+    }
+  };
+
+  const syncUpdatedApplication = (updatedApp) => {
+    if (!updatedApp) return;
+    const normalizedId = String(updatedApp._id || updatedApp.id);
+    setSelectedApp((prev) =>
+      prev && String(prev.id) === normalizedId
+        ? {
+            ...prev,
+            status: updatedApp.status,
+            interviewDetails: updatedApp.interviewDetails,
+            interviews: updatedApp.interviews || []
+          }
+        : prev
+    );
+    setApplications((prev) =>
+      prev.map((a) =>
+        String(a.id) === normalizedId
+          ? {
+              ...a,
+              status: updatedApp.status,
+              interviewDetails: updatedApp.interviewDetails,
+              interviews: updatedApp.interviews || []
+            }
+          : a
+      )
+    );
+  };
+
+  const handleScheduleInterviewRound = async (e) => {
+    e.preventDefault();
+    if (!selectedApp || !ivForm.scheduledAt) return;
+    setIvBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const interviewers = ivForm.interviewersText
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const res = await recruiterAPI.scheduleInterview(selectedApp.id, {
+        roundName: ivForm.roundName,
+        scheduledAt: ivForm.scheduledAt,
+        durationMinutes: Number(ivForm.durationMinutes) || 45,
+        mode: ivForm.mode,
+        meetingLink: ivForm.meetingLink,
+        location: ivForm.location,
+        interviewers,
+        notes: ivForm.notes
+      });
+      syncUpdatedApplication(res.data?.application);
+      setNotice('Interview round scheduled and candidate notified.');
+      setIvForm((p) => ({
+        ...p,
+        roundName: `Interview Round ${(res.data?.application?.interviews?.length || 0) + 1}`,
+        scheduledAt: '',
+        meetingLink: '',
+        notes: ''
+      }));
+    } catch (err) {
+      setError(err.message || 'Unable to schedule interview round.');
+    } finally {
+      setIvBusy(false);
+    }
+  };
+
+  const handleRescheduleRound = async (interviewId) => {
+    if (!selectedApp || !rescheduleAt) return;
+    setIvBusy(true);
+    setError('');
+    try {
+      const res = await recruiterAPI.rescheduleInterview(selectedApp.id, interviewId, {
+        scheduledAt: rescheduleAt
+      });
+      syncUpdatedApplication(res.data?.application);
+      setRescheduleTargetId('');
+      setRescheduleAt('');
+      setNotice('Interview rescheduled and candidate notified.');
+    } catch (err) {
+      setError(err.message || 'Unable to reschedule interview.');
+    } finally {
+      setIvBusy(false);
+    }
+  };
+
+  const handleCancelRound = async (interviewId) => {
+    if (!selectedApp) return;
+    setIvBusy(true);
+    setError('');
+    try {
+      const res = await recruiterAPI.cancelInterview(selectedApp.id, interviewId, 'Cancelled by team');
+      syncUpdatedApplication(res.data?.application);
+      setNotice('Interview round cancelled and candidate notified.');
+    } catch (err) {
+      setError(err.message || 'Unable to cancel interview round.');
+    } finally {
+      setIvBusy(false);
+    }
+  };
+
+  const handleCompleteRound = async (interviewId) => {
+    if (!selectedApp) return;
+    setIvBusy(true);
+    setError('');
+    try {
+      const res = await recruiterAPI.completeInterview(selectedApp.id, interviewId, '');
+      syncUpdatedApplication(res.data?.application);
+      setNotice('Interview round marked completed.');
+    } catch (err) {
+      setError(err.message || 'Unable to update interview round.');
+    } finally {
+      setIvBusy(false);
+    }
   };
 
   const handleApplyStatus = async (e) => {
@@ -85,7 +243,10 @@ const RecruiterApplicationsPage = () => {
         status: statusUpdate.status,
         note: statusUpdate.note
       };
-      if (statusUpdate.status === 'INTERVIEW' || statusUpdate.scheduledAt) {
+      if (
+        ['INTERVIEW', 'INTERVIEW_SCHEDULED'].includes(statusUpdate.status) ||
+        statusUpdate.scheduledAt
+      ) {
         body.interviewDetails = {
           scheduledAt: statusUpdate.scheduledAt || null,
           mode: statusUpdate.mode,
@@ -98,6 +259,28 @@ const RecruiterApplicationsPage = () => {
       await loadData(filters);
     } catch (err) {
       setError(err.message || 'Unable to update application status.');
+    }
+  };
+
+  const handleAddPrivateNote = async (e) => {
+    e.preventDefault();
+    if (!selectedApp || !privateNoteInput.trim()) return;
+    setSavingNote(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await recruiterAPI.addApplicationNote(selectedApp.id, privateNoteInput.trim());
+      const nextNotes = res?.data?.privateNotes || [];
+      setSelectedApp((prev) => (prev ? { ...prev, privateNotes: nextNotes } : prev));
+      setApplications((prev) =>
+        prev.map((a) => (a.id === selectedApp.id ? { ...a, privateNotes: nextNotes } : a))
+      );
+      setPrivateNoteInput('');
+      setNotice('Internal recruiter note saved (hidden from candidate).');
+    } catch (err) {
+      setError(err.message || 'Unable to save internal recruiter note.');
+    } finally {
+      setSavingNote(false);
     }
   };
 
@@ -154,9 +337,12 @@ const RecruiterApplicationsPage = () => {
         >
           <option value="">All Statuses</option>
           <option value="SUBMITTED">Submitted</option>
+          <option value="APPLIED">Applied</option>
           <option value="UNDER_REVIEW">Under Review</option>
           <option value="SHORTLISTED">Shortlisted</option>
+          <option value="ASSESSMENT">Assessment</option>
           <option value="INTERVIEW">Interview</option>
+          <option value="INTERVIEW_SCHEDULED">Interview Scheduled</option>
           <option value="SELECTED">Selected</option>
           <option value="REJECTED">Rejected</option>
           <option value="WITHDRAWN">Withdrawn</option>
@@ -213,7 +399,7 @@ const RecruiterApplicationsPage = () => {
               </div>
             </div>
 
-            {statusUpdate.status === 'INTERVIEW' && (
+            {['INTERVIEW', 'INTERVIEW_SCHEDULED'].includes(statusUpdate.status) && (
               <div className="rec-grid-3">
                 <div className="form-group">
                   <label><Calendar size={13} /> Interview Date &amp; Time</label>
@@ -252,6 +438,224 @@ const RecruiterApplicationsPage = () => {
               </button>
             </div>
           </form>
+
+          <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--color-border-subtle)' }}>
+            <h3 style={{ margin: '0 0 0.6rem', fontSize: '0.94rem' }}>
+              Structured Interview Rounds ({(selectedApp.interviews || []).length})
+            </h3>
+            {(selectedApp.interviews || []).length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '0.85rem' }}>
+                {selectedApp.interviews.map((iv) => (
+                  <div
+                    key={iv._id || iv.roundNumber}
+                    style={{
+                      padding: '0.65rem 0.8rem',
+                      borderRadius: 8,
+                      border: '1px solid var(--color-border-subtle)',
+                      background: 'var(--color-surface-subtle)',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '0.6rem',
+                      flexWrap: 'wrap'
+                    }}
+                  >
+                    <div style={{ fontSize: '0.84rem' }}>
+                      <div>
+                        <strong>Round {iv.roundNumber}: {iv.roundName}</strong>{' '}
+                        <StatusBadge status={iv.status} label={formatStatusLabel(iv.status)} />
+                      </div>
+                      <div style={{ color: 'var(--color-text-secondary)', marginTop: '0.2rem' }}>
+                        {iv.scheduledAt ? new Date(iv.scheduledAt).toLocaleString() : 'TBD'} ·{' '}
+                        {formatStatusLabel(iv.mode || 'VIDEO')} ({iv.durationMinutes || 45}m)
+                        {iv.meetingLink && (
+                          <>
+                            {' · '}
+                            <a href={iv.meetingLink} target="_blank" rel="noopener noreferrer">
+                              Join Link
+                            </a>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    {['SCHEDULED', 'RESCHEDULED'].includes(iv.status) && (
+                      <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                        {rescheduleTargetId === iv._id ? (
+                          <>
+                            <input
+                              type="datetime-local"
+                              className="adm-input"
+                              value={rescheduleAt}
+                              onChange={(e) => setRescheduleAt(e.target.value)}
+                            />
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              disabled={ivBusy || !rescheduleAt}
+                              onClick={() => handleRescheduleRound(iv._id)}
+                            >
+                              Confirm
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => setRescheduleTargetId('')}
+                            >
+                              Cancel
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => {
+                                setRescheduleTargetId(iv._id);
+                                setRescheduleAt(iv.scheduledAt ? String(iv.scheduledAt).slice(0, 16) : '');
+                              }}
+                            >
+                              Reschedule
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              disabled={ivBusy}
+                              onClick={() => handleCompleteRound(iv._id)}
+                            >
+                              Complete
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              disabled={ivBusy}
+                              onClick={() => handleCancelRound(iv._id)}
+                            >
+                              Cancel Round
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <form onSubmit={handleScheduleInterviewRound} style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+              <div className="rec-grid-3">
+                <input
+                  className="adm-input"
+                  placeholder="Round name (e.g. Technical Round 1)"
+                  value={ivForm.roundName}
+                  onChange={(e) => setIvForm((p) => ({ ...p, roundName: e.target.value }))}
+                  required
+                />
+                <input
+                  type="datetime-local"
+                  className="adm-input"
+                  value={ivForm.scheduledAt}
+                  onChange={(e) => setIvForm((p) => ({ ...p, scheduledAt: e.target.value }))}
+                  required
+                />
+                <select
+                  className="adm-select"
+                  value={ivForm.mode}
+                  onChange={(e) => setIvForm((p) => ({ ...p, mode: e.target.value }))}
+                >
+                  <option value="VIDEO">Video</option>
+                  <option value="PHONE">Phone</option>
+                  <option value="IN_PERSON">In Person</option>
+                  <option value="OTHER">Other</option>
+                </select>
+              </div>
+              <div className="rec-grid-3">
+                <input
+                  className="adm-input"
+                  placeholder="Meeting URL (https://...)"
+                  value={ivForm.meetingLink}
+                  onChange={(e) => setIvForm((p) => ({ ...p, meetingLink: e.target.value }))}
+                />
+                <input
+                  className="adm-input"
+                  placeholder="Interviewers (comma-separated)"
+                  value={ivForm.interviewersText}
+                  onChange={(e) => setIvForm((p) => ({ ...p, interviewersText: e.target.value }))}
+                />
+                <button type="submit" className="btn btn-primary btn-sm" disabled={ivBusy}>
+                  <Calendar size={14} /> {ivBusy ? 'Scheduling...' : 'Schedule Interview Round'}
+                </button>
+              </div>
+            </form>
+          </div>
+
+          {appAssessments &&
+            ((appAssessments.exams || []).length > 0 || (appAssessments.codingProblems || []).length > 0) && (
+              <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--color-border-subtle)' }}>
+                <h3 style={{ margin: '0 0 0.5rem', fontSize: '0.94rem' }}>
+                  Linked Recruitment Assessments &amp; Results
+                </h3>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', fontSize: '0.84rem' }}>
+                  {(appAssessments.exams || []).map((ex) => (
+                    <div key={ex.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span>Exam: <strong>{ex.title}</strong></span>
+                      <span>
+                        {ex.completed
+                          ? `${ex.percentage}% (${ex.passed ? 'Passed' : 'Below Threshold'})`
+                          : 'Not Attempted Yet'}
+                      </span>
+                    </div>
+                  ))}
+                  {(appAssessments.codingProblems || []).map((prob) => (
+                    <div key={prob.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span>Coding Challenge: <strong>{prob.title}</strong> ({prob.difficulty})</span>
+                      <span>
+                        {prob.solved
+                          ? `Solved (${prob.submissionCount} submissions)`
+                          : `${prob.submissionCount} attempts (${prob.bestVerdict || 'Not Attempted'})`}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+          <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--color-border-subtle)' }}>
+            <h3 style={{ margin: '0 0 0.5rem', fontSize: '0.92rem' }}>
+              Private Employer Notes (Internal Only — Never Shared With Candidate)
+            </h3>
+            {(selectedApp.privateNotes || []).length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginBottom: '0.75rem' }}>
+                {selectedApp.privateNotes.map((pn, idx) => (
+                  <div
+                    key={pn._id || idx}
+                    style={{
+                      padding: '0.55rem 0.75rem',
+                      borderRadius: 8,
+                      background: 'var(--color-surface-subtle)',
+                      fontSize: '0.84rem'
+                    }}
+                  >
+                    <div>{pn.note}</div>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--color-text-muted)', marginTop: '0.2rem' }}>
+                      {pn.authorId?.name || 'Team Member'} &bull; {formatDate(pn.createdAt)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <form onSubmit={handleAddPrivateNote} style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap' }}>
+              <input
+                className="adm-input"
+                style={{ flex: 1, minWidth: '220px' }}
+                placeholder="Add internal review note..."
+                value={privateNoteInput}
+                onChange={(e) => setPrivateNoteInput(e.target.value)}
+              />
+              <button type="submit" className="btn btn-secondary btn-sm" disabled={savingNote}>
+                {savingNote ? 'Saving...' : 'Add Private Note'}
+              </button>
+            </form>
+          </div>
         </div>
       )}
 

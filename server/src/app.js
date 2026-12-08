@@ -15,6 +15,9 @@ const {
   adminRouter: adminRecruitmentRouter
 } = require('./modules/recruitment');
 const { router: aiRouter } = require('./modules/ai');
+const { router: integrationsRouter } = require('./modules/integrations');
+const { router: communityRouter } = require('./modules/community');
+const { router: hackathonRouter } = require('./modules/hackathons');
 require('./modules/rbac/auditService');
 const adminRoutes = require('./modules/rbac/routes/adminRoutes');
 
@@ -76,6 +79,12 @@ app.use(
   })
 );
 app.use(cookieParser());
+app.use('/api/v1/recruitment/resumes/upload', express.json({ limit: '6mb' }));
+app.use('/api/recruitment/resumes/upload', express.json({ limit: '6mb' }));
+app.use('/api/v1/users/me/avatar', express.json({ limit: '4mb' }));
+app.use('/api/users/me/avatar', express.json({ limit: '4mb' }));
+app.use('/api/v1/tenant-documents/upload', express.json({ limit: '6mb' }));
+app.use('/api/tenant-documents/upload', express.json({ limit: '6mb' }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -105,6 +114,9 @@ app.use('/api/v1/notifications', notificationRouter);
 app.use('/api/v1/coding', codingRouter);
 app.use('/api/v1/recruitment', recruitmentRouter);
 app.use('/api/v1/ai', aiRouter);
+app.use('/api/v1/integrations', integrationsRouter);
+app.use('/api/v1/community', communityRouter);
+app.use('/api/v1/hackathons', hackathonRouter);
 app.use('/api/v1', learningRouter);
 app.use('/api/v1/tenants', tenantRoutes);
 app.use('/api/v1/memberships', userTenantRoutes);
@@ -125,6 +137,9 @@ app.use('/api/notifications', notificationRouter);
 app.use('/api/coding', codingRouter);
 app.use('/api/recruitment', recruitmentRouter);
 app.use('/api/ai', aiRouter);
+app.use('/api/integrations', integrationsRouter);
+app.use('/api/community', communityRouter);
+app.use('/api/hackathons', hackathonRouter);
 app.use('/api', learningRouter);
 app.use('/api/tenants', tenantRoutes);
 app.use('/api/memberships', userTenantRoutes);

@@ -135,6 +135,25 @@ router.get(
   adminController.getUserDetail
 );
 
+router.get(
+  '/users/:userId/permissions',
+  authenticate,
+  validateObjectId('userId'),
+  requirePlatformRole('PLATFORM_SUPER_ADMIN'),
+  requirePermission('users:manage_permissions'),
+  adminController.getUserPermissions
+);
+
+router.put(
+  '/users/:userId/permissions',
+  authenticate,
+  adminMutationLimiter,
+  validateObjectId('userId'),
+  requirePlatformRole('PLATFORM_SUPER_ADMIN'),
+  requirePermission('users:manage_permissions'),
+  adminController.updateUserPermissions
+);
+
 router.patch(
   '/users/:userId',
   authenticate,
@@ -235,6 +254,63 @@ router.get(
   adminController.listInstitutions
 );
 
+router.get(
+  '/organization-applications',
+  authenticate,
+  requirePlatformRole(...PLATFORM_STAFF),
+  requirePermission('institutions:read'),
+  adminController.listOrganizationApplications
+);
+
+router.get(
+  '/organization-applications/:applicationId',
+  authenticate,
+  validateObjectId('applicationId'),
+  requirePlatformRole(...PLATFORM_STAFF),
+  requirePermission('institutions:read'),
+  adminController.getOrganizationApplicationDetail
+);
+
+router.patch(
+  '/organization-applications/:applicationId/review',
+  authenticate,
+  adminMutationLimiter,
+  validateObjectId('applicationId'),
+  requirePlatformRole(...PLATFORM_ADMINS),
+  requirePermission('institutions:review_applications'),
+  adminController.reviewOrganizationApplication
+);
+
+router.post(
+  '/organization-applications/:applicationId/approve',
+  authenticate,
+  adminMutationLimiter,
+  validateObjectId('applicationId'),
+  requirePlatformRole(...PLATFORM_ADMINS),
+  requirePermission('institutions:approve'),
+  adminController.approveOrganizationApplication
+);
+
+router.post(
+  '/organization-applications/:applicationId/reject',
+  authenticate,
+  adminMutationLimiter,
+  validateObjectId('applicationId'),
+  requirePlatformRole(...PLATFORM_ADMINS),
+  requirePermission('institutions:review_applications'),
+  adminController.rejectOrganizationApplication
+);
+
+router.post(
+  '/organization-applications/:applicationId/request-info',
+  authenticate,
+  adminMutationLimiter,
+  validateObjectId('applicationId'),
+  requirePlatformRole(...PLATFORM_ADMINS),
+  requirePermission('institutions:review_applications'),
+  adminController.requestOrgApplicationInfo
+);
+
 router.post(
   '/institutions',
   authenticate,
@@ -292,12 +368,22 @@ router.post(
   adminController.activateInstitution
 );
 
+router.post(
+  '/institutions/:institutionId/reactivate',
+  authenticate,
+  adminMutationLimiter,
+  validateObjectId('institutionId'),
+  requirePlatformRole(...PLATFORM_ADMINS),
+  requirePermission('institutions:suspend'),
+  adminController.activateInstitution
+);
+
 router.delete(
   '/institutions/:institutionId',
   authenticate,
   adminMutationLimiter,
   validateObjectId('institutionId'),
-  requirePlatformRole('PLATFORM_SUPER_ADMIN'),
+  requirePlatformRole(...PLATFORM_ADMINS),
   requirePermission('institutions:delete'),
   adminController.deleteInstitution
 );
@@ -347,6 +433,71 @@ router.delete(
   requireInstitutionRole('INSTITUTION_ADMIN'),
   requirePermission('institutions:manage_members'),
   adminController.removeInstitutionMember
+);
+
+router.post(
+  '/institutions/:institutionId/members/:membershipId/resend-invite',
+  authenticate,
+  adminMutationLimiter,
+  validateObjectId('institutionId', 'membershipId'),
+  requireInstitutionRole('INSTITUTION_ADMIN'),
+  requirePermission('institutions:manage_members'),
+  adminController.resendInstitutionInvitation
+);
+
+router.post(
+  '/institutions/:institutionId/members/:membershipId/revoke-invite',
+  authenticate,
+  adminMutationLimiter,
+  validateObjectId('institutionId', 'membershipId'),
+  requireInstitutionRole('INSTITUTION_ADMIN'),
+  requirePermission('institutions:manage_members'),
+  adminController.revokeInstitutionInvitation
+);
+
+router.get(
+  '/institutions/:institutionId/departments',
+  authenticate,
+  validateObjectId('institutionId'),
+  requireRole(
+    ...PLATFORM_STAFF,
+    'INSTITUTION_ADMIN',
+    'INSTITUTION_TEACHER',
+    'INSTITUTION_MODERATOR',
+    'PLACEMENT_HEAD',
+    { requireExplicitScope: true }
+  ),
+  adminController.listInstitutionDepartments
+);
+
+router.post(
+  '/institutions/:institutionId/departments',
+  authenticate,
+  adminMutationLimiter,
+  validateObjectId('institutionId'),
+  requireInstitutionRole('INSTITUTION_ADMIN'),
+  requirePermission('institutions:update'),
+  adminController.createInstitutionDepartment
+);
+
+router.patch(
+  '/institutions/:institutionId/departments/:departmentId',
+  authenticate,
+  adminMutationLimiter,
+  validateObjectId('institutionId', 'departmentId'),
+  requireInstitutionRole('INSTITUTION_ADMIN'),
+  requirePermission('institutions:update'),
+  adminController.updateInstitutionDepartment
+);
+
+router.delete(
+  '/institutions/:institutionId/departments/:departmentId',
+  authenticate,
+  adminMutationLimiter,
+  validateObjectId('institutionId', 'departmentId'),
+  requireInstitutionRole('INSTITUTION_ADMIN'),
+  requirePermission('institutions:update'),
+  adminController.archiveInstitutionDepartment
 );
 
 router.get(
@@ -552,6 +703,46 @@ router.patch(
   requirePlatformRole('PLATFORM_SUPER_ADMIN'),
   requirePermission('platform:manage_settings'),
   adminController.updatePlatformSettings
+);
+
+// ============================================================================
+// Super Admin Global Data Management
+// ============================================================================
+
+router.get(
+  '/data/summary',
+  authenticate,
+  requirePlatformRole('PLATFORM_SUPER_ADMIN'),
+  requirePermission('platform:global_data_read'),
+  adminController.getGlobalDataSummary
+);
+
+router.get(
+  '/data/:domain',
+  authenticate,
+  requirePlatformRole('PLATFORM_SUPER_ADMIN'),
+  requirePermission('platform:global_data_read'),
+  adminController.listGlobalDomainRecords
+);
+
+router.patch(
+  '/data/:domain/:recordId/status',
+  authenticate,
+  adminMutationLimiter,
+  validateObjectId('recordId'),
+  requirePlatformRole('PLATFORM_SUPER_ADMIN'),
+  requirePermission('platform:global_data_manage'),
+  adminController.updateGlobalDomainRecordStatus
+);
+
+router.delete(
+  '/data/:domain/:recordId',
+  authenticate,
+  adminMutationLimiter,
+  validateObjectId('recordId'),
+  requirePlatformRole('PLATFORM_SUPER_ADMIN'),
+  requirePermission('platform:global_data_manage'),
+  adminController.softDeleteGlobalDomainRecord
 );
 
 module.exports = router;

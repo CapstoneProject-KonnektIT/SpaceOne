@@ -15,10 +15,10 @@ import {
   AdminConfirmModal,
   AdminSkeleton,
   AdminStatCard,
-  AdminToast,
-  formatDateTime,
-  statusBadgeClass
+  AdminToast
 } from '../../components/admin/AdminUI';
+import { formatDateTime, statusBadgeClass } from '../../utils/adminFormatters';
+import UserAvatar from '../../components/ui/UserAvatar';
 
 const AdminUserDetailPage = () => {
   const { userId } = useParams();
@@ -33,12 +33,18 @@ const AdminUserDetailPage = () => {
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
 
-  const [editProfile, setEditProfile] = useState({ name: '', bio: '', avatarUrl: '' });
+  const [editProfile, setEditProfile] = useState({ name: '', bio: '' });
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [roleTarget, setRoleTarget] = useState('USER');
   const [instForm, setInstForm] = useState({ institutionId: '', role: 'STUDENT' });
   const [activeTab, setActiveTab] = useState('overview');
+  const [permData, setPermData] = useState(null);
+  const [permMode, setPermMode] = useState('ROLE_DEFAULT');
+  const [permGranted, setPermGranted] = useState([]);
+  const [permRevoked, setPermRevoked] = useState([]);
+  const [permReason, setPermReason] = useState('');
+  const [savingPerms, setSavingPerms] = useState(false);
   const [modalState, setModalState] = useState({ open: false });
   const [modalBusy, setModalBusy] = useState(false);
 
@@ -50,30 +56,44 @@ const AdminUserDetailPage = () => {
   const loadUser = useCallback(async () => {
     setLoading(true);
     try {
-      const [userRes, sessRes, instRes] = await Promise.all([
+      const [userRes, sessRes, instRes, permRes] = await Promise.all([
         adminAPI.getUserDetail(userId),
         adminAPI.listUserSessions(userId).catch(() => ({ data: { sessions: [] } })),
-        adminAPI.listInstitutions({ limit: 100 }).catch(() => ({ data: { institutions: [] } }))
+        adminAPI.listInstitutions({ limit: 100 }).catch(() => ({ data: { institutions: [] } })),
+        isPlatformSuperAdmin
+          ? adminAPI.getUserPermissions(userId).catch(() => ({ data: null }))
+          : Promise.resolve({ data: null })
       ]);
       const data = userRes.data;
       setDetail(data);
       setEditProfile({
         name: data.user.name || '',
-        bio: data.user.bio || '',
-        avatarUrl: data.user.avatarUrl || ''
+        bio: data.user.bio || ''
       });
       setRoleTarget(data.user.platformRole || 'USER');
       setSessions(sessRes.data?.sessions || []);
       setInstitutions(instRes.data?.institutions || []);
+      if (permRes?.data) {
+        setPermData(permRes.data);
+        setPermMode(permRes.data.permissionMode || 'ROLE_DEFAULT');
+        setPermGranted(permRes.data.grantedPermissions || []);
+        setPermRevoked(permRes.data.revokedPermissions || []);
+      }
     } catch (err) {
       setToast({ type: 'error', text: err.message || 'Failed to load user details' });
     } finally {
       setLoading(false);
     }
-  }, [userId]);
+  }, [userId, isPlatformSuperAdmin]);
 
   useEffect(() => {
-    loadUser();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadUser();
+    });
+    return () => {
+      active = false;
+    };
   }, [loadUser]);
 
   const handleSaveProfile = async (e) => {
@@ -140,12 +160,15 @@ const AdminUserDetailPage = () => {
   return (
     <div>
       <div className="adm-page-header">
-        <div>
-          <Link to="/admin/users" style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>
-            ← Back to Users
-          </Link>
-          <h1 className="adm-page-title" style={{ marginTop: '0.25rem' }}>{target.name}</h1>
-          <p className="adm-page-sub">{target.email}</p>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+          <UserAvatar user={target} size={46} />
+          <div>
+            <Link to="/admin/users" style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>
+              ← Back to Users
+            </Link>
+            <h1 className="adm-page-title" style={{ marginTop: '0.25rem' }}>{target.name}</h1>
+            <p className="adm-page-sub">{target.email}</p>
+          </div>
         </div>
         <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
           <span className="adm-badge adm-badge-accent">{formatRoleLabel(target.canonicalPlatformRole || target.platformRole)}</span>
@@ -169,6 +192,7 @@ const AdminUserDetailPage = () => {
         {[
           { id: 'overview', label: 'Overview & Profile' },
           { id: 'memberships', label: `Memberships & Roles (${detail.memberships?.length || 0})` },
+          ...(isPlatformSuperAdmin ? [{ id: 'permissions', label: 'Granular Permissions' }] : []),
           { id: 'sessions', label: `Sessions (${sessions.length})` },
           { id: 'audit', label: `Audit Events (${detail.recentAuditEvents?.length || 0})` }
         ].map((tab) => (
@@ -213,16 +237,6 @@ const AdminUserDetailPage = () => {
                 value={editProfile.bio}
                 disabled={!canUpdateUser || (isProtectedAdmin && !isPlatformSuperAdmin)}
                 onChange={(e) => setEditProfile((p) => ({ ...p, bio: e.target.value }))}
-              />
-            </label>
-            <label style={{ fontSize: '0.78rem', fontWeight: 600 }}>
-              Avatar URL
-              <input
-                className="adm-input"
-                style={{ width: '100%', marginTop: '0.25rem' }}
-                value={editProfile.avatarUrl}
-                disabled={!canUpdateUser || (isProtectedAdmin && !isPlatformSuperAdmin)}
-                onChange={(e) => setEditProfile((p) => ({ ...p, avatarUrl: e.target.value }))}
               />
             </label>
             {canUpdateUser && (!isProtectedAdmin || isPlatformSuperAdmin) && (
@@ -415,6 +429,7 @@ const AdminUserDetailPage = () => {
               <option value="STUDENT">Student</option>
               <option value="INSTITUTION_MODERATOR">Moderator</option>
               <option value="INSTITUTION_TEACHER">Teacher</option>
+              <option value="PLACEMENT_HEAD">Placement Head</option>
               <option value="INSTITUTION_ADMIN">Institution Admin</option>
             </select>
             <button type="submit" className="adm-btn adm-btn-primary" disabled={!instForm.institutionId}>
@@ -549,6 +564,184 @@ const AdminUserDetailPage = () => {
           </div>
         )}
       </div>
+      )}
+
+      {/* Granular Permission Assignment (Super Admin Only) */}
+      {activeTab === 'permissions' && isPlatformSuperAdmin && (
+        <div className="adm-card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1rem' }}>
+            <div>
+              <h3 className="adm-card-title" style={{ marginBottom: '0.2rem' }}>
+                Granular Permission Matrix
+              </h3>
+              <p className="adm-page-sub" style={{ margin: 0 }}>
+                Customize effective permissions per account via role template overrides or strict custom-only mode.
+              </p>
+            </div>
+            {permData && !permData.isSuperAdminWildcard && !isSelf && (
+              <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center' }}>
+                <select
+                  className="adm-select"
+                  value={permMode}
+                  onChange={(e) => setPermMode(e.target.value)}
+                  aria-label="Permission resolution mode"
+                >
+                  <option value="ROLE_DEFAULT">ROLE_DEFAULT (Template + Overrides)</option>
+                  <option value="CUSTOM_ONLY">CUSTOM_ONLY (Explicit Grants Only)</option>
+                </select>
+              </div>
+            )}
+          </div>
+
+          {!permData ? (
+            <div className="adm-empty">Permission matrix unavailable for this account.</div>
+          ) : permData.isSuperAdminWildcard ? (
+            <div className="adm-empty">
+              Protected PLATFORM_SUPER_ADMIN accounts retain immutable wildcard authority across all modules.
+            </div>
+          ) : (
+            <>
+              {isSelf && (
+                <div className="alert-banner alert-warning" style={{ marginBottom: '0.85rem' }}>
+                  You cannot modify your own permissions. Read-only view active.
+                </div>
+              )}
+
+              {Object.entries(
+                (permData.catalog || []).reduce((acc, entry) => {
+                  const group = entry.module || entry.category || 'General';
+                  if (!acc[group]) acc[group] = [];
+                  acc[group].push(entry);
+                  return acc;
+                }, {})
+              ).map(([groupName, entries]) => (
+                <div key={groupName} style={{ marginBottom: '1rem' }}>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--adm-text-muted)', marginBottom: '0.45rem' }}>
+                    {groupName}
+                  </div>
+                  <div className="adm-grid-2">
+                    {entries.map((entry) => {
+                      const key = entry.key;
+                      const isEscalationLocked =
+                        key === PERMISSIONS.PLATFORM_MANAGE_ADMINS ||
+                        key === PERMISSIONS.USERS_MANAGE_PERMISSIONS;
+                      const inTemplate = (permData.roleTemplatePermissions || []).includes(key);
+                      const isGranted = permGranted.includes(key);
+                      const isRevoked = permRevoked.includes(key);
+                      const isEffective =
+                        permMode === 'CUSTOM_ONLY'
+                          ? isGranted && !isRevoked
+                          : (inTemplate || isGranted) && !isRevoked;
+
+                      const toggleEffective = () => {
+                        if (isSelf || isEscalationLocked) return;
+                        if (isEffective) {
+                          setPermGranted((prev) => prev.filter((p) => p !== key));
+                          if (inTemplate && permMode === 'ROLE_DEFAULT') {
+                            setPermRevoked((prev) => (prev.includes(key) ? prev : [...prev, key]));
+                          }
+                        } else {
+                          setPermRevoked((prev) => prev.filter((p) => p !== key));
+                          if (!inTemplate || permMode === 'CUSTOM_ONLY') {
+                            setPermGranted((prev) => (prev.includes(key) ? prev : [...prev, key]));
+                          }
+                        }
+                      };
+
+                      let stateLabel = 'Inactive';
+                      if (isEscalationLocked) stateLabel = 'Super Admin Only';
+                      else if (isRevoked) stateLabel = 'Revoked';
+                      else if (isGranted) stateLabel = 'Granted';
+                      else if (inTemplate && permMode === 'ROLE_DEFAULT') stateLabel = 'Role Default';
+
+                      return (
+                        <label
+                          key={key}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '0.5rem',
+                            padding: '0.55rem 0.7rem',
+                            border: '1px solid var(--adm-border)',
+                            borderRadius: '8px',
+                            cursor: isSelf || isEscalationLocked ? 'not-allowed' : 'pointer',
+                            opacity: isEscalationLocked ? 0.6 : 1
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem' }}>
+                            <input
+                              type="checkbox"
+                              checked={isEffective && !isEscalationLocked}
+                              disabled={isSelf || isEscalationLocked || savingPerms}
+                              onChange={toggleEffective}
+                              style={{ marginTop: '0.2rem' }}
+                            />
+                            <div>
+                              <div style={{ fontSize: '0.82rem', fontWeight: 600 }}>{entry.label || key}</div>
+                              <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>
+                                <code>{key}</code>
+                              </div>
+                            </div>
+                          </div>
+                          <span
+                            className={`adm-badge ${
+                              isRevoked
+                                ? 'adm-badge-danger'
+                                : isEffective && !isEscalationLocked
+                                  ? 'adm-badge-success'
+                                  : 'adm-badge-default'
+                            }`}
+                          >
+                            {stateLabel}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+
+              {!isSelf && (
+                <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap', marginTop: '0.85rem', paddingTop: '0.85rem', borderTop: '1px solid var(--adm-border)' }}>
+                  <input
+                    className="adm-input"
+                    style={{ flex: '1 1 240px' }}
+                    placeholder="Audit reason for permission change..."
+                    value={permReason}
+                    onChange={(e) => setPermReason(e.target.value)}
+                    disabled={savingPerms}
+                  />
+                  <button
+                    type="button"
+                    className="adm-btn adm-btn-primary"
+                    disabled={savingPerms}
+                    onClick={async () => {
+                      setSavingPerms(true);
+                      try {
+                        await adminAPI.updateUserPermissions(userId, {
+                          permissionMode: permMode,
+                          grantedPermissions: permGranted,
+                          revokedPermissions: permRevoked,
+                          reason: permReason.trim() || 'Super Admin granular permission update'
+                        });
+                        setToast({ type: 'success', text: 'User permissions updated and sessions invalidated.' });
+                        setPermReason('');
+                        await loadUser();
+                      } catch (err) {
+                        setToast({ type: 'error', text: err.message || 'Failed to update permissions' });
+                      } finally {
+                        setSavingPerms(false);
+                      }
+                    }}
+                  >
+                    {savingPerms ? 'Saving...' : 'Save Granular Permissions'}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
       )}
 
       {/* Recent Audit Events */}

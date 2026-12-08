@@ -1,4 +1,5 @@
 const User = require('./models/User');
+const Institution = require('./models/Institution');
 const InstitutionMembership = require('./models/InstitutionMembership');
 const authRoutes = require('./routes/authRoutes');
 const userRoutes = require('./routes/userRoutes');
@@ -46,15 +47,18 @@ const getUserSummaries = async (userIds = []) => {
   return users.map(toSafeUserSummary);
 };
 
-// Check if a user has an active membership in an institution
+// Check if a user has an active membership in an active institution
 const getActiveMembership = async (userId, institutionId) => {
-  const membership = await InstitutionMembership.findOne({
-    userId,
-    institutionId,
-    status: 'ACTIVE'
-  });
+  const [membership, activeInst] = await Promise.all([
+    InstitutionMembership.findOne({
+      userId,
+      institutionId,
+      status: 'ACTIVE'
+    }),
+    Institution.exists({ _id: institutionId, status: 'ACTIVE' })
+  ]);
 
-  if (!membership) return null;
+  if (!membership || !activeInst) return null;
 
   return {
     id: membership._id.toString(),
@@ -97,6 +101,21 @@ const getContactInfo = async (userId) => {
   };
 };
 
+const assertNotLastActiveSuperAdmin = async (targetUser) => {
+  if (!targetUser || !isSuperAdminRole(targetUser.platformRole)) return;
+  const otherActiveSuperAdmins = await User.countDocuments({
+    _id: { $ne: targetUser._id },
+    platformRole: PLATFORM_ROLES.PLATFORM_SUPER_ADMIN,
+    status: 'ACTIVE'
+  });
+  if (otherActiveSuperAdmins === 0) {
+    const err = new Error('Action denied: cannot suspend, deactivate, or demote the last active PLATFORM_SUPER_ADMIN.');
+    err.statusCode = 409;
+    err.code = 'LAST_SUPER_ADMIN_PROTECTED';
+    throw err;
+  }
+};
+
 // Set user account status (e.g. suspension via Module 6 Moderation)
 const setUserStatus = async (userId, status, options = {}) => {
   const allowed = ['ACTIVE', 'SUSPENDED', 'DEACTIVATED'];
@@ -104,10 +123,15 @@ const setUserStatus = async (userId, status, options = {}) => {
     throw new Error(`Invalid status: ${status}. Must be one of ${allowed.join(', ')}`);
   }
 
+  const existing = await User.findById(userId);
+  if (existing && status !== 'ACTIVE') {
+    await assertNotLastActiveSuperAdmin(existing);
+  }
+
   const user = await User.findByIdAndUpdate(
     userId,
     { status },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (status !== 'ACTIVE' && user) {
@@ -197,6 +221,10 @@ const setUserPlatformRole = async ({
     throw err;
   }
 
+  if (isSuperAdminRole(existingTarget.platformRole) && targetCanonical !== PLATFORM_ROLES.PLATFORM_SUPER_ADMIN) {
+    await assertNotLastActiveSuperAdmin(existingTarget);
+  }
+
   const previousRole = existingTarget.platformRole;
   existingTarget.platformRole = newPlatformRole;
   await existingTarget.save();
@@ -235,5 +263,6 @@ module.exports = {
   listMemberships,
   getContactInfo,
   setUserStatus,
-  setUserPlatformRole
+  setUserPlatformRole,
+  assertNotLastActiveSuperAdmin
 };

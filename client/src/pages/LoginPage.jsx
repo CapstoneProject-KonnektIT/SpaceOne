@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Lock, Mail, ArrowRight, AlertCircle } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, ArrowRight, AlertCircle, Building2, CheckCircle2, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { authAPI } from '../services/api';
 import BrandMark from '../components/ui/BrandMark';
 
 const GoogleMark = () => (
@@ -39,14 +40,67 @@ const LoginPage = () => {
   const [needsVerification, setNeedsVerification] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [oauthProvider, setOauthProvider] = useState('');
+  const [showOrgMode, setShowOrgMode] = useState(false);
+  const [orgQuery, setOrgQuery] = useState('');
+  const [orgLookupBusy, setOrgLookupBusy] = useState(false);
+  const [orgLookupError, setOrgLookupError] = useState('');
+  const [resolvedOrg, setResolvedOrg] = useState(null);
 
   const { login, startOAuthLogin } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
-  const returnTo = location.state?.from?.pathname
+  const explicitReturnTo = location.state?.from?.pathname
     ? `${location.state.from.pathname}${location.state.from.search || ''}`
-    : '/dashboard';
+    : null;
+
+  const resolveLandingPath = (payload) => {
+    if (explicitReturnTo) return explicitReturnTo;
+    const userObj = payload?.user || payload;
+    const rbacObj = payload?.rbac;
+    const platformRole = rbacObj?.platformRole || userObj?.platformRole;
+    if (['PLATFORM_SUPER_ADMIN', 'PLATFORM_ADMIN', 'PLATFORM_SUPPORT'].includes(platformRole)) {
+      return '/admin';
+    }
+    const instScopes = rbacObj?.institutionScopes || [];
+    const recScopes = rbacObj?.recruiterScopes || [];
+    if (resolvedOrg || payload?.resolvedOrganization) {
+      const targetOrgId = String(payload?.resolvedOrganization?._id || resolvedOrg?._id || '');
+      const matchingScope = instScopes.find((s) => String(s.institutionId) === targetOrgId);
+      if (matchingScope?.role === 'INSTITUTION_ADMIN') {
+        return '/institution-admin';
+      }
+      return '/dashboard';
+    }
+    if (recScopes.some((s) => ['RECRUITER', 'RECRUITER_ADMIN'].includes(s.role))) {
+      return '/recruiter';
+    }
+    if (instScopes.some((s) => s.role === 'INSTITUTION_ADMIN')) {
+      return '/institution-admin';
+    }
+    return '/dashboard';
+  };
+
+  const handleLookupOrganization = async () => {
+    const query = orgQuery.trim();
+    if (query.length < 2) {
+      setOrgLookupError('Enter your organization code, domain, or institutional email domain.');
+      return;
+    }
+    setOrgLookupError('');
+    setOrgLookupBusy(true);
+    try {
+      const res = await authAPI.lookupOrganization({ query });
+      if (res.success && res.data?.organization) {
+        setResolvedOrg(res.data.organization);
+      }
+    } catch (err) {
+      setResolvedOrg(null);
+      setOrgLookupError(err?.message || 'Unable to locate an active organization for that input.');
+    } finally {
+      setOrgLookupBusy(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -55,8 +109,11 @@ const LoginPage = () => {
     setIsSubmitting(true);
 
     try {
-      await login(email.trim(), password);
-      navigate(returnTo, { replace: true });
+      const payload = await login(email.trim(), password, {
+        ...(resolvedOrg?.slug ? { organizationSlug: resolvedOrg.slug } : {}),
+        returnFullPayload: true
+      });
+      navigate(resolveLandingPath(payload), { replace: true });
     } catch (err) {
       const code = err?.code || '';
       const message = err?.message || 'Invalid credentials';
@@ -213,10 +270,108 @@ const LoginPage = () => {
         </div>
 
         <div className="so-auth-footer">
-          New to SpaceOne?{' '}
-          <Link to="/register" className="auth-link">
-            Create an account
-          </Link>
+          <div>
+            New to SpaceOne?{' '}
+            <Link to="/register" className="auth-link">
+              Create an account
+            </Link>
+          </div>
+          <div style={{ marginTop: '0.75rem', paddingTop: '0.75rem', borderTop: '1px solid var(--color-border)' }}>
+            {!showOrgMode && !resolvedOrg ? (
+              <div style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)' }}>
+                Student or staff from an organization?{' '}
+                <button
+                  type="button"
+                  onClick={() => setShowOrgMode(true)}
+                  className="auth-link"
+                  style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', font: 'inherit' }}
+                >
+                  Continue with organization credentials
+                </button>
+              </div>
+            ) : (
+              <div style={{ textAlign: 'left', marginTop: '0.35rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.4rem' }}>
+                  <span style={{ fontSize: '0.8rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <Building2 size={14} /> Organization Sign-In Scope
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowOrgMode(false);
+                      setResolvedOrg(null);
+                      setOrgQuery('');
+                      setOrgLookupError('');
+                    }}
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text-muted)', fontSize: '0.75rem' }}
+                  >
+                    Hide
+                  </button>
+                </div>
+
+                {resolvedOrg ? (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '0.5rem 0.65rem',
+                      borderRadius: '8px',
+                      border: '1px solid rgba(16, 185, 129, 0.35)',
+                      background: 'rgba(16, 185, 129, 0.08)',
+                      fontSize: '0.82rem'
+                    }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                      <CheckCircle2 size={14} color="#10b981" />
+                      <strong>{resolvedOrg.name}</strong> ({resolvedOrg.slug})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setResolvedOrg(null)}
+                      aria-label="Clear organization selection"
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text-muted)' }}
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', gap: '0.45rem' }}>
+                    <input
+                      type="text"
+                      className="form-input"
+                      value={orgQuery}
+                      onChange={(e) => setOrgQuery(e.target.value)}
+                      placeholder="Org slug or domain (e.g. mit.edu)"
+                      style={{ fontSize: '0.82rem', padding: '0.45rem 0.65rem' }}
+                      disabled={orgLookupBusy || isSubmitting}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={handleLookupOrganization}
+                      disabled={orgLookupBusy || isSubmitting}
+                      style={{ whiteSpace: 'nowrap', fontSize: '0.8rem', padding: '0.45rem 0.75rem' }}
+                    >
+                      {orgLookupBusy ? 'Finding...' : 'Verify Org'}
+                    </button>
+                  </div>
+                )}
+
+                {orgLookupError && (
+                  <p style={{ margin: '0.35rem 0 0', fontSize: '0.78rem', color: '#ef4444' }}>
+                    {orgLookupError}
+                  </p>
+                )}
+              </div>
+            )}
+            <div style={{ marginTop: '0.55rem', fontSize: '0.78rem', color: 'var(--color-text-muted)' }}>
+              Representing a school, university, or company?{' '}
+              <Link to="/organizations/apply" className="auth-link">
+                Apply for an organization workspace
+              </Link>
+            </div>
+          </div>
         </div>
       </div>
     </div>

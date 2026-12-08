@@ -6,6 +6,7 @@
  * and institution role management.
  */
 
+const crypto = require('crypto');
 const mongoose = require('mongoose');
 const User = require('../../identity/models/User');
 const Institution = require('../../identity/models/Institution');
@@ -13,13 +14,18 @@ const InstitutionMembership = require('../../identity/models/InstitutionMembersh
 const RefreshSession = require('../../identity/models/RefreshSession');
 const VerificationToken = require('../../identity/models/VerificationToken');
 const identityFacade = require('../../identity');
+const emailService = require('../../identity/services/emailService');
+const { RecruiterOrganization, RecruiterMembership } = require('../../recruitment/models');
 const { Course, Enrollment, ExamAttempt } = require('../../learning/models');
 const { Submission: CodingSubmission } = require('../../coding/models');
 const AuditLog = require('../models/AuditLog');
 const rbacService = require('../rbacService');
 const auditService = require('../auditService');
 const { invalidateUserAuthorization } = require('../sessionSecurity');
+const { ALL_PERMISSIONS, PERMISSION_CATALOG, PERMISSIONS } = require('../permissions');
 const {
+  PLATFORM_ROLES,
+  RECRUITER_ROLES,
   USER_MODEL_ROLE_VALUES,
   MEMBERSHIP_MODEL_ROLE_VALUES,
   INSTITUTION_ROLES,
@@ -318,6 +324,7 @@ const suspendUser = async ({ targetUserId, reason, actor, ipAddress = '' }) => {
     throw createHttpError('User not found', 404);
   }
   assertCanManageTargetUser(actor, target, 'suspend');
+  await identityFacade.assertNotLastActiveSuperAdmin(target);
 
   return identityFacade.setUserStatus(target._id, 'SUSPENDED', {
     actorId: actor._id,
@@ -426,6 +433,12 @@ const assignInstitutionRoleToUser = async ({
   ]);
   if (!target) throw createHttpError('User not found', 404);
   if (!institution) throw createHttpError('Institution not found', 404);
+  if (institution.status !== 'ACTIVE') {
+    throw createHttpError(
+      'Cannot invite or activate members while the institution is suspended or inactive',
+      403
+    );
+  }
 
   let membership = await InstitutionMembership.findOne({
     userId: target._id,
@@ -548,7 +561,23 @@ const removeInstitutionRoleFromUser = async ({
 };
 
 const createUser = async ({ payload = {}, actor, ipAddress = '' }) => {
-  const { name, email, password, platformRole = 'USER', isEmailVerified = true, bio = '' } = payload;
+  const {
+    name,
+    email,
+    password = '',
+    sendSetupInvite = false,
+    platformRole = 'USER',
+    isEmailVerified = true,
+    bio = '',
+    permissionMode = 'ROLE_DEFAULT',
+    grantedPermissions = [],
+    revokedPermissions = [],
+    institutionId = null,
+    institutionRole = INSTITUTION_ROLES.STUDENT,
+    recruiterOrganizationId = null,
+    recruiterCompanyName = '',
+    recruiterRole = RECRUITER_ROLES.RECRUITER
+  } = payload;
 
   if (!name || typeof name !== 'string' || name.trim().length < 2) {
     throw createHttpError('Name (min 2 characters) is required', 400);
@@ -556,14 +585,37 @@ const createUser = async ({ payload = {}, actor, ipAddress = '' }) => {
   if (!email || typeof email !== 'string' || !email.includes('@')) {
     throw createHttpError('Valid email address is required', 400);
   }
-  if (!password || typeof password !== 'string' || password.length < 8) {
-    throw createHttpError('Password (min 8 characters) is required', 400);
+  const useInviteFlow = Boolean(sendSetupInvite) || !password;
+  if (!useInviteFlow && (typeof password !== 'string' || password.length < 8)) {
+    throw createHttpError('Password (min 8 characters) is required when setup invite is disabled', 400);
   }
   if (!USER_MODEL_ROLE_VALUES.includes(platformRole)) {
     throw createHttpError(`Invalid platform role: ${platformRole}`, 400);
   }
   if (isPlatformAdminRole(platformRole) && !isSuperAdminRole(actor.platformRole)) {
     throw createHttpError('Forbidden: only PLATFORM_SUPER_ADMIN may create administrator accounts', 403);
+  }
+  if (platformRole === PLATFORM_ROLES.PLATFORM_SUPPORT && !isPlatformAdminRole(actor.platformRole)) {
+    throw createHttpError('Forbidden: platform administrator privileges required', 403);
+  }
+
+  const validPermSet = new Set(ALL_PERMISSIONS);
+  const cleanGranted = Array.isArray(grantedPermissions)
+    ? [...new Set(grantedPermissions.filter((p) => validPermSet.has(p)))]
+    : [];
+  const cleanRevoked = Array.isArray(revokedPermissions)
+    ? [...new Set(revokedPermissions.filter((p) => validPermSet.has(p)))]
+    : [];
+  const cleanMode = permissionMode === 'CUSTOM_ONLY' ? 'CUSTOM_ONLY' : 'ROLE_DEFAULT';
+
+  if ((cleanGranted.length > 0 || cleanRevoked.length > 0 || cleanMode === 'CUSTOM_ONLY') && !isSuperAdminRole(actor.platformRole)) {
+    throw createHttpError('Forbidden: only PLATFORM_SUPER_ADMIN may assign custom granular permissions', 403);
+  }
+  if (
+    !isSuperAdminRole(platformRole) &&
+    (cleanGranted.includes(PERMISSIONS.PLATFORM_MANAGE_ADMINS) || cleanGranted.includes(PERMISSIONS.USERS_MANAGE_PERMISSIONS))
+  ) {
+    throw createHttpError('Forbidden: Super Admin governance permissions cannot be granted to non-Super-Admin roles', 403);
   }
 
   const normalizedEmail = email.trim().toLowerCase();
@@ -572,28 +624,261 @@ const createUser = async ({ payload = {}, actor, ipAddress = '' }) => {
     throw createHttpError('A user with this email already exists', 409);
   }
 
-  const passwordHash = await User.hashPassword(password);
+  let validatedInstitution = null;
+  if (institutionId) {
+    if (!mongoose.isValidObjectId(institutionId)) {
+      throw createHttpError('Valid institutionId is required', 400);
+    }
+    if (!MEMBERSHIP_MODEL_ROLE_VALUES.includes(institutionRole)) {
+      throw createHttpError(`Invalid institution role: ${institutionRole}`, 400);
+    }
+    validatedInstitution = await Institution.findById(institutionId);
+    if (!validatedInstitution) {
+      throw createHttpError('Selected institution does not exist', 404);
+    }
+  }
+
+  let validatedRecOrg = null;
+  if (recruiterOrganizationId) {
+    if (!mongoose.isValidObjectId(recruiterOrganizationId)) {
+      throw createHttpError('Valid recruiterOrganizationId is required', 400);
+    }
+    validatedRecOrg = await RecruiterOrganization.findById(recruiterOrganizationId);
+    if (!validatedRecOrg) {
+      throw createHttpError('Selected recruiter organization does not exist', 404);
+    }
+  }
+
+  // Generate an unguessable temporary hash when using passwordless setup invitation
+  const initialSecret = useInviteFlow ? `${crypto.randomBytes(24).toString('hex')}!A1a` : password;
+  const passwordHash = await User.hashPassword(initialSecret);
+
   const created = await User.create({
     name: name.trim(),
     email: normalizedEmail,
     passwordHash,
     platformRole,
+    permissionMode: cleanMode,
+    grantedPermissions: cleanGranted,
+    revokedPermissions: cleanRevoked,
     status: 'ACTIVE',
     bio: typeof bio === 'string' ? bio.trim().slice(0, 500) : '',
-    isEmailVerified: Boolean(isEmailVerified),
-    emailVerifiedAt: isEmailVerified ? new Date() : null
+    isEmailVerified: Boolean(isEmailVerified) || !useInviteFlow,
+    emailVerifiedAt: Boolean(isEmailVerified) || !useInviteFlow ? new Date() : null
   });
+
+  if (validatedInstitution) {
+    await InstitutionMembership.create({
+      userId: created._id,
+      institutionId: validatedInstitution._id,
+      role: institutionRole,
+      status: 'ACTIVE',
+      invitedBy: actor._id,
+      joinedAt: new Date()
+    });
+  }
+
+  if (validatedRecOrg || (recruiterCompanyName && String(recruiterCompanyName).trim().length >= 2)) {
+    let targetRecOrg = validatedRecOrg;
+    if (!targetRecOrg) {
+      const cleanOrgName = String(recruiterCompanyName).trim();
+      const baseSlug = cleanOrgName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'recruiter-org';
+      const uniqueSlug = `${baseSlug}-${crypto.randomBytes(3).toString('hex')}`;
+      targetRecOrg = await RecruiterOrganization.create({
+        companyName: cleanOrgName,
+        slug: uniqueSlug,
+        verificationStatus: 'VERIFIED',
+        createdBy: actor._id,
+        verifiedBy: actor._id,
+        verifiedAt: new Date()
+      });
+    }
+    const cleanRecRole = Object.values(RECRUITER_ROLES).includes(recruiterRole)
+      ? recruiterRole
+      : RECRUITER_ROLES.RECRUITER;
+    await RecruiterMembership.create({
+      organizationId: targetRecOrg._id,
+      userId: created._id,
+      role: cleanRecRole,
+      status: 'ACTIVE',
+      invitedBy: actor._id,
+      joinedAt: new Date()
+    });
+  }
+
+  let setupInviteSent = false;
+  if (useInviteFlow) {
+    const rawSetupToken = crypto.randomBytes(32).toString('hex');
+    await VerificationToken.create({
+      userId: created._id,
+      purpose: 'ACCOUNT_SETUP',
+      tokenHash: VerificationToken.hashToken(rawSetupToken),
+      expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000)
+    });
+    if (emailService.isSmtpConfigured() || emailService.hasCustomTransporter()) {
+      try {
+        await emailService.sendAccountSetupEmail({
+          to: normalizedEmail,
+          userName: created.name,
+          setupToken: rawSetupToken,
+          organizationName: validatedInstitution?.name || validatedRecOrg?.companyName || '',
+          roleLabel: validatedInstitution ? institutionRole : platformRole
+        });
+        setupInviteSent = true;
+      } catch {
+        setupInviteSent = false;
+      }
+    }
+  }
 
   await auditService.recordAuditEvent({
     actorId: actor._id,
+    actorRole: actor.platformRole,
     targetUserId: created._id,
+    targetEntityType: 'USER',
+    targetEntityId: created._id.toString(),
+    institutionId: validatedInstitution?._id || null,
     action: 'rbac.user.created',
     ipAddress,
     status: 'SUCCESS',
-    metadata: { email: normalizedEmail, platformRole, isEmailVerified: Boolean(isEmailVerified) }
+    metadata: {
+      email: normalizedEmail,
+      platformRole,
+      permissionMode: cleanMode,
+      grantedCount: cleanGranted.length,
+      institutionId: validatedInstitution?._id?.toString() || null,
+      setupRequired: useInviteFlow,
+      setupInviteSent
+    }
   });
 
-  return created;
+  const result = created.toJSON();
+  result.setupRequired = useInviteFlow;
+  result.setupInviteSent = setupInviteSent;
+  return result;
+};
+
+const getUserPermissions = async (targetUserId) => {
+  const user = await User.findById(targetUserId);
+  if (!user) {
+    throw createHttpError('User not found', 404);
+  }
+  const rbac = await rbacService.getEffectiveAuthorizationContext(user);
+  return {
+    user: {
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      platformRole: user.platformRole,
+      status: user.status
+    },
+    permissionMode: rbac.permissionMode,
+    roleTemplatePermissions: rbac.roleTemplatePermissions,
+    grantedPermissions: rbac.grantedPermissions,
+    revokedPermissions: rbac.revokedPermissions,
+    effectivePermissions: rbac.platformPermissions,
+    isSuperAdminWildcard: rbac.isPlatformSuperAdmin,
+    catalog: PERMISSION_CATALOG
+  };
+};
+
+const updateUserPermissions = async ({
+  targetUserId,
+  permissionMode = null,
+  grantedPermissions = [],
+  revokedPermissions = [],
+  reason = '',
+  actor,
+  ipAddress = ''
+}) => {
+  if (!isSuperAdminRole(actor.platformRole)) {
+    throw createHttpError('Forbidden: only PLATFORM_SUPER_ADMIN may modify user permissions', 403);
+  }
+  if (String(actor._id) === String(targetUserId)) {
+    throw createHttpError('Forbidden: administrators cannot modify their own permissions', 403);
+  }
+
+  const target = await User.findById(targetUserId);
+  if (!target) {
+    throw createHttpError('User not found', 404);
+  }
+  if (isSuperAdminRole(target.platformRole)) {
+    throw createHttpError('Protected PLATFORM_SUPER_ADMIN accounts retain immutable wildcard authority', 403);
+  }
+
+  const validSet = new Set(ALL_PERMISSIONS);
+  const validateList = (arr, fieldName) => {
+    if (!Array.isArray(arr)) {
+      throw createHttpError(`${fieldName} must be an array of permission keys`, 400);
+    }
+    const invalid = arr.filter((p) => typeof p !== 'string' || !validSet.has(p));
+    if (invalid.length > 0) {
+      throw createHttpError(`Invalid permission key(s): ${invalid.join(', ')}`, 400);
+    }
+    return [...new Set(arr)];
+  };
+
+  const cleanGranted = validateList(grantedPermissions, 'grantedPermissions');
+  const cleanRevoked = validateList(revokedPermissions, 'revokedPermissions');
+
+  if (
+    cleanGranted.includes(PERMISSIONS.PLATFORM_MANAGE_ADMINS) ||
+    cleanGranted.includes(PERMISSIONS.USERS_MANAGE_PERMISSIONS)
+  ) {
+    throw createHttpError('Forbidden: Super Admin privilege management permissions cannot be granted to non-Super-Admin accounts', 403);
+  }
+
+  const nextMode = permissionMode
+    ? permissionMode === 'CUSTOM_ONLY'
+      ? 'CUSTOM_ONLY'
+      : permissionMode === 'ROLE_DEFAULT'
+        ? 'ROLE_DEFAULT'
+        : (() => {
+            throw createHttpError('permissionMode must be ROLE_DEFAULT or CUSTOM_ONLY', 400);
+          })()
+    : target.permissionMode || 'ROLE_DEFAULT';
+
+  const prevGranted = [...(target.grantedPermissions || [])];
+  const prevRevoked = [...(target.revokedPermissions || [])];
+  const prevMode = target.permissionMode || 'ROLE_DEFAULT';
+
+  target.permissionMode = nextMode;
+  target.grantedPermissions = cleanGranted;
+  target.revokedPermissions = cleanRevoked.filter((p) => !cleanGranted.includes(p));
+  await target.save();
+
+  await invalidateUserAuthorization(target._id, 'Granular permissions updated by Super Admin');
+
+  const updatedRbac = await rbacService.getEffectiveAuthorizationContext(target);
+
+  await auditService.recordAuditEvent({
+    actorId: actor._id,
+    actorRole: actor.platformRole,
+    targetUserId: target._id,
+    targetEntityType: 'USER',
+    targetEntityId: target._id.toString(),
+    action: 'rbac.user.permissions_updated',
+    ipAddress,
+    status: 'SUCCESS',
+    metadata: {
+      previousMode: prevMode,
+      newMode: target.permissionMode,
+      previousGrantedCount: prevGranted.length,
+      newGrantedCount: target.grantedPermissions.length,
+      previousRevokedCount: prevRevoked.length,
+      newRevokedCount: target.revokedPermissions.length,
+      ...(reason ? { reason: String(reason).trim().slice(0, 500) } : {})
+    }
+  });
+
+  return {
+    user: target.toJSON(),
+    permissionMode: updatedRbac.permissionMode,
+    roleTemplatePermissions: updatedRbac.roleTemplatePermissions,
+    grantedPermissions: updatedRbac.grantedPermissions,
+    revokedPermissions: updatedRbac.revokedPermissions,
+    effectivePermissions: updatedRbac.platformPermissions
+  };
 };
 
 const deleteUser = async ({ targetUserId, reason, hardDelete = false, actor, ipAddress = '' }) => {
@@ -611,6 +896,7 @@ const deleteUser = async ({ targetUserId, reason, hardDelete = false, actor, ipA
   if (!target) {
     throw createHttpError('User not found', 404);
   }
+  await identityFacade.assertNotLastActiveSuperAdmin(target);
 
   const [enrollments, attempts, submissions, ownedCourses] = await Promise.all([
     Enrollment.countDocuments({ userId: target._id }),
@@ -664,6 +950,8 @@ module.exports = {
   listUsers,
   createUser,
   getUserDetail,
+  getUserPermissions,
+  updateUserPermissions,
   updateUserProfile,
   suspendUser,
   activateUser,

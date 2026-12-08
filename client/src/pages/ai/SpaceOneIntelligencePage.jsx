@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Sparkles,
@@ -158,45 +158,6 @@ const SpaceOneIntelligencePage = () => {
   const [modText, setModText] = useState('');
   const [modEnv, setModEnv] = useState(null);
   const [modBusy, setModBusy] = useState(false);
-
-  const loadInitialState = useCallback(async () => {
-    setStatusLoading(true);
-    setStatusError('');
-    try {
-      const statusRes = await aiAPI.getStatus();
-      const d = statusRes.data;
-      setStatusData(d);
-      const nextCaps = d?.capabilities || {};
-
-      const firstTab = ROLE_TABS.find((t) =>
-        t.capsAny ? t.capsAny.some((c) => nextCaps[c]) : Boolean(nextCaps[t.cap])
-      );
-      if (firstTab) setActiveRoleTab(firstTab.key);
-
-      if (nextCaps.careerCoach) {
-        setCoachView('skills');
-        // Load persisted DB records only — ZERO Gemini generation on mount
-        const [savedRecRes, roadmapsRes] = await Promise.allSettled([
-          aiAPI.getSavedCourseRecommendations(),
-          aiAPI.listRoadmaps()
-        ]);
-        if (savedRecRes.status === 'fulfilled' && savedRecRes.value?.data?.saved) {
-          setSavedRecs(savedRecRes.value.data.saved);
-        }
-        if (roadmapsRes.status === 'fulfilled') {
-          const rms = roadmapsRes.value.data?.roadmaps || [];
-          setRoadmaps(rms);
-          if (rms[0]?._id) setSelectedRoadmapId(rms[0]._id);
-        }
-      } else if (nextCaps.studyAssistant) {
-        setCoachView('chat');
-      }
-    } catch (err) {
-      setStatusError(err.message || 'Unable to load SpaceOne Intelligence.');
-    } finally {
-      setStatusLoading(false);
-    }
-  }, []);
 
   useEffect(() => {
     let active = true;

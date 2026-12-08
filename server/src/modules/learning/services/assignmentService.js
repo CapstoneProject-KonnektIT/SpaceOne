@@ -6,6 +6,7 @@ const Enrollment = require('../models/Enrollment');
 const Institution = require('../../identity/models/Institution');
 const InstitutionMembership = require('../../identity/models/InstitutionMembership');
 const User = require('../../identity/models/User');
+const departmentService = require('../../identity/services/departmentService');
 const rbacService = require('../../rbac/rbacService');
 const auditService = require('../../rbac/auditService');
 const { PERMISSIONS } = require('../../rbac/permissions');
@@ -609,9 +610,23 @@ const createAssignment = async (
   const attachments = normalizeAttachments(data.attachments);
   const targetAudience = await validateAndNormalizeTargetAudience(data.targetAudience, course);
 
+  let resolvedDepartmentId = course.scope === 'institution' ? course.departmentId || null : null;
+  if (data.departmentId !== undefined) {
+    if (!data.departmentId) {
+      resolvedDepartmentId = null;
+    } else {
+      await departmentService.assertDepartmentInInstitution(
+        data.departmentId,
+        course.scope === 'institution' ? course.institutionId : null
+      );
+      resolvedDepartmentId = data.departmentId;
+    }
+  }
+
   const assignment = await Assignment.create({
     courseId: course._id,
     institutionId: course.scope === 'institution' ? course.institutionId : null,
+    departmentId: resolvedDepartmentId,
     scope: course.scope || 'global',
     createdBy: user._id,
     updatedBy: user._id,
@@ -797,6 +812,17 @@ const updateAssignment = async (assignmentId, data, user, { ipAddress = '' } = {
     validated.maxScore !== previousMaxScore;
 
   assignment.title = validated.title;
+  if (data.departmentId !== undefined) {
+    if (!data.departmentId) {
+      assignment.departmentId = null;
+    } else {
+      await departmentService.assertDepartmentInInstitution(
+        data.departmentId,
+        course.scope === 'institution' ? course.institutionId : null
+      );
+      assignment.departmentId = data.departmentId;
+    }
+  }
   if (data.description !== undefined) {
     assignment.description = String(data.description || '').trim().slice(0, 2000);
   }
@@ -1216,9 +1242,18 @@ const listManagedAssignments = async (user, query = {}) => {
       throw createHttpError('Forbidden: you do not have assignment management permissions', 403);
     }
 
+    const allActiveInstIds = [
+      ...new Set(memberships.map((m) => m.institutionId).filter(Boolean))
+    ];
+    const personalVisibilityFilter = {
+      $or: [
+        { scope: { $ne: 'institution' } },
+        ...(allActiveInstIds.length > 0 ? [{ institutionId: { $in: allActiveInstIds } }] : [])
+      ]
+    };
     const orClauses = [
-      { ownerId: user._id },
-      { instructors: user._id }
+      { ownerId: user._id, ...personalVisibilityFilter },
+      { instructors: user._id, ...personalVisibilityFilter }
     ];
     if (adminOrModInstIds.length > 0) {
       orClauses.push({ scope: 'institution', institutionId: { $in: adminOrModInstIds } });
@@ -1474,6 +1509,29 @@ const gradeSubmission = async (submissionId, { score, feedback }, user) => {
   };
 
   await submission.save();
+
+  try {
+    await notificationService.createBulkNotifications({
+      recipientIds: [submission.userId],
+      senderId: user._id,
+      institutionId: course?.institutionId || null,
+      type: 'ASSIGNMENT_GRADED',
+      title: `Assignment Graded: ${assignment.title}`,
+      message: `Your submission for "${assignment.title}" was graded (${score} / ${assignment.maxScore}).`,
+      resourceType: 'assignment',
+      resourceId: assignment._id,
+      actionUrl: `/assignments/${assignment._id}`,
+      metadata: {
+        assignmentId: assignment._id.toString(),
+        submissionId: submission._id.toString(),
+        score,
+        maxScore: assignment.maxScore
+      }
+    });
+  } catch {
+    // Non-blocking grade notification
+  }
+
   return submission;
 };
 

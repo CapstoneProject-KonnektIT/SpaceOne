@@ -1,19 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { adminAPI, codingAPI } from '../../services/api';
+import { adminAPI, codingAPI, communityAPI, hackathonAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { usePermission } from '../../hooks/usePermission';
 import { PERMISSIONS } from '../../constants/rbac';
 import PaginationBar from '../../components/ui/PaginationBar';
 import {
-  AdminComingSoon,
   AdminConfirmModal,
   AdminSkeleton,
   AdminStatCard,
-  AdminToast,
-  formatDateTime,
-  statusBadgeClass
+  AdminToast
 } from '../../components/admin/AdminUI';
+import { formatDateTime, statusBadgeClass } from '../../utils/adminFormatters';
 
 export const AdminLearningPage = () => {
   const { rbac } = useAuth();
@@ -309,7 +307,10 @@ export const AdminAssessmentsPage = () => {
             Exam oversight, question banks, and attempt/grading telemetry (answer keys are strictly excluded)
           </p>
         </div>
-        <Link to="/exams" className="adm-btn">Open Exam Portal →</Link>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <Link to="/exams/studio" className="adm-btn adm-btn-primary">Open Exam Studio</Link>
+          <Link to="/exams" className="adm-btn">Open Exam Portal →</Link>
+        </div>
       </div>
 
       <AdminToast toast={toast} onDismiss={() => setToast(null)} />
@@ -939,47 +940,290 @@ export const AdminCodingQuotaPage = () => {
   );
 };
 
-export const AdminCommunityPage = () => (
-  <AdminComingSoon
-    moduleName="Community Moderation Center"
-    subtitle="Moderation report queue, content review, and user restrictions"
-    plannedCapabilities={[
-      'Abuse and spam report triage queue with SLA tracking',
-      'Thread and peer code-review moderation actions with audit trail',
-      'Scoped user posting restrictions and appeal history'
-    ]}
-    registeredPermissions={['community:read', 'community:post', 'community:moderate', 'community:manage_reports']}
-  />
-);
+export const AdminCommunityPage = () => {
+  const [reports, setReports] = useState([]);
+  const [posts, setPosts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState(null);
 
-export const AdminHackathonsPage = () => (
-  <AdminComingSoon
-    moduleName="Hackathons & Events Administration"
-    subtitle="Event lifecycle, squads, submissions, judging panels, and live leaderboards"
-    plannedCapabilities={[
-      'Event creation, sponsor problem tracks, and registration caps',
-      'Team formation oversight and late-submission grace enforcement',
-      'Automated benchmark judging and live leaderboard verification'
-    ]}
-    registeredPermissions={[
-      'hackathons:read',
-      'hackathons:participate',
-      'hackathons:manage',
-      'hackathons:judge',
-      'hackathons:manage_submissions'
-    ]}
-  />
-);
+  const loadModeration = useCallback(async () => {
+    try {
+      const [repRes, postRes] = await Promise.all([
+        communityAPI.listReports().catch(() => ({ data: { reports: [] } })),
+        communityAPI.listPosts({ includeHidden: 'true', limit: 30 }).catch(() => ({ data: { posts: [] } }))
+      ]);
+      setReports(repRes?.data?.reports || []);
+      setPosts(postRes?.data?.posts || []);
+    } catch (err) {
+      setToast({ type: 'error', text: err.message || 'Failed to load community moderation data' });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-export const AdminCareerPage = () => (
-  <AdminComingSoon
-    moduleName="Career Passport Administration"
-    subtitle="Verifiable digital credentials, consent governance, and institutional talent pools"
-    plannedCapabilities={[
-      'Cryptographic credential signing and revocation workflow',
-      'Student consent and profile visibility governance',
-      'Verified institutional talent pool analytics'
-    ]}
-    registeredPermissions={['career:verify_credentials', 'career:view_talent_pool']}
-  />
-);
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadModeration();
+    });
+    return () => {
+      active = false;
+    };
+  }, [loadModeration]);
+
+  const handleResolveReport = async (reportId, status, hideContent = false) => {
+    try {
+      await communityAPI.resolveReport(reportId, {
+        status,
+        hideContent,
+        resolutionNote: hideContent ? 'Content hidden by platform moderation' : `Report marked ${status}`
+      });
+      setToast({ type: 'success', text: `Report ${status.toLowerCase()}.` });
+      await loadModeration();
+    } catch (err) {
+      setToast({ type: 'error', text: err.message || 'Unable to update report' });
+    }
+  };
+
+  const handleModeratePost = async (postId, updates) => {
+    try {
+      await communityAPI.moderatePost(postId, updates);
+      setToast({ type: 'success', text: 'Post moderation updated.' });
+      await loadModeration();
+    } catch (err) {
+      setToast({ type: 'error', text: err.message || 'Unable to moderate post' });
+    }
+  };
+
+  const openReportsCount = reports.filter((r) => r.status === 'OPEN').length;
+
+  return (
+    <div>
+      <div className="adm-page-header">
+        <div>
+          <h1 className="adm-page-title">Community Moderation Center</h1>
+          <p className="adm-page-sub">Live report triage queue, thread locking, pinning, and audit-logged moderation</p>
+        </div>
+        <Link to="/community" className="adm-btn">Open Community →</Link>
+      </div>
+
+      <AdminToast toast={toast} onDismiss={() => setToast(null)} />
+
+      <div className="adm-stat-grid">
+        <AdminStatCard label="Tracked Posts" value={posts.length} />
+        <AdminStatCard label="Open Reports" value={openReportsCount} />
+        <AdminStatCard label="Total Reports" value={reports.length} />
+      </div>
+
+      {loading ? (
+        <AdminSkeleton />
+      ) : (
+        <div className="adm-grid-2" style={{ marginTop: '1rem' }}>
+          <div className="adm-card">
+            <h3 className="adm-card-title">Report Queue ({reports.length})</h3>
+            {reports.length === 0 ? (
+              <p className="adm-page-sub">No community reports queued.</p>
+            ) : (
+              <div style={{ display: 'grid', gap: '0.6rem' }}>
+                {reports.map((r) => (
+                  <div key={r._id} style={{ padding: '0.65rem', border: '1px solid var(--adm-border)', borderRadius: 8 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
+                      <strong>{r.postId?.title || r.targetType}</strong>
+                      <span className={`adm-badge ${statusBadgeClass(r.status)}`}>{r.status}</span>
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)', marginTop: '0.2rem' }}>
+                      Reason: {r.reason} • Reporter: {r.reporterId?.name || 'User'} • {formatDateTime(r.createdAt)}
+                    </div>
+                    {r.status === 'OPEN' && (
+                      <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.5rem', flexWrap: 'wrap' }}>
+                        <button type="button" className="adm-btn adm-btn-sm adm-btn-primary" onClick={() => handleResolveReport(r._id, 'RESOLVED', true)}>
+                          Resolve &amp; Hide
+                        </button>
+                        <button type="button" className="adm-btn adm-btn-sm" onClick={() => handleResolveReport(r._id, 'DISMISSED', false)}>
+                          Dismiss
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="adm-card">
+            <h3 className="adm-card-title">Recent Discussions ({posts.length})</h3>
+            <div style={{ display: 'grid', gap: '0.55rem' }}>
+              {posts.map((p) => (
+                <div key={p._id} style={{ padding: '0.65rem', border: '1px solid var(--adm-border)', borderRadius: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
+                    <strong>{p.title}</strong>
+                    <span className={`adm-badge ${statusBadgeClass(p.status)}`}>{p.status}</span>
+                  </div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)', marginTop: '0.2rem' }}>
+                    {p.scope} • {p.category} • Reports: {p.reportCount || 0}
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.35rem', marginTop: '0.45rem', flexWrap: 'wrap' }}>
+                    <button type="button" className="adm-btn adm-btn-sm" onClick={() => handleModeratePost(p._id, { pinned: !p.pinned })}>
+                      {p.pinned ? 'Unpin' : 'Pin'}
+                    </button>
+                    <button
+                      type="button"
+                      className="adm-btn adm-btn-sm"
+                      onClick={() => handleModeratePost(p._id, { status: p.status === 'LOCKED' ? 'ACTIVE' : 'LOCKED' })}
+                    >
+                      {p.status === 'LOCKED' ? 'Unlock' : 'Lock'}
+                    </button>
+                    <button
+                      type="button"
+                      className="adm-btn adm-btn-sm"
+                      onClick={() => handleModeratePost(p._id, { status: p.status === 'HIDDEN' ? 'ACTIVE' : 'HIDDEN' })}
+                    >
+                      {p.status === 'HIDDEN' ? 'Restore' : 'Hide'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const AdminHackathonsPage = () => {
+  const [hackathons, setHackathons] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState(null);
+  const [createForm, setCreateForm] = useState({ title: '', theme: '', summary: '' });
+
+  const loadHackathons = useCallback(async () => {
+    try {
+      const res = await hackathonAPI.list();
+      setHackathons(res?.data?.hackathons || []);
+    } catch (err) {
+      setToast({ type: 'error', text: err.message || 'Failed to load hackathons' });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadHackathons();
+    });
+    return () => {
+      active = false;
+    };
+  }, [loadHackathons]);
+
+  const handleCreate = async (e) => {
+    e.preventDefault();
+    try {
+      await hackathonAPI.create({
+        title: createForm.title.trim(),
+        theme: createForm.theme.trim(),
+        summary: createForm.summary.trim(),
+        scope: 'GLOBAL',
+        status: 'REGISTRATION_OPEN'
+      });
+      setCreateForm({ title: '', theme: '', summary: '' });
+      setToast({ type: 'success', text: 'Hackathon launched.' });
+      await loadHackathons();
+    } catch (err) {
+      setToast({ type: 'error', text: err.message || 'Unable to create hackathon' });
+    }
+  };
+
+  const handleStatusUpdate = async (id, status) => {
+    try {
+      await hackathonAPI.update(id, { status });
+      setToast({ type: 'success', text: `Hackathon status updated to ${status}.` });
+      await loadHackathons();
+    } catch (err) {
+      setToast({ type: 'error', text: err.message || 'Unable to update hackathon' });
+    }
+  };
+
+  return (
+    <div>
+      <div className="adm-page-header">
+        <div>
+          <h1 className="adm-page-title">Hackathons &amp; Events Administration</h1>
+          <p className="adm-page-sub">Launch global sprints, transition event phases, and monitor participant teams</p>
+        </div>
+        <Link to="/hackathons" className="adm-btn">Open Hackathons →</Link>
+      </div>
+
+      <AdminToast toast={toast} onDismiss={() => setToast(null)} />
+
+      <div className="adm-stat-grid">
+        <AdminStatCard label="Total Events" value={hackathons.length} />
+        <AdminStatCard label="Open / Active" value={hackathons.filter((h) => ['REGISTRATION_OPEN', 'IN_PROGRESS'].includes(h.status)).length} />
+        <AdminStatCard label="Judging" value={hackathons.filter((h) => h.status === 'JUDGING').length} />
+      </div>
+
+      <form className="adm-card" onSubmit={handleCreate} style={{ marginTop: '1rem', display: 'grid', gap: '0.65rem' }}>
+        <h3 className="adm-card-title">Launch Global Hackathon</h3>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.65rem' }}>
+          <input
+            className="adm-input"
+            placeholder="Event title"
+            value={createForm.title}
+            onChange={(e) => setCreateForm((p) => ({ ...p, title: e.target.value }))}
+            required
+          />
+          <input
+            className="adm-input"
+            placeholder="Theme"
+            value={createForm.theme}
+            onChange={(e) => setCreateForm((p) => ({ ...p, theme: e.target.value }))}
+          />
+          <input
+            className="adm-input"
+            placeholder="Short summary"
+            value={createForm.summary}
+            onChange={(e) => setCreateForm((p) => ({ ...p, summary: e.target.value }))}
+          />
+        </div>
+        <div>
+          <button type="submit" className="adm-btn adm-btn-primary">Create Hackathon</button>
+        </div>
+      </form>
+
+      {loading ? (
+        <AdminSkeleton />
+      ) : (
+        <div className="adm-card" style={{ marginTop: '1rem' }}>
+          <h3 className="adm-card-title">Managed Events ({hackathons.length})</h3>
+          <div style={{ display: 'grid', gap: '0.55rem' }}>
+            {hackathons.map((h) => (
+              <div key={h._id} style={{ padding: '0.65rem', border: '1px solid var(--adm-border)', borderRadius: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                <div>
+                  <strong>{h.title}</strong>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>
+                    {h.scope} • Status: {h.status} • Created: {formatDateTime(h.createdAt)}
+                  </div>
+                </div>
+                <select
+                  className="adm-select"
+                  value={h.status}
+                  onChange={(e) => handleStatusUpdate(h._id, e.target.value)}
+                  aria-label={`Status for ${h.title}`}
+                >
+                  <option value="DRAFT">DRAFT</option>
+                  <option value="REGISTRATION_OPEN">REGISTRATION_OPEN</option>
+                  <option value="IN_PROGRESS">IN_PROGRESS</option>
+                  <option value="JUDGING">JUDGING</option>
+                  <option value="COMPLETED">COMPLETED</option>
+                  <option value="ARCHIVED">ARCHIVED</option>
+                </select>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

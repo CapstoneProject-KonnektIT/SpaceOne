@@ -1,10 +1,11 @@
 const express = require('express');
 const { authenticate } = require('../../../middleware/authMiddleware');
+const { validateObjectId } = require('../../../middleware/validateObjectId');
 const {
   requireRole,
   requirePermission,
-  requireRecruiterAccess,
-  requirePlatformRole
+  requirePlatformRole,
+  requireRecruitmentAccess
 } = require('../../../middleware/rbacMiddleware');
 const { PERMISSIONS } = require('../../rbac/permissions');
 const { PLATFORM_ROLES, INSTITUTION_ROLES } = require('../../rbac/roles');
@@ -20,8 +21,8 @@ router.get('/status', aiController.getAiStatus);
 
 // Conversations & Feedback (Owner-only)
 router.get('/conversations', aiController.listConversations);
-router.get('/conversations/:conversationId', aiController.getConversationDetail);
-router.delete('/conversations/:conversationId', aiController.deleteConversation);
+router.get('/conversations/:conversationId', validateObjectId('conversationId'), aiController.getConversationDetail);
+router.delete('/conversations/:conversationId', validateObjectId('conversationId'), aiController.deleteConversation);
 router.post('/feedback', aiController.submitFeedback);
 
 // Student AI — AI Career Coach & Study Assistant
@@ -108,30 +109,28 @@ router.post(
   aiController.postCodingImprove
 );
 
-// Recruiter AI Intelligence (strict verified org + permission checks)
+// Recruiter AI Intelligence (strict verified org / scoped institution / platform permissions)
 router.post(
   '/recruiter/search',
-  requireRecruiterAccess({
-    requireVerifiedOrg: true,
+  requireRecruitmentAccess({
+    requireVerifiedRecruiterOrg: true,
     permissions: [PERMISSIONS.AI_RECRUITER_INTELLIGENCE, PERMISSIONS.RECRUITER_AI_SEARCH]
   }),
   aiController.postRecruiterSearch
 );
 router.post(
   '/recruiter/match',
-  requireRecruiterAccess({
-    requireVerifiedOrg: true,
-    permissions: [PERMISSIONS.AI_RECRUITER_INTELLIGENCE, PERMISSIONS.RECRUITER_OPPORTUNITIES_READ],
-    requireAllPermissions: true
+  requireRecruitmentAccess({
+    requireVerifiedRecruiterOrg: true,
+    permissions: [PERMISSIONS.AI_RECRUITER_INTELLIGENCE, PERMISSIONS.RECRUITER_OPPORTUNITIES_READ, PERMISSIONS.RECRUITMENT_VIEW]
   }),
   aiController.postRecruiterMatch
 );
 router.post(
   '/recruiter/compare',
-  requireRecruiterAccess({
-    requireVerifiedOrg: true,
-    permissions: [PERMISSIONS.AI_RECRUITER_INTELLIGENCE, PERMISSIONS.RECRUITER_CANDIDATES_VIEW],
-    requireAllPermissions: true
+  requireRecruitmentAccess({
+    requireVerifiedRecruiterOrg: true,
+    permissions: [PERMISSIONS.AI_RECRUITER_INTELLIGENCE, PERMISSIONS.RECRUITER_CANDIDATES_VIEW, PERMISSIONS.CAREER_VIEW_TALENT_POOL]
   }),
   aiController.postRecruiterCompare
 );

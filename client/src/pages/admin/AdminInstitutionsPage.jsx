@@ -1,20 +1,27 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { adminAPI } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import { usePermission } from '../../hooks/usePermission';
+import { useRole } from '../../hooks/useRole';
 import { PERMISSIONS } from '../../constants/rbac';
 import { formatStatusLabel } from '../../utils/formatters';
 import PaginationBar from '../../components/ui/PaginationBar';
-import {
-  AdminSkeleton,
-  AdminToast,
-  formatDateTime,
-  statusBadgeClass
-} from '../../components/admin/AdminUI';
+import { AdminConfirmModal, AdminSkeleton, AdminToast } from '../../components/admin/AdminUI';
+import { formatDateTime, statusBadgeClass } from '../../utils/adminFormatters';
 
 const AdminInstitutionsPage = () => {
+  const { rbac } = useAuth();
   const { hasPermission } = usePermission();
+  const { isPlatformAdmin, isPlatformSuperAdmin } = useRole();
   const canCreate = hasPermission(PERMISSIONS.INSTITUTIONS_CREATE);
+  const canSuspend = hasPermission(PERMISSIONS.INSTITUTIONS_SUSPEND);
+  const canPermanentDelete =
+    isPlatformSuperAdmin ||
+    (isPlatformAdmin &&
+      Array.isArray(rbac?.grantedPermissions) &&
+      rbac.grantedPermissions.includes(PERMISSIONS.INSTITUTIONS_DELETE) &&
+      !(rbac?.revokedPermissions || []).includes(PERMISSIONS.INSTITUTIONS_DELETE));
 
   const [institutions, setInstitutions] = useState([]);
   const [meta, setMeta] = useState({ page: 1, limit: 20, total: 0, pages: 1 });
@@ -34,10 +41,20 @@ const AdminInstitutionsPage = () => {
     name: '',
     slug: '',
     institutionType: 'UNIVERSITY',
+    officialEmail: '',
+    officialDomain: '',
+    contactPersonName: '',
+    contactEmail: '',
+    contactPhone: '',
+    country: '',
     website: '',
-    description: ''
+    description: '',
+    initialAdminName: '',
+    initialAdminEmail: ''
   });
   const [creating, setCreating] = useState(false);
+  const [modalState, setModalState] = useState({ open: false });
+  const [modalBusy, setModalBusy] = useState(false);
 
   const loadInstitutions = useCallback(async (params) => {
     setLoading(true);
@@ -53,16 +70,63 @@ const AdminInstitutionsPage = () => {
   }, []);
 
   useEffect(() => {
-    loadInstitutions(filters);
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadInstitutions(filters);
+    });
+    return () => {
+      active = false;
+    };
   }, [filters, loadInstitutions]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
     setCreating(true);
     try {
-      await adminAPI.createInstitution(createForm);
-      setToast({ type: 'success', text: `Institution "${createForm.name}" created.` });
-      setCreateForm({ name: '', slug: '', institutionType: 'UNIVERSITY', website: '', description: '' });
+      const payload = {
+        name: createForm.name,
+        slug: createForm.slug,
+        institutionType: createForm.institutionType,
+        officialEmail: createForm.officialEmail,
+        officialDomain: createForm.officialDomain,
+        contactPersonName: createForm.contactPersonName,
+        contactEmail: createForm.contactEmail,
+        contactPhone: createForm.contactPhone,
+        country: createForm.country,
+        website: createForm.website,
+        description: createForm.description,
+        ...(createForm.initialAdminEmail.trim()
+          ? {
+              initialAdmin: {
+                name: createForm.initialAdminName.trim() || createForm.contactPersonName.trim() || 'Institution Admin',
+                email: createForm.initialAdminEmail.trim()
+              }
+            }
+          : {})
+      };
+      const res = await adminAPI.createInstitution(payload);
+      const prov = res.data?.institution?.provisionedAdmin;
+      const adminNote = prov
+        ? prov.setupInviteSent
+          ? ` Provisioned admin ${prov.user?.email} (setup invite dispatched).`
+          : ` Assigned admin role to ${prov.user?.email}.`
+        : '';
+      setToast({ type: 'success', text: `Institution "${createForm.name}" created.${adminNote}` });
+      setCreateForm({
+        name: '',
+        slug: '',
+        institutionType: 'UNIVERSITY',
+        officialEmail: '',
+        officialDomain: '',
+        contactPersonName: '',
+        contactEmail: '',
+        contactPhone: '',
+        country: '',
+        website: '',
+        description: '',
+        initialAdminName: '',
+        initialAdminEmail: ''
+      });
       setShowCreate(false);
       await loadInstitutions(filters);
     } catch (err) {
@@ -70,6 +134,79 @@ const AdminInstitutionsPage = () => {
     } finally {
       setCreating(false);
     }
+  };
+
+  const executeConfirmed = async (reason, confirmInstitutionName) => {
+    if (!modalState.onExecute) return;
+    setModalBusy(true);
+    try {
+      await modalState.onExecute(reason, confirmInstitutionName);
+      setModalState({ open: false });
+      await loadInstitutions(filters);
+    } catch (err) {
+      setToast({ type: 'error', text: err.message || 'Operation failed' });
+    } finally {
+      setModalBusy(false);
+    }
+  };
+
+  const openSuspendModal = (inst) => {
+    setModalState({
+      open: true,
+      title: 'Suspend Institution',
+      message: `Temporarily disable institution access for "${inst.name}"? Institution admins, teachers, students, and placement heads will be blocked from institution-scoped operations, while all institution records, user accounts, memberships, courses, assignments, exams, and audit logs are preserved.`,
+      confirmLabel: 'Suspend Institution',
+      variant: 'warning',
+      requireReason: true,
+      requireAck: true,
+      expectedConfirmText: '',
+      onExecute: async (reason) => {
+        await adminAPI.suspendInstitution(inst._id, { reason, confirm: true });
+        setToast({ type: 'success', text: `Institution "${inst.name}" suspended.` });
+      }
+    });
+  };
+
+  const openReactivateModal = (inst) => {
+    setModalState({
+      open: true,
+      title: 'Reactivate Institution',
+      message: `Restore "${inst.name}" to ACTIVE status? Active members will regain institution-scoped access immediately. Individually suspended, withdrawn, or expired invitations will remain unchanged.`,
+      confirmLabel: 'Reactivate Institution',
+      variant: 'primary',
+      requireReason: false,
+      requireAck: true,
+      expectedConfirmText: '',
+      onExecute: async (reason) => {
+        await adminAPI.reactivateInstitution(inst._id, {
+          reason: reason || 'Reactivated via Admin Center',
+          confirm: true
+        });
+        setToast({ type: 'success', text: `Institution "${inst.name}" reactivated.` });
+      }
+    });
+  };
+
+  const openDeleteModal = (inst) => {
+    setModalState({
+      open: true,
+      title: 'Permanently Delete Institution',
+      message: `Permanently delete "${inst.name}" and all of its organizational records (departments, courses, assignments, exams, invitations, and memberships for this institution)? This action cannot be undone. All SpaceOne user accounts, personal data, platform roles, memberships in other institutions, and audit logs will be preserved.`,
+      confirmLabel: 'Permanently Delete Institution',
+      variant: 'danger',
+      requireReason: true,
+      requireAck: true,
+      expectedConfirmText: inst.name,
+      confirmTextLabel: `Type "${inst.name}" to confirm permanent deletion *`,
+      onExecute: async (reason, confirmInstitutionName) => {
+        const res = await adminAPI.deleteInstitution(inst._id, {
+          reason,
+          confirm: true,
+          confirmInstitutionName
+        });
+        setToast({ type: 'success', text: res.message || `Institution "${inst.name}" permanently deleted.` });
+      }
+    });
   };
 
   return (
@@ -81,15 +218,20 @@ const AdminInstitutionsPage = () => {
             Manage universities, colleges, organizations, verification status, and membership counts
           </p>
         </div>
-        {canCreate && (
-          <button
-            type="button"
-            className="adm-btn adm-btn-primary"
-            onClick={() => setShowCreate((s) => !s)}
-          >
-            {showCreate ? 'Close Form' : '+ Create Institution'}
-          </button>
-        )}
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <Link to="/admin/organization-applications" className="adm-btn">
+            Review Applications
+          </Link>
+          {canCreate && (
+            <button
+              type="button"
+              className="adm-btn adm-btn-primary"
+              onClick={() => setShowCreate((s) => !s)}
+            >
+              {showCreate ? 'Close Form' : '+ Create Institution'}
+            </button>
+          )}
+        </div>
       </div>
 
       <AdminToast toast={toast} onDismiss={() => setToast(null)} />
@@ -142,6 +284,68 @@ const AdminInstitutionsPage = () => {
                 placeholder="https://institution.edu"
                 value={createForm.website}
                 onChange={(e) => setCreateForm((f) => ({ ...f, website: e.target.value }))}
+              />
+            </label>
+            <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+              Official Email
+              <input
+                type="email"
+                className="adm-input"
+                style={{ width: '100%', marginTop: '0.25rem' }}
+                placeholder="admin@institution.edu"
+                value={createForm.officialEmail}
+                onChange={(e) => setCreateForm((f) => ({ ...f, officialEmail: e.target.value }))}
+              />
+            </label>
+            <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+              Official Domain
+              <input
+                className="adm-input"
+                style={{ width: '100%', marginTop: '0.25rem' }}
+                placeholder="institution.edu"
+                value={createForm.officialDomain}
+                onChange={(e) => setCreateForm((f) => ({ ...f, officialDomain: e.target.value }))}
+              />
+            </label>
+            <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+              Contact Person
+              <input
+                className="adm-input"
+                style={{ width: '100%', marginTop: '0.25rem' }}
+                placeholder="Primary contact name"
+                value={createForm.contactPersonName}
+                onChange={(e) => setCreateForm((f) => ({ ...f, contactPersonName: e.target.value }))}
+              />
+            </label>
+            <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+              Country
+              <input
+                className="adm-input"
+                style={{ width: '100%', marginTop: '0.25rem' }}
+                placeholder="India / United States"
+                value={createForm.country}
+                onChange={(e) => setCreateForm((f) => ({ ...f, country: e.target.value }))}
+              />
+            </label>
+            <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+              Initial Institution Admin Name (optional)
+              <input
+                className="adm-input"
+                style={{ width: '100%', marginTop: '0.25rem' }}
+                placeholder="Invited admin name"
+                value={createForm.initialAdminName}
+                onChange={(e) => setCreateForm((f) => ({ ...f, initialAdminName: e.target.value }))}
+              />
+            </label>
+            <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+              Initial Institution Admin Email (optional)
+              <input
+                type="email"
+                className="adm-input"
+                style={{ width: '100%', marginTop: '0.25rem' }}
+                placeholder="org.admin@institution.edu"
+                value={createForm.initialAdminEmail}
+                onChange={(e) => setCreateForm((f) => ({ ...f, initialAdminEmail: e.target.value }))}
               />
             </label>
             <label style={{ fontSize: '0.8rem', fontWeight: 600, gridColumn: '1 / -1' }}>
@@ -221,7 +425,7 @@ const AdminInstitutionsPage = () => {
                     <th>Verification</th>
                     <th>Members (S / T / A)</th>
                     <th>Created</th>
-                    <th>Action</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -252,9 +456,38 @@ const AdminInstitutionsPage = () => {
                       </td>
                       <td>{formatDateTime(inst.createdAt)}</td>
                       <td>
-                        <Link to={`/admin/institutions/${inst._id}`} className="adm-btn adm-btn-sm">
-                          Manage
-                        </Link>
+                        <div className="adm-action-row">
+                          <Link to={`/admin/institutions/${inst._id}`} className="adm-btn adm-btn-sm">
+                            Manage
+                          </Link>
+                          {canSuspend && inst.status === 'SUSPENDED' && (
+                            <button
+                              type="button"
+                              className="adm-btn adm-btn-primary adm-btn-sm"
+                              onClick={() => openReactivateModal(inst)}
+                            >
+                              Reactivate Institution
+                            </button>
+                          )}
+                          {canSuspend && inst.status !== 'SUSPENDED' && (
+                            <button
+                              type="button"
+                              className="adm-btn adm-btn-warning adm-btn-sm"
+                              onClick={() => openSuspendModal(inst)}
+                            >
+                              Suspend Institution
+                            </button>
+                          )}
+                          {canPermanentDelete && (
+                            <button
+                              type="button"
+                              className="adm-btn adm-btn-danger adm-btn-sm"
+                              onClick={() => openDeleteModal(inst)}
+                            >
+                              Permanently Delete Institution
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -271,6 +504,22 @@ const AdminInstitutionsPage = () => {
           </>
         )}
       </div>
+
+      <AdminConfirmModal
+        open={modalState.open}
+        title={modalState.title}
+        message={modalState.message}
+        confirmLabel={modalState.confirmLabel}
+        variant={modalState.variant}
+        danger={modalState.variant === 'danger'}
+        requireReason={modalState.requireReason}
+        requireAck={modalState.requireAck}
+        expectedConfirmText={modalState.expectedConfirmText}
+        confirmTextLabel={modalState.confirmTextLabel}
+        loading={modalBusy}
+        onConfirm={executeConfirmed}
+        onCancel={() => setModalState({ open: false })}
+      />
     </div>
   );
 };

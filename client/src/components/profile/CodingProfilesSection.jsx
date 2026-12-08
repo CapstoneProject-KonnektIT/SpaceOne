@@ -50,7 +50,13 @@ const CodingProfilesSection = ({ onCountChange }) => {
   }, [onCountChange]);
 
   useEffect(() => {
-    loadProfiles();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadProfiles();
+    });
+    return () => {
+      active = false;
+    };
   }, [loadProfiles]);
 
   const openAddModal = () => {

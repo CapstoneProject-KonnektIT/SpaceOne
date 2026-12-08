@@ -34,6 +34,8 @@ const candidateVisibilitySchema = new mongoose.Schema(
       certifications: { type: Boolean, default: true },
       codingActivity: { type: Boolean, default: true },
       externalCodingLinks: { type: Boolean, default: true },
+      connectedProfiles: { type: Boolean, default: true },
+      skillIntelligence: { type: Boolean, default: true },
       learningAchievements: { type: Boolean, default: true },
       contactInfo: { type: Boolean, default: false }
     },

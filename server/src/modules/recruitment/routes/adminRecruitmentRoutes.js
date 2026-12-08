@@ -75,4 +75,65 @@ router.patch(
   adminController.updateSettings
 );
 
+router.get(
+  '/employer-applications',
+  authenticate,
+  requirePlatformRole(...PLATFORM_STAFF),
+  requirePermission(PERMISSIONS.RECRUITMENT_ADMIN_READ),
+  adminController.listEmployerApplications
+);
+
+router.patch(
+  '/employer-applications/:applicationId/review',
+  authenticate,
+  validateObjectId('applicationId'),
+  requirePlatformRole(...PLATFORM_ADMINS),
+  requirePermission(PERMISSIONS.RECRUITMENT_ADMIN_MANAGE),
+  adminController.startReviewEmployerApplication
+);
+
+router.post(
+  '/employer-applications/:applicationId/request-info',
+  authenticate,
+  validateObjectId('applicationId'),
+  requirePlatformRole(...PLATFORM_ADMINS),
+  requirePermission(PERMISSIONS.RECRUITMENT_ADMIN_MANAGE),
+  adminController.requestAdditionalInfo
+);
+
+router.post(
+  '/employer-applications/:applicationId/approve',
+  authenticate,
+  validateObjectId('applicationId'),
+  requirePlatformRole(...PLATFORM_ADMINS),
+  requirePermission(PERMISSIONS.RECRUITMENT_ADMIN_MANAGE),
+  adminController.approveEmployerApplication
+);
+
+router.post(
+  '/employer-applications/:applicationId/reject',
+  authenticate,
+  validateObjectId('applicationId'),
+  requirePlatformRole(...PLATFORM_ADMINS),
+  requirePermission(PERMISSIONS.RECRUITMENT_ADMIN_MANAGE),
+  adminController.rejectEmployerApplication
+);
+
+router.post(
+  '/organizations',
+  authenticate,
+  requirePlatformRole(...PLATFORM_ADMINS),
+  requirePermission(PERMISSIONS.RECRUITMENT_ADMIN_MANAGE),
+  adminController.createEmployerDirectly
+);
+
+router.patch(
+  '/organizations/:orgId/status',
+  authenticate,
+  validateObjectId('orgId'),
+  requirePlatformRole(...PLATFORM_ADMINS),
+  requirePermission(PERMISSIONS.RECRUITMENT_ADMIN_MANAGE),
+  adminController.setEmployerOrganizationStatus
+);
+
 module.exports = router;

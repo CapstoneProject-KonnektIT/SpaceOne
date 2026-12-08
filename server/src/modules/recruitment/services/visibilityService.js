@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const InstitutionMembership = require('../../identity/models/InstitutionMembership');
+const rbacService = require('../../rbac/rbacService');
 const {
   CandidateVisibility,
   CandidateContactRequest,
@@ -51,15 +52,12 @@ const updateMyVisibility = async ({ userId, updates = {}, ipAddress = '' }) => {
   if (Array.isArray(updates.allowedInstitutionIds)) {
     const validIds = updates.allowedInstitutionIds.filter((id) => mongoose.isValidObjectId(id));
     if (validIds.length > 0) {
-      // Only allow institutions the user actually belongs to
-      const activeMemberships = await InstitutionMembership.find({
-        userId,
-        institutionId: { $in: validIds },
-        status: 'ACTIVE'
-      })
-        .select('institutionId')
-        .lean();
-      doc.allowedInstitutionIds = activeMemberships.map((m) => m.institutionId);
+      // Only allow active institutions the user actively belongs to
+      const activeMemberships = await rbacService.listActiveInstitutionMemberships(userId);
+      const validSet = new Set(validIds.map(String));
+      doc.allowedInstitutionIds = activeMemberships
+        .filter((m) => validSet.has(String(m.institutionId)))
+        .map((m) => m.institutionId);
     } else {
       doc.allowedInstitutionIds = [];
     }

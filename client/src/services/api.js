@@ -188,6 +188,10 @@ export const apiRequest = async (url, options = {}) => {
 export const authAPI = {
   register: (body) => apiRequest('/api/auth/register', { method: 'POST', body: JSON.stringify(body) }),
   login: (body) => apiRequest('/api/auth/login', { method: 'POST', body: JSON.stringify(body) }),
+  lookupOrganization: (body) =>
+    apiRequest('/api/auth/organization-lookup', { method: 'POST', body: JSON.stringify(body) }),
+  completeSetup: (body) =>
+    apiRequest('/api/auth/complete-setup', { method: 'POST', body: JSON.stringify(body) }),
   refresh: () => refreshSessionSingleFlight(),
   logout: () => apiRequest('/api/auth/logout', { method: 'POST' }),
   logoutAll: () => apiRequest('/api/auth/logout-all', { method: 'POST' }),
@@ -255,10 +259,10 @@ export const adminAPI = {
       method: 'DELETE',
       body: JSON.stringify({ reason, confirm, hardDelete })
     }),
-  deleteInstitution: (institutionId, { reason, confirm = true, hardDelete = false }) =>
+  deleteInstitution: (institutionId, { reason, confirm = true, confirmInstitutionName = '' }) =>
     apiRequest(`/api/v1/admin/institutions/${institutionId}`, {
       method: 'DELETE',
-      body: JSON.stringify({ reason, confirm, hardDelete })
+      body: JSON.stringify({ reason, confirm, confirmInstitutionName })
     }),
   deleteCourse: (courseId, { reason, confirm = true }) =>
     apiRequest(`/api/v1/admin/learning/courses/${courseId}`, {
@@ -344,10 +348,20 @@ export const adminAPI = {
       method: 'POST',
       body: JSON.stringify({ reason, confirm })
     }),
-  activateInstitution: (institutionId, reason = '') =>
-    apiRequest(`/api/v1/admin/institutions/${institutionId}/activate`, {
+  activateInstitution: (institutionId, payload = '') => {
+    const body =
+      payload && typeof payload === 'object'
+        ? { confirm: payload.confirm !== false, reason: payload.reason || '' }
+        : { confirm: true, reason: payload || '' };
+    return apiRequest(`/api/v1/admin/institutions/${institutionId}/activate`, {
       method: 'POST',
-      body: JSON.stringify({ reason })
+      body: JSON.stringify(body)
+    });
+  },
+  reactivateInstitution: (institutionId, { reason = '', confirm = true } = {}) =>
+    apiRequest(`/api/v1/admin/institutions/${institutionId}/reactivate`, {
+      method: 'POST',
+      body: JSON.stringify({ reason, confirm })
     }),
   addInstitutionMember: (institutionId, body) =>
     apiRequest(`/api/v1/admin/institutions/${institutionId}/members`, {
@@ -423,6 +437,34 @@ export const adminAPI = {
     }),
   listInstitutionMembers: (institutionId, params = {}) =>
     apiRequest(`/api/v1/admin/institutions/${institutionId}/members${toQueryString(params)}`, { method: 'GET' }),
+  resendInstitutionInvitation: (institutionId, membershipId) =>
+    apiRequest(`/api/v1/admin/institutions/${institutionId}/members/${membershipId}/resend-invite`, {
+      method: 'POST'
+    }),
+  revokeInstitutionInvitation: (institutionId, membershipId, reason = '') =>
+    apiRequest(`/api/v1/admin/institutions/${institutionId}/members/${membershipId}/revoke-invite`, {
+      method: 'POST',
+      body: JSON.stringify({ reason })
+    }),
+  listInstitutionDepartments: (institutionId, params = {}) =>
+    apiRequest(`/api/v1/admin/institutions/${institutionId}/departments${toQueryString(params)}`, {
+      method: 'GET'
+    }),
+  createInstitutionDepartment: (institutionId, body) =>
+    apiRequest(`/api/v1/admin/institutions/${institutionId}/departments`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  updateInstitutionDepartment: (institutionId, departmentId, body) =>
+    apiRequest(`/api/v1/admin/institutions/${institutionId}/departments/${departmentId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body)
+    }),
+  archiveInstitutionDepartment: (institutionId, departmentId, body = {}) =>
+    apiRequest(`/api/v1/admin/institutions/${institutionId}/departments/${departmentId}`, {
+      method: 'DELETE',
+      body: JSON.stringify(body)
+    }),
   inviteInstitutionMember: (institutionId, body) =>
     apiRequest(`/api/v1/institutions/${institutionId}/memberships/invite`, {
       method: 'POST',
@@ -439,12 +481,93 @@ export const adminAPI = {
       body: JSON.stringify({ status })
     }),
   getAuditLogs: (params = {}) =>
-    apiRequest(`/api/v1/admin/audit-logs${toQueryString(params)}`, { method: 'GET' })
+    apiRequest(`/api/v1/admin/audit-logs${toQueryString(params)}`, { method: 'GET' }),
+  getUserPermissions: (userId) =>
+    apiRequest(`/api/v1/admin/users/${userId}/permissions`, { method: 'GET' }),
+  updateUserPermissions: (userId, body) =>
+    apiRequest(`/api/v1/admin/users/${userId}/permissions`, {
+      method: 'PUT',
+      body: JSON.stringify(body)
+    }),
+  listOrganizationApplications: (params = {}) =>
+    apiRequest(`/api/v1/admin/organization-applications${toQueryString(params)}`, { method: 'GET' }),
+  getOrganizationApplication: (applicationId) =>
+    apiRequest(`/api/v1/admin/organization-applications/${applicationId}`, { method: 'GET' }),
+  reviewOrganizationApplication: (applicationId, body = {}) =>
+    apiRequest(`/api/v1/admin/organization-applications/${applicationId}/review`, {
+      method: 'PATCH',
+      body: JSON.stringify(body)
+    }),
+  approveOrganizationApplication: (applicationId, body = {}) =>
+    apiRequest(`/api/v1/admin/organization-applications/${applicationId}/approve`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  rejectOrganizationApplication: (applicationId, body = {}) =>
+    apiRequest(`/api/v1/admin/organization-applications/${applicationId}/reject`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  requestOrgApplicationInfo: (applicationId, body = {}) =>
+    apiRequest(`/api/v1/admin/organization-applications/${applicationId}/request-info`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  getGlobalDataSummary: () => apiRequest('/api/v1/admin/data/summary', { method: 'GET' }),
+  listGlobalData: (domain, params = {}) =>
+    apiRequest(`/api/v1/admin/data/${encodeURIComponent(domain)}${toQueryString(params)}`, {
+      method: 'GET'
+    }),
+  updateGlobalDataStatus: (domain, recordId, body) =>
+    apiRequest(`/api/v1/admin/data/${encodeURIComponent(domain)}/${recordId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify(body)
+    }),
+  softDeleteGlobalData: (domain, recordId, body = {}) =>
+    apiRequest(`/api/v1/admin/data/${encodeURIComponent(domain)}/${recordId}`, {
+      method: 'DELETE',
+      body: JSON.stringify(body)
+    })
+};
+
+export const institutionAPI = {
+  sendApplicationOtp: (body) =>
+    apiRequest('/api/v1/institutions/applications/otp/send', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  verifyApplicationOtp: (body) =>
+    apiRequest('/api/v1/institutions/applications/otp/verify', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  submitApplication: (body) =>
+    apiRequest('/api/v1/institutions/applications', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  getApplicationStatus: (params = {}) =>
+    apiRequest(`/api/v1/institutions/applications/status${toQueryString(params)}`, {
+      method: 'GET'
+    }),
+  respondToAdditionalInfo: (applicationId, body) =>
+    apiRequest(`/api/v1/institutions/applications/${applicationId}/respond`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  listDepartments: (institutionId, params = {}) =>
+    apiRequest(`/api/v1/institutions/${institutionId}/departments${toQueryString(params)}`, {
+      method: 'GET'
+    }),
+  listPublicDirectory: (params = {}) =>
+    apiRequest(`/api/v1/institutions/directory/public${toQueryString(params)}`, { method: 'GET' })
 };
 
 export const userAPI = {
   getProfile: () => apiRequest('/api/users/me', { method: 'GET' }),
   updateProfile: (body) => apiRequest('/api/users/me', { method: 'PATCH', body: JSON.stringify(body) }),
+  uploadAvatar: (body) => apiRequest('/api/v1/users/me/avatar', { method: 'POST', body: JSON.stringify(body) }),
+  deleteAvatar: () => apiRequest('/api/v1/users/me/avatar', { method: 'DELETE' }),
   getMyMemberships: () => apiRequest('/api/users/me/memberships', { method: 'GET' }),
   acceptInvitation: (institutionId) =>
     apiRequest(`/api/institutions/${institutionId}/memberships/accept`, { method: 'POST' })
@@ -478,7 +601,21 @@ export const notificationAPI = {
   markAsRead: (notificationId) =>
     apiRequest(`/api/v1/notifications/${notificationId}/read`, { method: 'PATCH' }),
   markAllAsRead: () =>
-    apiRequest('/api/v1/notifications/read-all', { method: 'PATCH' })
+    apiRequest('/api/v1/notifications/read-all', { method: 'PATCH' }),
+  getComposerOptions: () =>
+    apiRequest('/api/v1/notifications/composer-options', { method: 'GET' }),
+  previewAudience: (body) =>
+    apiRequest('/api/v1/notifications/preview-audience', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  dispatch: (body) =>
+    apiRequest('/api/v1/notifications/dispatch', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  listDispatches: (params = {}) =>
+    apiRequest(`/api/v1/notifications/dispatches${toQueryString(params)}`, { method: 'GET' })
 };
 
 export const learningAPI = {
@@ -574,6 +711,20 @@ export const learningAPI = {
   },
   getExam: (examId) => apiRequest(`/api/v1/exams/${examId}`, { method: 'GET' }),
   createExam: (body) => apiRequest('/api/v1/exams', { method: 'POST', body: JSON.stringify(body) }),
+  updateExam: (examId, body) =>
+    apiRequest(`/api/v1/exams/${examId}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  publishExam: (examId) =>
+    apiRequest(`/api/v1/exams/${examId}/publish`, { method: 'POST' }),
+  listQuestionBanks: () => apiRequest('/api/v1/question-banks', { method: 'GET' }),
+  createQuestionBank: (body) =>
+    apiRequest('/api/v1/question-banks', { method: 'POST', body: JSON.stringify(body) }),
+  listQuestions: (bankId) =>
+    apiRequest(`/api/v1/question-banks/${bankId}/questions`, { method: 'GET' }),
+  addQuestion: (bankId, body) =>
+    apiRequest(`/api/v1/question-banks/${bankId}/questions`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
   startExamAttempt: (examId) =>
     apiRequest(`/api/v1/exams/${examId}/attempts`, { method: 'POST' }),
   saveDraftAnswers: (attemptId, answers) =>
@@ -751,6 +902,10 @@ export const recruiterAPI = {
     apiRequest(`/api/v1/recruitment/recruiter/opportunities/${opportunityId}/publish`, {
       method: 'POST'
     }),
+  unpublishOpportunity: (opportunityId) =>
+    apiRequest(`/api/v1/recruitment/recruiter/opportunities/${opportunityId}/unpublish`, {
+      method: 'POST'
+    }),
   closeOpportunity: (opportunityId) =>
     apiRequest(`/api/v1/recruitment/recruiter/opportunities/${opportunityId}/close`, {
       method: 'POST'
@@ -758,6 +913,20 @@ export const recruiterAPI = {
   archiveOpportunity: (opportunityId) =>
     apiRequest(`/api/v1/recruitment/recruiter/opportunities/${opportunityId}/archive`, {
       method: 'POST'
+    }),
+  assignOpportunity: (opportunityId, body) =>
+    apiRequest(`/api/v1/recruitment/recruiter/opportunities/${opportunityId}/assign`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  listOpportunityApplicants: (opportunityId, params = {}) =>
+    apiRequest(
+      `/api/v1/recruitment/recruiter/opportunities/${opportunityId}/applicants${toQueryString(params)}`,
+      { method: 'GET' }
+    ),
+  getAnalytics: (params = {}) =>
+    apiRequest(`/api/v1/recruitment/recruiter/analytics${toQueryString(params)}`, {
+      method: 'GET'
     }),
   listApplications: (params = {}) =>
     apiRequest(`/api/v1/recruitment/recruiter/applications${toQueryString(params)}`, {
@@ -767,6 +936,22 @@ export const recruiterAPI = {
     apiRequest(`/api/v1/recruitment/recruiter/applications/${applicationId}/status`, {
       method: 'PATCH',
       body: JSON.stringify(body)
+    }),
+  addApplicationNote: (applicationId, note) =>
+    apiRequest(`/api/v1/recruitment/recruiter/applications/${applicationId}/notes`, {
+      method: 'POST',
+      body: JSON.stringify({ note })
+    }),
+  inviteTeamMember: (body) =>
+    apiRequest('/api/v1/recruitment/recruiter/invitations/team', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  listTeamInvitations: () =>
+    apiRequest('/api/v1/recruitment/recruiter/invitations/team', { method: 'GET' }),
+  revokeTeamInvitation: (invitationId) =>
+    apiRequest(`/api/v1/recruitment/recruiter/invitations/team/${invitationId}`, {
+      method: 'DELETE'
     }),
   listInvitations: () =>
     apiRequest('/api/v1/recruitment/recruiter/invitations', { method: 'GET' }),
@@ -792,6 +977,40 @@ export const recruiterAPI = {
       method: 'POST',
       body: JSON.stringify(body)
     }),
+  getCampusStudents: (params = {}) =>
+    apiRequest(`/api/v1/recruitment/recruiter/placement/students${toQueryString(params)}`, {
+      method: 'GET'
+    }),
+  getPlacementAnalytics: (params = {}) =>
+    apiRequest(`/api/v1/recruitment/recruiter/placement/analytics${toQueryString(params)}`, {
+      method: 'GET'
+    }),
+  scheduleInterview: (applicationId, body) =>
+    apiRequest(`/api/v1/recruitment/recruiter/applications/${applicationId}/interviews`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  rescheduleInterview: (applicationId, interviewId, body) =>
+    apiRequest(`/api/v1/recruitment/recruiter/applications/${applicationId}/interviews/${interviewId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body)
+    }),
+  cancelInterview: (applicationId, interviewId, reason = '') =>
+    apiRequest(`/api/v1/recruitment/recruiter/applications/${applicationId}/interviews/${interviewId}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ reason })
+    }),
+  completeInterview: (applicationId, interviewId, notes = '') =>
+    apiRequest(`/api/v1/recruitment/recruiter/applications/${applicationId}/interviews/${interviewId}/complete`, {
+      method: 'POST',
+      body: JSON.stringify({ notes })
+    }),
+  getAssessmentCatalog: () =>
+    apiRequest('/api/v1/recruitment/recruiter/assessments/catalog', { method: 'GET' }),
+  getApplicationAssessments: (applicationId) =>
+    apiRequest(`/api/v1/recruitment/recruiter/applications/${applicationId}/assessments`, {
+      method: 'GET'
+    }),
   listActivity: (params = {}) =>
     apiRequest(`/api/v1/recruitment/recruiter/activity${toQueryString(params)}`, { method: 'GET' }),
   aiSearch: (body) =>
@@ -806,6 +1025,8 @@ export const recruitmentAPI = {
     apiRequest(`/api/v1/recruitment/opportunities${toQueryString(params)}`, { method: 'GET' }),
   getOpportunity: (opportunityId) =>
     apiRequest(`/api/v1/recruitment/opportunities/${opportunityId}`, { method: 'GET' }),
+  checkEligibility: (opportunityId) =>
+    apiRequest(`/api/v1/recruitment/opportunities/${opportunityId}/eligibility`, { method: 'GET' }),
   saveOpportunity: (opportunityId) =>
     apiRequest(`/api/v1/recruitment/opportunities/${opportunityId}/save`, { method: 'POST' }),
   unsaveOpportunity: (opportunityId) =>
@@ -820,6 +1041,15 @@ export const recruitmentAPI = {
       method: 'POST',
       body: JSON.stringify(body)
     }),
+  uploadResume: (body) =>
+    apiRequest('/api/v1/recruitment/resumes/upload', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  getMyResume: () => apiRequest('/api/v1/recruitment/resumes/me', { method: 'GET' }),
+  deleteMyResume: () => apiRequest('/api/v1/recruitment/resumes/me', { method: 'DELETE' }),
+  getResumeDownloadUrl: (resumeId) =>
+    `/api/v1/recruitment/resumes/${encodeURIComponent(String(resumeId || ''))}`,
   listMyApplications: (params = {}) =>
     apiRequest(`/api/v1/recruitment/applications/me${toQueryString(params)}`, { method: 'GET' }),
   withdrawApplication: (applicationId) =>
@@ -892,6 +1122,66 @@ export const adminRecruitmentAPI = {
     apiRequest('/api/v1/admin/recruitment/settings', {
       method: 'PATCH',
       body: JSON.stringify(body)
+    }),
+  listEmployerApplications: (params = {}) =>
+    apiRequest(`/api/v1/admin/recruitment/employer-applications${toQueryString(params)}`, {
+      method: 'GET'
+    }),
+  startReviewEmployerApplication: (applicationId) =>
+    apiRequest(`/api/v1/admin/recruitment/employer-applications/${applicationId}/review`, {
+      method: 'PATCH'
+    }),
+  requestEmployerAppInfo: (applicationId, note) =>
+    apiRequest(`/api/v1/admin/recruitment/employer-applications/${applicationId}/request-info`, {
+      method: 'POST',
+      body: JSON.stringify({ note })
+    }),
+  approveEmployerApplication: (applicationId, internalNote = '') =>
+    apiRequest(`/api/v1/admin/recruitment/employer-applications/${applicationId}/approve`, {
+      method: 'POST',
+      body: JSON.stringify({ internalNote })
+    }),
+  rejectEmployerApplication: (applicationId, reason, internalNote = '') =>
+    apiRequest(`/api/v1/admin/recruitment/employer-applications/${applicationId}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ reason, internalNote })
+    }),
+  createEmployerDirectly: (body) =>
+    apiRequest('/api/v1/admin/recruitment/organizations', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  setEmployerStatus: (orgId, organizationStatus, reason = '') =>
+    apiRequest(`/api/v1/admin/recruitment/organizations/${orgId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ organizationStatus, reason })
+    })
+};
+
+export const employerOnboardingAPI = {
+  sendOtp: (body) =>
+    apiRequest('/api/v1/recruitment/employer/applications/send-otp', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  verifyOtp: (body) =>
+    apiRequest('/api/v1/recruitment/employer/applications/verify-otp', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  submitApplication: (body) =>
+    apiRequest('/api/v1/recruitment/employer/applications', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  getApplicationStatus: (params = {}) =>
+    apiRequest(`/api/v1/recruitment/employer/applications/status${toQueryString(params)}`, {
+      method: 'GET'
+    }),
+  acceptTeamInvitation: (token) =>
+    apiRequest('/api/v1/recruitment/employer/invitations/accept', {
+      method: 'POST',
+      body: JSON.stringify({ token })
     })
 };
 
@@ -997,4 +1287,160 @@ export const aiAPI = {
     apiRequest(`/api/v1/ai/conversations/${conversationId}`, { method: 'GET' }),
   submitFeedback: (body) =>
     apiRequest('/api/v1/ai/feedback', { method: 'POST', body: JSON.stringify(body) })
+};
+
+export const integrationsAPI = {
+  listProviders: () => apiRequest('/api/v1/integrations/providers', { method: 'GET' }),
+  listConnections: () => apiRequest('/api/v1/integrations/connections', { method: 'GET' }),
+  getNormalizedProfile: () => apiRequest('/api/v1/integrations/normalized-profile', { method: 'GET' }),
+  initiateOAuth: (provider) =>
+    apiRequest(`/api/v1/integrations/oauth/${provider}/initiate`, { method: 'POST' }),
+  connectCodeforces: (username) =>
+    apiRequest('/api/v1/integrations/codeforces/connect', {
+      method: 'POST',
+      body: JSON.stringify({ username })
+    }),
+  connectPublicHandle: (username) =>
+    apiRequest('/api/v1/integrations/codeforces/connect', {
+      method: 'POST',
+      body: JSON.stringify({ username })
+    }),
+  startHandleChallenge: () =>
+    apiRequest('/api/v1/integrations/codeforces/challenge', { method: 'POST' }),
+  verifyHandleOwnership: () =>
+    apiRequest('/api/v1/integrations/codeforces/verify', { method: 'POST' }),
+  startCodeforcesChallenge: () =>
+    apiRequest('/api/v1/integrations/codeforces/challenge', { method: 'POST' }),
+  verifyCodeforcesOwnership: () =>
+    apiRequest('/api/v1/integrations/codeforces/verify', { method: 'POST' }),
+  updateGitHubRepositories: (repoIds) =>
+    apiRequest('/api/v1/integrations/github/repositories', {
+      method: 'PUT',
+      body: JSON.stringify({ repoIds })
+    }),
+  getGitHubContributions: (params = {}) =>
+    apiRequest(`/api/v1/integrations/github/contributions${toQueryString(params)}`, {
+      method: 'GET'
+    }),
+  getCodeforcesCalendar: (params = {}) =>
+    apiRequest(`/api/v1/integrations/codeforces/calendar${toQueryString(params)}`, {
+      method: 'GET'
+    }),
+  getSpaceOneCalendar: (params = {}) =>
+    apiRequest(`/api/v1/integrations/spaceone/calendar${toQueryString(params)}`, {
+      method: 'GET'
+    }),
+  upsertManualProfile: (provider, body) =>
+    apiRequest(`/api/v1/integrations/manual/${provider}`, {
+      method: 'PUT',
+      body: JSON.stringify(body)
+    }),
+  updateVisibility: (provider, visibility) =>
+    apiRequest(`/api/v1/integrations/${provider}/visibility`, {
+      method: 'PATCH',
+      body: JSON.stringify({ visibility })
+    }),
+  syncProvider: (provider) =>
+    apiRequest(`/api/v1/integrations/${provider}/sync`, { method: 'POST' }),
+  disconnectProvider: (provider) =>
+    apiRequest(`/api/v1/integrations/${provider}`, { method: 'DELETE' }),
+  getProfessionalProfile: () =>
+    apiRequest('/api/v1/integrations/professional-profile', { method: 'GET' }),
+  updateProfessionalProfile: (body) =>
+    apiRequest('/api/v1/integrations/professional-profile', {
+      method: 'PUT',
+      body: JSON.stringify(body)
+    }),
+  getLatestSkillAnalysis: () =>
+    apiRequest('/api/v1/integrations/skill-intelligence/latest', { method: 'GET' }),
+  getSkillAnalysisHistory: (params = {}) =>
+    apiRequest(`/api/v1/integrations/skill-intelligence/history${toQueryString(params)}`, {
+      method: 'GET'
+    }),
+  runSkillAnalysis: (body = {}) =>
+    apiRequest('/api/v1/integrations/skill-intelligence/analyze', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  listRoadmaps: () => apiRequest('/api/v1/integrations/roadmaps', { method: 'GET' }),
+  generateRoadmap: (body = {}) =>
+    apiRequest('/api/v1/integrations/roadmaps/generate', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  updateRoadmapProgress: (roadmapId, body) =>
+    apiRequest(`/api/v1/integrations/roadmaps/${roadmapId}/progress`, {
+      method: 'PATCH',
+      body: JSON.stringify(body)
+    })
+};
+
+export const communityAPI = {
+  listPosts: (params = {}) =>
+    apiRequest(`/api/v1/community/posts${toQueryString(params)}`, { method: 'GET' }),
+  getPost: (postId) =>
+    apiRequest(`/api/v1/community/posts/${postId}`, { method: 'GET' }),
+  createPost: (body) =>
+    apiRequest('/api/v1/community/posts', { method: 'POST', body: JSON.stringify(body) }),
+  updatePost: (postId, body) =>
+    apiRequest(`/api/v1/community/posts/${postId}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deletePost: (postId) =>
+    apiRequest(`/api/v1/community/posts/${postId}`, { method: 'DELETE' }),
+  addComment: (postId, body) =>
+    apiRequest(`/api/v1/community/posts/${postId}/comments`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  toggleUpvote: (postId) =>
+    apiRequest(`/api/v1/community/posts/${postId}/upvote`, { method: 'POST' }),
+  reportContent: (body) =>
+    apiRequest('/api/v1/community/reports', { method: 'POST', body: JSON.stringify(body) }),
+  listReports: (params = {}) =>
+    apiRequest(`/api/v1/community/reports${toQueryString(params)}`, { method: 'GET' }),
+  resolveReport: (reportId, body) =>
+    apiRequest(`/api/v1/community/reports/${reportId}/resolve`, {
+      method: 'PATCH',
+      body: JSON.stringify(body)
+    }),
+  moderatePost: (postId, body) =>
+    apiRequest(`/api/v1/community/posts/${postId}/moderate`, {
+      method: 'PATCH',
+      body: JSON.stringify(body)
+    })
+};
+
+export const hackathonAPI = {
+  list: (params = {}) =>
+    apiRequest(`/api/v1/hackathons${toQueryString(params)}`, { method: 'GET' }),
+  getDetail: (hackathonId) =>
+    apiRequest(`/api/v1/hackathons/${hackathonId}`, { method: 'GET' }),
+  create: (body) =>
+    apiRequest('/api/v1/hackathons', { method: 'POST', body: JSON.stringify(body) }),
+  update: (hackathonId, body) =>
+    apiRequest(`/api/v1/hackathons/${hackathonId}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  createTeam: (hackathonId, body) =>
+    apiRequest(`/api/v1/hackathons/${hackathonId}/teams`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  joinTeam: (hackathonId, body) =>
+    apiRequest(`/api/v1/hackathons/${hackathonId}/teams/join`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  submitProject: (hackathonId, body) =>
+    apiRequest(`/api/v1/hackathons/${hackathonId}/submissions`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  scoreSubmission: (hackathonId, submissionId, body) =>
+    apiRequest(`/api/v1/hackathons/${hackathonId}/submissions/${submissionId}/score`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    }),
+  postAnnouncement: (hackathonId, body) =>
+    apiRequest(`/api/v1/hackathons/${hackathonId}/announcements`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    })
 };

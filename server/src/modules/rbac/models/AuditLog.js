@@ -8,10 +8,27 @@ const auditLogSchema = new mongoose.Schema(
       default: null,
       index: true
     },
+    actorRole: {
+      type: String,
+      trim: true,
+      default: ''
+    },
     targetUserId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       default: null,
+      index: true
+    },
+    targetEntityType: {
+      type: String,
+      trim: true,
+      default: '',
+      index: true
+    },
+    targetEntityId: {
+      type: String,
+      trim: true,
+      default: '',
       index: true
     },
     action: {
@@ -25,6 +42,11 @@ const auditLogSchema = new mongoose.Schema(
       ref: 'Institution',
       default: null,
       index: true
+    },
+    correlationId: {
+      type: String,
+      trim: true,
+      default: ''
     },
     ipAddress: {
       type: String,
@@ -48,6 +70,18 @@ const auditLogSchema = new mongoose.Schema(
 );
 
 auditLogSchema.index({ createdAt: -1 });
+auditLogSchema.index({ targetEntityType: 1, createdAt: -1 });
+
+// Application-level append-only enforcement: historical audit logs cannot be altered or erased
+const blockAuditMutation = function blockAuditMutation() {
+  throw new Error('AuditLog records are strictly append-only and cannot be modified or deleted.');
+};
+auditLogSchema.pre('updateOne', blockAuditMutation);
+auditLogSchema.pre('updateMany', blockAuditMutation);
+auditLogSchema.pre('findOneAndUpdate', blockAuditMutation);
+auditLogSchema.pre('deleteOne', { document: false, query: true }, blockAuditMutation);
+auditLogSchema.pre('deleteMany', blockAuditMutation);
+auditLogSchema.pre('findOneAndDelete', blockAuditMutation);
 
 const AuditLog = mongoose.models.AuditLog || mongoose.model('AuditLog', auditLogSchema);
 

@@ -27,7 +27,13 @@ export const AuthProvider = ({ children }) => {
     if (payload.rbac !== undefined) {
       setRbac(payload.rbac);
       const scopes = payload.rbac?.institutionScopes || [];
+      const resolvedOrgId = payload.resolvedOrganization?._id
+        ? String(payload.resolvedOrganization._id)
+        : null;
       setActiveInstitutionId((prev) => {
+        if (resolvedOrgId && scopes.some((s) => String(s.institutionId) === resolvedOrgId)) {
+          return resolvedOrgId;
+        }
         if (prev && scopes.some((s) => String(s.institutionId) === String(prev))) {
           return prev;
         }
@@ -107,16 +113,36 @@ export const AuthProvider = ({ children }) => {
     };
   }, [refreshSession]);
 
-  const login = async (email, password) => {
+  const login = async (email, password, options = {}) => {
     setAuthError(null);
     try {
-      const res = await authAPI.login({ email, password });
+      const payload = {
+        email,
+        password,
+        ...(options?.organizationSlug ? { organizationSlug: options.organizationSlug } : {}),
+        ...(options?.organizationId ? { organizationId: options.organizationId } : {})
+      };
+      const res = await authAPI.login(payload);
       if (res.success && res.data) {
         applySessionPayload(res.data);
-        return res.data.user;
+        return options?.returnFullPayload ? res.data : res.data.user;
       }
     } catch (err) {
       setAuthError(err.message || 'Login failed');
+      throw err;
+    }
+  };
+
+  const completeAccountSetup = async ({ token, password, name }) => {
+    setAuthError(null);
+    try {
+      const res = await authAPI.completeSetup({ token, password, name });
+      if (res.success && res.data) {
+        applySessionPayload(res.data);
+        return res.data;
+      }
+    } catch (err) {
+      setAuthError(err.message || 'Account setup failed');
       throw err;
     }
   };
@@ -157,6 +183,24 @@ export const AuthProvider = ({ children }) => {
       setUser(res.data.user);
       return res.data.user;
     }
+  };
+
+  const uploadAvatar = async (payload) => {
+    const res = await userAPI.uploadAvatar(payload);
+    if (res.success && res.data?.user) {
+      setUser(res.data.user);
+      return res.data.user;
+    }
+    return null;
+  };
+
+  const deleteAvatar = async () => {
+    const res = await userAPI.deleteAvatar();
+    if (res.success && res.data?.user) {
+      setUser(res.data.user);
+      return res.data.user;
+    }
+    return null;
   };
 
   const changePassword = async (currentPassword, newPassword) => {
@@ -240,10 +284,13 @@ export const AuthProvider = ({ children }) => {
     setAuthError,
     refreshSession,
     login,
+    completeAccountSetup,
     register,
     logout,
     logoutAll,
     updateProfile,
+    uploadAvatar,
+    deleteAvatar,
     changePassword,
     startOAuthLogin,
     startOAuthLink,

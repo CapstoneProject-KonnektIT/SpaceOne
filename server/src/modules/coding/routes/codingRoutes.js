@@ -3,6 +3,7 @@ const rateLimit = require('express-rate-limit');
 const { authenticate, optionalAuthenticate } = require('../../../middleware/authMiddleware');
 const { authorizePlatformRole } = require('../../../middleware/roleMiddleware');
 const { institutionContext } = require('../../../middleware/institutionContext');
+const { validateObjectId } = require('../../../middleware/validateObjectId');
 const codingController = require('../controllers/codingController');
 const {
   validateCreateProblem,
@@ -123,7 +124,7 @@ router.post(
   codingController.submitSolution
 );
 router.get('/submissions/me', authenticate, codingController.listMySubmissions);
-router.get('/submissions/:submissionId', authenticate, codingController.getSubmission);
+router.get('/submissions/:submissionId', authenticate, validateObjectId('submissionId'), codingController.getSubmission);
 router.get('/progress/me', authenticate, codingController.getMyProgress);
 
 // PLATFORM_ADMIN Quota Ledger & Recovery Management

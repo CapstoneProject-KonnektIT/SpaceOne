@@ -18,7 +18,7 @@ const invalidateUserAuthorization = async (
   const updatedUser = await User.findByIdAndUpdate(
     userId,
     { $inc: { tokenVersion: 1 } },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   await RefreshSession.updateMany(

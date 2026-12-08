@@ -4,6 +4,8 @@ const opportunityService = require('../services/opportunityService');
 const applicationService = require('../services/applicationService');
 const shortlistPipelineService = require('../services/shortlistPipelineService');
 const aiTalentService = require('../services/aiTalentService');
+const employerOnboardingService = require('../services/employerOnboardingService');
+const placementService = require('../services/placementService');
 
 const getIp = (req) => req.ip || req.socket?.remoteAddress || '';
 
@@ -22,7 +24,7 @@ const registerOrganization = async (req, res, next) => {
 
 const listMyOrganizations = async (req, res, next) => {
   try {
-    const organizations = await recruiterOrgService.listMyOrganizations(req.user._id);
+    const organizations = await recruiterOrgService.listMyOrganizations(req.user._id, req.user);
     res.json({ success: true, data: { organizations } });
   } catch (err) {
     next(err);
@@ -31,7 +33,10 @@ const listMyOrganizations = async (req, res, next) => {
 
 const getOverview = async (req, res, next) => {
   try {
-    const data = await recruiterOrgService.getRecruiterOverview(req.recruiterOrganizationId);
+    const data = await recruiterOrgService.getRecruiterOverview(
+      req.recruitmentScope || req.recruiterOrganizationId,
+      req.user
+    );
     res.json({ success: true, data });
   } catch (err) {
     next(err);
@@ -139,6 +144,7 @@ const removeMember = async (req, res, next) => {
 const searchCandidates = async (req, res, next) => {
   try {
     const data = await candidateDiscoveryService.searchCandidates({
+      recruitmentScope: req.recruitmentScope,
       organizationId: req.recruiterOrganizationId,
       query: req.query,
       actor: req.user
@@ -152,6 +158,7 @@ const searchCandidates = async (req, res, next) => {
 const getCandidateProfile = async (req, res, next) => {
   try {
     const candidate = await candidateDiscoveryService.getAuthorizedCandidateProfile({
+      recruitmentScope: req.recruitmentScope,
       organizationId: req.recruiterOrganizationId,
       candidateId: req.params.candidateId,
       actor: req.user,
@@ -180,13 +187,16 @@ const requestCandidateContact = async (req, res, next) => {
 
 const listShortlists = async (req, res, next) => {
   try {
+    if (!req.recruiterOrganizationId) {
+      return res.json({ success: true, data: { shortlists: [], requiresOrgSelection: true } });
+    }
     const shortlists = await shortlistPipelineService.listShortlists(
       req.recruiterOrganizationId,
       req.query
     );
-    res.json({ success: true, data: { shortlists } });
+    return res.json({ success: true, data: { shortlists } });
   } catch (err) {
-    next(err);
+    return next(err);
   }
 };
 
@@ -219,6 +229,7 @@ const removeShortlist = async (req, res, next) => {
 const createOpportunity = async (req, res, next) => {
   try {
     const opportunity = await opportunityService.createOpportunity({
+      recruitmentScope: req.recruitmentScope,
       organizationId: req.recruiterOrganizationId,
       actor: req.user,
       payload: req.body,
@@ -233,8 +244,9 @@ const createOpportunity = async (req, res, next) => {
 const listOrgOpportunities = async (req, res, next) => {
   try {
     const data = await opportunityService.listOrgOpportunities(
-      req.recruiterOrganizationId,
-      req.query
+      req.recruitmentScope || req.recruiterOrganizationId,
+      req.query,
+      req.user
     );
     res.json({ success: true, data });
   } catch (err) {
@@ -245,8 +257,10 @@ const listOrgOpportunities = async (req, res, next) => {
 const getOrgOpportunityDetail = async (req, res, next) => {
   try {
     const opportunity = await opportunityService.getOrgOpportunityDetail({
+      recruitmentScope: req.recruitmentScope,
       organizationId: req.recruiterOrganizationId,
-      opportunityId: req.params.opportunityId
+      opportunityId: req.params.opportunityId,
+      actor: req.user
     });
     res.json({ success: true, data: { opportunity } });
   } catch (err) {
@@ -257,6 +271,7 @@ const getOrgOpportunityDetail = async (req, res, next) => {
 const updateOpportunity = async (req, res, next) => {
   try {
     const opportunity = await opportunityService.updateOpportunity({
+      recruitmentScope: req.recruitmentScope,
       organizationId: req.recruiterOrganizationId,
       opportunityId: req.params.opportunityId,
       actor: req.user,
@@ -272,6 +287,7 @@ const updateOpportunity = async (req, res, next) => {
 const transitionOpportunity = (targetStatus) => async (req, res, next) => {
   try {
     const opportunity = await opportunityService.transitionOpportunityStatus({
+      recruitmentScope: req.recruitmentScope,
       organizationId: req.recruiterOrganizationId,
       opportunityId: req.params.opportunityId,
       targetStatus,
@@ -284,11 +300,56 @@ const transitionOpportunity = (targetStatus) => async (req, res, next) => {
   }
 };
 
+const assignOpportunity = async (req, res, next) => {
+  try {
+    const opportunity = await opportunityService.assignOpportunityRecruiters({
+      recruitmentScope: req.recruitmentScope,
+      organizationId: req.recruiterOrganizationId,
+      opportunityId: req.params.opportunityId,
+      assignedUserIds: req.body?.assignedRecruiters || req.body?.userIds || [],
+      actor: req.user,
+      ipAddress: getIp(req)
+    });
+    res.json({ success: true, data: { opportunity } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const listOpportunityApplicants = async (req, res, next) => {
+  try {
+    const data = await applicationService.listOrganizationApplications({
+      recruitmentScope: req.recruitmentScope,
+      organizationId: req.recruiterOrganizationId,
+      query: { ...req.query, opportunityId: req.params.opportunityId },
+      actor: req.user
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const getAnalytics = async (req, res, next) => {
+  try {
+    const analytics = await opportunityService.getRecruitmentAnalytics({
+      recruitmentScope: req.recruitmentScope,
+      organizationId: req.recruiterOrganizationId,
+      actor: req.user
+    });
+    res.json({ success: true, data: { analytics } });
+  } catch (err) {
+    next(err);
+  }
+};
+
 const listOrgApplications = async (req, res, next) => {
   try {
     const data = await applicationService.listOrganizationApplications({
+      recruitmentScope: req.recruitmentScope,
       organizationId: req.recruiterOrganizationId,
-      query: req.query
+      query: req.query,
+      actor: req.user
     });
     res.json({ success: true, data });
   } catch (err) {
@@ -299,6 +360,7 @@ const listOrgApplications = async (req, res, next) => {
 const updateApplicationStatus = async (req, res, next) => {
   try {
     const application = await applicationService.updateApplicationStatus({
+      recruitmentScope: req.recruitmentScope,
       organizationId: req.recruiterOrganizationId,
       applicationId: req.params.applicationId,
       payload: req.body,
@@ -327,18 +389,22 @@ const sendInvitation = async (req, res, next) => {
 
 const listOrgInvitations = async (req, res, next) => {
   try {
+    if (!req.recruiterOrganizationId) {
+      return res.json({ success: true, data: { invitations: [], requiresOrgSelection: true } });
+    }
     const invitations = await shortlistPipelineService.listOrgInvitations(
       req.recruiterOrganizationId
     );
-    res.json({ success: true, data: { invitations } });
+    return res.json({ success: true, data: { invitations } });
   } catch (err) {
-    next(err);
+    return next(err);
   }
 };
 
 const listPipeline = async (req, res, next) => {
   try {
     const entries = await shortlistPipelineService.listPipeline({
+      recruitmentScope: req.recruitmentScope,
       organizationId: req.recruiterOrganizationId,
       query: req.query
     });
@@ -351,6 +417,7 @@ const listPipeline = async (req, res, next) => {
 const addCandidateToPipeline = async (req, res, next) => {
   try {
     const entry = await shortlistPipelineService.addCandidateToPipeline({
+      recruitmentScope: req.recruitmentScope,
       organizationId: req.recruiterOrganizationId,
       actor: req.user,
       payload: req.body,
@@ -365,6 +432,7 @@ const addCandidateToPipeline = async (req, res, next) => {
 const updatePipelineEntry = async (req, res, next) => {
   try {
     const entry = await shortlistPipelineService.updatePipelineStage({
+      recruitmentScope: req.recruitmentScope,
       organizationId: req.recruiterOrganizationId,
       entryId: req.params.entryId,
       actor: req.user,
@@ -380,6 +448,7 @@ const updatePipelineEntry = async (req, res, next) => {
 const addPipelineNote = async (req, res, next) => {
   try {
     const entry = await shortlistPipelineService.addPrivateNote({
+      recruitmentScope: req.recruitmentScope,
       organizationId: req.recruiterOrganizationId,
       entryId: req.params.entryId,
       actor: req.user,
@@ -407,11 +476,244 @@ const listOrgActivity = async (req, res, next) => {
 const aiSearchTalent = async (req, res, next) => {
   try {
     const data = await aiTalentService.searchTalentWithAi({
+      recruitmentScope: req.recruitmentScope,
       organizationId: req.recruiterOrganizationId,
       prompt: req.body?.prompt,
       limit: req.body?.limit,
       actor: req.user,
       ipAddress: getIp(req)
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const sendEmployerOtp = async (req, res, next) => {
+  try {
+    const data = await employerOnboardingService.sendEmployerVerificationOtp({
+      officialEmail: req.body?.officialEmail,
+      companyName: req.body?.companyName,
+      ipAddress: getIp(req)
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const verifyEmployerOtp = async (req, res, next) => {
+  try {
+    const data = await employerOnboardingService.verifyEmployerEmailOtp({
+      officialEmail: req.body?.officialEmail,
+      otp: req.body?.otp,
+      ipAddress: getIp(req)
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const submitEmployerApplication = async (req, res, next) => {
+  try {
+    const application = await employerOnboardingService.submitEmployerApplication(
+      req.body,
+      getIp(req)
+    );
+    res.status(201).json({ success: true, data: { application } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const getEmployerApplicationStatus = async (req, res, next) => {
+  try {
+    const application = await employerOnboardingService.getEmployerApplicationStatus({
+      applicationId: req.query?.applicationId,
+      email: req.query?.email
+    });
+    res.json({ success: true, data: { application } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const inviteTeamMember = async (req, res, next) => {
+  try {
+    const data = await recruiterOrgService.inviteTeamMember({
+      orgId: req.recruiterOrganizationId,
+      actor: req.user,
+      payload: req.body,
+      ipAddress: getIp(req)
+    });
+    res.status(201).json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const listTeamInvitations = async (req, res, next) => {
+  try {
+    const invitations = await recruiterOrgService.listTeamInvitations(req.recruiterOrganizationId);
+    res.json({ success: true, data: { invitations } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const revokeTeamInvitation = async (req, res, next) => {
+  try {
+    const invitation = await recruiterOrgService.revokeTeamInvitation({
+      orgId: req.recruiterOrganizationId,
+      invitationId: req.params.invitationId,
+      actor: req.user,
+      ipAddress: getIp(req)
+    });
+    res.json({ success: true, data: { invitation } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const acceptTeamInvitation = async (req, res, next) => {
+  try {
+    const data = await recruiterOrgService.acceptTeamInvitation({
+      rawToken: req.body?.token,
+      actor: req.user,
+      ipAddress: getIp(req)
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const addApplicationNote = async (req, res, next) => {
+  try {
+    const data = await applicationService.addApplicationPrivateNote({
+      recruitmentScope: req.recruitmentScope,
+      organizationId: req.recruiterOrganizationId,
+      applicationId: req.params.applicationId,
+      note: req.body?.note,
+      actor: req.user,
+      ipAddress: getIp(req)
+    });
+    res.status(201).json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const getCampusStudentDirectory = async (req, res, next) => {
+  try {
+    const data = await placementService.getCampusStudentDirectory({
+      recruitmentScope: req.recruitmentScope,
+      query: req.query
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const getPlacementAnalytics = async (req, res, next) => {
+  try {
+    const data = await placementService.getPlacementAnalytics({
+      recruitmentScope: req.recruitmentScope,
+      query: req.query
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const scheduleInterview = async (req, res, next) => {
+  try {
+    const data = await applicationService.scheduleInterview({
+      recruitmentScope: req.recruitmentScope,
+      organizationId: req.recruiterOrganizationId,
+      applicationId: req.params.applicationId,
+      payload: req.body || {},
+      actor: req.user,
+      ipAddress: getIp(req)
+    });
+    res.status(201).json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const rescheduleInterview = async (req, res, next) => {
+  try {
+    const data = await applicationService.rescheduleInterview({
+      recruitmentScope: req.recruitmentScope,
+      organizationId: req.recruiterOrganizationId,
+      applicationId: req.params.applicationId,
+      interviewId: req.params.interviewId,
+      payload: req.body || {},
+      actor: req.user,
+      ipAddress: getIp(req)
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const cancelInterview = async (req, res, next) => {
+  try {
+    const data = await applicationService.cancelInterview({
+      recruitmentScope: req.recruitmentScope,
+      organizationId: req.recruiterOrganizationId,
+      applicationId: req.params.applicationId,
+      interviewId: req.params.interviewId,
+      reason: req.body?.reason || '',
+      actor: req.user,
+      ipAddress: getIp(req)
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const completeInterview = async (req, res, next) => {
+  try {
+    const data = await applicationService.completeInterview({
+      recruitmentScope: req.recruitmentScope,
+      organizationId: req.recruiterOrganizationId,
+      applicationId: req.params.applicationId,
+      interviewId: req.params.interviewId,
+      notes: req.body?.notes || '',
+      actor: req.user,
+      ipAddress: getIp(req)
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const getAssessmentCatalog = async (req, res, next) => {
+  try {
+    const data = await opportunityService.listLinkableAssessments({
+      recruitmentScope: req.recruitmentScope
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const getApplicationAssessments = async (req, res, next) => {
+  try {
+    const data = await applicationService.getApplicationAssessments({
+      recruitmentScope: req.recruitmentScope,
+      organizationId: req.recruiterOrganizationId,
+      applicationId: req.params.applicationId,
+      actor: req.user
     });
     res.json({ success: true, data });
   } catch (err) {
@@ -442,6 +744,9 @@ module.exports = {
   getOrgOpportunityDetail,
   updateOpportunity,
   transitionOpportunity,
+  assignOpportunity,
+  listOpportunityApplicants,
+  getAnalytics,
   listOrgApplications,
   updateApplicationStatus,
   sendInvitation,
@@ -451,5 +756,22 @@ module.exports = {
   updatePipelineEntry,
   addPipelineNote,
   listOrgActivity,
-  aiSearchTalent
+  aiSearchTalent,
+  sendEmployerOtp,
+  verifyEmployerOtp,
+  submitEmployerApplication,
+  getEmployerApplicationStatus,
+  inviteTeamMember,
+  listTeamInvitations,
+  revokeTeamInvitation,
+  acceptTeamInvitation,
+  addApplicationNote,
+  getCampusStudentDirectory,
+  getPlacementAnalytics,
+  scheduleInterview,
+  rescheduleInterview,
+  cancelInterview,
+  completeInterview,
+  getAssessmentCatalog,
+  getApplicationAssessments
 };

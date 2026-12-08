@@ -97,32 +97,50 @@ export const AdminConfirmModal = ({
   message,
   confirmLabel = 'Confirm',
   danger = false,
+  variant = null,
   requireReason = false,
-  requireAck = danger,
+  requireAck = danger || variant === 'warning' || variant === 'danger',
   reasonLabel = 'Reason (required)',
+  expectedConfirmText = '',
+  confirmTextLabel = '',
+  confirmTextPlaceholder = '',
   onConfirm,
   onCancel,
   loading = false
 }) => {
   const [reason, setReason] = useState('');
   const [checked, setChecked] = useState(false);
+  const [typedConfirmText, setTypedConfirmText] = useState('');
 
   if (!open) return null;
+
+  const resolvedVariant = variant || (danger ? 'danger' : 'primary');
+  const buttonClass =
+    resolvedVariant === 'danger'
+      ? 'adm-btn-danger'
+      : resolvedVariant === 'warning'
+        ? 'adm-btn-warning'
+        : 'adm-btn-primary';
+  const expectedText = typeof expectedConfirmText === 'string' ? expectedConfirmText.trim() : '';
+  const requiresTypedText = expectedText.length > 0;
 
   const canSubmit =
     (!requireReason || reason.trim().length >= 3) &&
     (!requireAck || checked) &&
+    (!requiresTypedText || typedConfirmText.trim() === expectedText) &&
     !loading;
 
   const handleConfirm = async () => {
-    await onConfirm(reason.trim());
+    await onConfirm(reason.trim(), typedConfirmText.trim());
     setReason('');
     setChecked(false);
+    setTypedConfirmText('');
   };
 
   const handleCancel = () => {
     setReason('');
     setChecked(false);
+    setTypedConfirmText('');
     onCancel();
   };
 
@@ -150,6 +168,23 @@ export const AdminConfirmModal = ({
           </div>
         )}
 
+        {requiresTypedText && (
+          <div style={{ marginBottom: '0.85rem' }}>
+            <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: '0.3rem' }}>
+              {confirmTextLabel || `Type "${expectedText}" to confirm *`}
+            </label>
+            <input
+              type="text"
+              className="adm-input"
+              style={{ width: '100%' }}
+              value={typedConfirmText}
+              onChange={(e) => setTypedConfirmText(e.target.value)}
+              placeholder={confirmTextPlaceholder || expectedText}
+              autoComplete="off"
+            />
+          </div>
+        )}
+
         {requireAck && (
           <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.82rem', marginBottom: '1rem', cursor: 'pointer' }}>
             <input
@@ -167,7 +202,7 @@ export const AdminConfirmModal = ({
           </button>
           <button
             type="button"
-            className={`adm-btn ${danger ? 'adm-btn-danger' : 'adm-btn-primary'}`}
+            className={`adm-btn ${buttonClass}`}
             disabled={!canSubmit}
             onClick={handleConfirm}
           >
@@ -177,77 +212,4 @@ export const AdminConfirmModal = ({
       </div>
     </div>
   );
-};
-
-export const AdminComingSoon = ({
-  moduleName,
-  subtitle,
-  plannedCapabilities = [],
-  registeredPermissions = []
-}) => (
-  <div>
-    <div className="adm-page-header">
-      <div>
-        <h1 className="adm-page-title">{moduleName}</h1>
-        <p className="adm-page-sub">{subtitle}</p>
-      </div>
-      <span className="adm-badge adm-badge-warn">Module Not Implemented • Coming Soon</span>
-    </div>
-
-    <div className="adm-card">
-      <h3 className="adm-card-title">Backend Module Status</h3>
-      <p style={{ margin: '0 0 0.85rem', fontSize: '0.86rem', color: 'var(--adm-text-muted)' }}>
-        No backend MongoDB models or operational APIs have been implemented for this module yet.
-        SpaceOne never displays fabricated records or mock administrative controls. Once the backend
-        module is implemented, its live controls will connect here automatically.
-      </p>
-
-      {plannedCapabilities.length > 0 && (
-        <div style={{ marginBottom: '1rem' }}>
-          <div style={{ fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--adm-text-muted)', marginBottom: '0.4rem' }}>
-            Planned Administrative Capabilities
-          </div>
-          <ul style={{ margin: 0, paddingLeft: '1.2rem', fontSize: '0.85rem' }}>
-            {plannedCapabilities.map((item) => (
-              <li key={item} style={{ marginBottom: '0.25rem' }}>{item}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {registeredPermissions.length > 0 && (
-        <div>
-          <div style={{ fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--adm-text-muted)', marginBottom: '0.4rem' }}>
-            Pre-Registered RBAC Permissions
-          </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
-            {registeredPermissions.map((perm) => (
-              <span key={perm} className="adm-badge adm-badge-accent">{perm}</span>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  </div>
-);
-
-export const formatDateTime = (val) => {
-  if (!val) return '—';
-  const d = new Date(val);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString();
-};
-
-export const statusBadgeClass = (status) => {
-  const s = String(status || '').toUpperCase();
-  if (['ACTIVE', 'VERIFIED', 'PUBLISHED', 'SUCCESS', 'CONFIGURED', 'CONNECTED', 'ACCEPTED'].includes(s)) {
-    return 'adm-badge-success';
-  }
-  if (['PENDING', 'DRAFT', 'INVITED', 'RESERVED', 'IN_FLIGHT', 'UNCERTAIN'].includes(s)) {
-    return 'adm-badge-warn';
-  }
-  if (['SUSPENDED', 'DEACTIVATED', 'REJECTED', 'FAILURE', 'REMOVED', 'ARCHIVED', 'NOT_CONFIGURED'].includes(s)) {
-    return 'adm-badge-danger';
-  }
-  return '';
 };

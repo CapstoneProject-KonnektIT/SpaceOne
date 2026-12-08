@@ -29,6 +29,10 @@ lerna-debug.log*
 coverage/
 .nyc_output/
 
+# Runtime resume / file uploads
+server/uploads/
+uploads/
+
 # OS and IDE files
 .DS_Store
 Thumbs.db

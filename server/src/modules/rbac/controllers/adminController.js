@@ -15,6 +15,9 @@ const adminInstitutionService = require('../services/adminInstitutionService');
 const adminModuleService = require('../services/adminModuleService');
 const adminSecurityService = require('../services/adminSecurityService');
 const adminSettingsService = require('../services/adminSettingsService');
+const adminGlobalDataService = require('../services/adminGlobalDataService');
+const membershipService = require('../../identity/services/membershipService');
+const departmentService = require('../../identity/services/departmentService');
 const {
   PLATFORM_ROLES,
   INSTITUTION_ROLES,
@@ -184,6 +187,36 @@ const getUserDetail = async (req, res, next) => {
   try {
     const data = await adminUserService.getUserDetail(req.params.userId);
     return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const getUserPermissions = async (req, res, next) => {
+  try {
+    const data = await adminUserService.getUserPermissions(req.params.userId);
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const updateUserPermissions = async (req, res, next) => {
+  try {
+    const data = await adminUserService.updateUserPermissions({
+      targetUserId: req.params.userId,
+      permissionMode: req.body?.permissionMode || null,
+      grantedPermissions: req.body?.grantedPermissions || [],
+      revokedPermissions: req.body?.revokedPermissions || [],
+      reason: req.body?.reason || '',
+      actor: req.user,
+      ipAddress: getClientIp(req)
+    });
+    return res.status(200).json({
+      success: true,
+      message: 'User granular permissions updated successfully',
+      data
+    });
   } catch (error) {
     return next(error);
   }
@@ -484,7 +517,13 @@ const suspendInstitution = async (req, res, next) => {
 
 const activateInstitution = async (req, res, next) => {
   try {
-    const institution = await adminInstitutionService.activateInstitution({
+    if (req.body?.confirm === false) {
+      return res.status(400).json({
+        success: false,
+        message: 'Explicit confirmation is required to reactivate an institution'
+      });
+    }
+    const institution = await adminInstitutionService.reactivateInstitution({
       institutionId: req.params.institutionId,
       reason: req.body?.reason || '',
       actor: req.user,
@@ -505,22 +544,19 @@ const deleteInstitution = async (req, res, next) => {
     if (req.body?.confirm !== true) {
       return res.status(400).json({
         success: false,
-        message: 'Explicit confirmation (confirm: true) is required to delete an institution'
+        message: 'Explicit confirmation (confirm: true) is required to permanently delete an institution'
       });
     }
-    const result = await adminInstitutionService.deleteInstitution({
+    const result = await adminInstitutionService.permanentlyDeleteInstitution({
       institutionId: req.params.institutionId,
       reason: req.body?.reason,
-      hardDelete: Boolean(req.body?.hardDelete),
+      confirmInstitutionName: req.body?.confirmInstitutionName,
       actor: req.user,
       ipAddress: getClientIp(req)
     });
     return res.status(200).json({
       success: true,
-      message:
-        result.deletionMode === 'hard'
-          ? 'Institution permanently deleted'
-          : 'Institution archived (inactive) while preserving historical records',
+      message: 'Institution permanently deleted',
       data: result
     });
   } catch (error) {
@@ -547,6 +583,8 @@ const addInstitutionMember = async (req, res, next) => {
       email: req.body?.email,
       role: req.body?.role || 'STUDENT',
       status: req.body?.status || 'INVITED',
+      departmentId: req.body?.departmentId || null,
+      batch: req.body?.batch || '',
       actor: req.user,
       ipAddress: getClientIp(req)
     });
@@ -567,6 +605,8 @@ const updateInstitutionMember = async (req, res, next) => {
       membershipId: req.params.membershipId,
       role: req.body?.role,
       status: req.body?.status,
+      departmentId: req.body?.departmentId,
+      batch: req.body?.batch,
       confirm: req.body?.confirm,
       reason: req.body?.reason || '',
       actor: req.user,
@@ -576,6 +616,123 @@ const updateInstitutionMember = async (req, res, next) => {
       success: true,
       message: 'Institution member updated successfully',
       data: { membership }
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const resendInstitutionInvitation = async (req, res, next) => {
+  try {
+    const result = await membershipService.resendInvitation({
+      institutionId: req.params.institutionId,
+      membershipId: req.params.membershipId,
+      actorId: req.user._id,
+      ipAddress: getClientIp(req)
+    });
+    return res.status(200).json({
+      success: true,
+      message: 'Invitation resent successfully',
+      data: result
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const revokeInstitutionInvitation = async (req, res, next) => {
+  try {
+    const membership = await membershipService.revokeInvitation({
+      institutionId: req.params.institutionId,
+      membershipId: req.params.membershipId,
+      reason: req.body?.reason || '',
+      actorId: req.user._id,
+      ipAddress: getClientIp(req)
+    });
+    return res.status(200).json({
+      success: true,
+      message: 'Invitation revoked',
+      data: { membership }
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const listInstitutionDepartments = async (req, res, next) => {
+  try {
+    const departments = await departmentService.listDepartments({
+      institutionId: req.params.institutionId,
+      status: req.query?.status || '',
+      q: req.query?.q || '',
+      includeArchived: req.query?.includeArchived === 'true'
+    });
+    return res.status(200).json({ success: true, data: { departments } });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const createInstitutionDepartment = async (req, res, next) => {
+  try {
+    const department = await departmentService.createDepartment({
+      institutionId: req.params.institutionId,
+      name: req.body?.name,
+      code: req.body?.code,
+      description: req.body?.description,
+      headUserId: req.body?.headUserId || null,
+      actor: req.user,
+      ipAddress: getClientIp(req)
+    });
+    return res.status(201).json({
+      success: true,
+      message: 'Department created successfully',
+      data: { department }
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const updateInstitutionDepartment = async (req, res, next) => {
+  try {
+    const department = await departmentService.updateDepartment({
+      institutionId: req.params.institutionId,
+      departmentId: req.params.departmentId,
+      name: req.body?.name,
+      code: req.body?.code,
+      description: req.body?.description,
+      headUserId: req.body?.headUserId,
+      status: req.body?.status,
+      actor: req.user,
+      ipAddress: getClientIp(req)
+    });
+    return res.status(200).json({
+      success: true,
+      message: 'Department updated successfully',
+      data: { department }
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const archiveInstitutionDepartment = async (req, res, next) => {
+  try {
+    const result = await departmentService.archiveDepartment({
+      institutionId: req.params.institutionId,
+      departmentId: req.params.departmentId,
+      hardDelete: req.query?.hardDelete === 'true' || req.body?.hardDelete === true,
+      actor: req.user,
+      ipAddress: getClientIp(req)
+    });
+    return res.status(200).json({
+      success: true,
+      message:
+        result.deletionMode === 'deleted'
+          ? 'Department permanently deleted'
+          : 'Department archived',
+      data: result
     });
   } catch (error) {
     return next(error);
@@ -635,6 +792,103 @@ const getInstitutionAuditLogs = async (req, res, next) => {
       institutionId: req.params.institutionId
     });
     return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const listOrganizationApplications = async (req, res, next) => {
+  try {
+    const data = await adminInstitutionService.listOrganizationApplications(req.query);
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const getOrganizationApplicationDetail = async (req, res, next) => {
+  try {
+    const application = await adminInstitutionService.getOrganizationApplicationDetail(req.params.applicationId);
+    return res.status(200).json({ success: true, data: { application } });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const reviewOrganizationApplication = async (req, res, next) => {
+  try {
+    const application = await adminInstitutionService.reviewOrganizationApplication({
+      applicationId: req.params.applicationId,
+      status: req.body?.status || null,
+      internalNote: req.body?.internalNote || req.body?.notes || '',
+      additionalInfoRequestNote:
+        req.body?.additionalInfoRequestNote || req.body?.requestNote || '',
+      actor: req.user,
+      ipAddress: getClientIp(req)
+    });
+    return res.status(200).json({
+      success: true,
+      message: 'Organization application updated',
+      data: { application }
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const approveOrganizationApplication = async (req, res, next) => {
+  try {
+    const result = await adminInstitutionService.approveOrganizationApplication({
+      applicationId: req.params.applicationId,
+      internalNote: req.body?.internalNote || req.body?.notes || '',
+      actor: req.user,
+      ipAddress: getClientIp(req)
+    });
+    return res.status(200).json({
+      success: true,
+      message: result.alreadyProvisioned
+        ? 'Organization application already approved and provisioned'
+        : 'Organization approved, tenant created, and Institution Admin provisioned',
+      data: result
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const rejectOrganizationApplication = async (req, res, next) => {
+  try {
+    const application = await adminInstitutionService.rejectOrganizationApplication({
+      applicationId: req.params.applicationId,
+      reason: req.body?.reason || req.body?.rejectionReason || '',
+      internalNote: req.body?.internalNote || req.body?.notes || '',
+      actor: req.user,
+      ipAddress: getClientIp(req)
+    });
+    return res.status(200).json({
+      success: true,
+      message: 'Organization application rejected',
+      data: { application }
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const requestOrgApplicationInfo = async (req, res, next) => {
+  try {
+    const result = await adminInstitutionService.requestAdditionalInfoForApplication({
+      applicationId: req.params.applicationId,
+      requestNote: req.body?.requestNote || req.body?.reason || '',
+      internalNote: req.body?.internalNote || req.body?.notes || '',
+      actor: req.user,
+      ipAddress: getClientIp(req)
+    });
+    return res.status(200).json({
+      success: true,
+      message: 'Additional information requested from organization applicant',
+      data: result
+    });
   } catch (error) {
     return next(error);
   }
@@ -950,6 +1204,66 @@ const getIntegrationsStatus = (req, res, next) => {
   }
 };
 
+// ============================================================================
+// Super Admin Global Data Management
+// ============================================================================
+
+const getGlobalDataSummary = async (req, res, next) => {
+  try {
+    const data = await adminGlobalDataService.getGlobalDataSummary();
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const listGlobalDomainRecords = async (req, res, next) => {
+  try {
+    const data = await adminGlobalDataService.listGlobalDomainRecords(req.params.domain, req.query);
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const updateGlobalDomainRecordStatus = async (req, res, next) => {
+  try {
+    const record = await adminGlobalDataService.updateGlobalDomainRecordStatus(
+      req.params.domain,
+      req.params.recordId,
+      req.body || {},
+      req.user,
+      getClientIp(req)
+    );
+    return res.status(200).json({
+      success: true,
+      message: 'Record status updated successfully',
+      data: { record }
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const softDeleteGlobalDomainRecord = async (req, res, next) => {
+  try {
+    const record = await adminGlobalDataService.softDeleteGlobalDomainRecord(
+      req.params.domain,
+      req.params.recordId,
+      req.body || {},
+      req.user,
+      getClientIp(req)
+    );
+    return res.status(200).json({
+      success: true,
+      message: 'Record archived successfully',
+      data: { record }
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 module.exports = {
   getDashboardOverview,
   getDashboardActivity,
@@ -962,6 +1276,8 @@ module.exports = {
   listUsers,
   createUser,
   getUserDetail,
+  getUserPermissions,
+  updateUserPermissions,
   updateUserProfile,
   updateUserPlatformRole,
   updateUserAccountStatus,
@@ -979,11 +1295,23 @@ module.exports = {
   suspendInstitution,
   activateInstitution,
   deleteInstitution,
+  listOrganizationApplications,
+  getOrganizationApplicationDetail,
+  reviewOrganizationApplication,
+  approveOrganizationApplication,
+  rejectOrganizationApplication,
+  requestOrgApplicationInfo,
   listInstitutionMembers,
   addInstitutionMember,
   updateInstitutionMember,
   updateInstitutionMemberRole,
   removeInstitutionMember,
+  resendInstitutionInvitation,
+  revokeInstitutionInvitation,
+  listInstitutionDepartments,
+  createInstitutionDepartment,
+  updateInstitutionDepartment,
+  archiveInstitutionDepartment,
   getInstitutionAuditLogs,
   listAllMemberships,
   listDocuments,
@@ -1005,5 +1333,9 @@ module.exports = {
   getAuditLogDetail,
   getPlatformSettings,
   updatePlatformSettings,
-  getIntegrationsStatus
+  getIntegrationsStatus,
+  getGlobalDataSummary,
+  listGlobalDomainRecords,
+  updateGlobalDomainRecordStatus,
+  softDeleteGlobalDomainRecord
 };

@@ -12,6 +12,9 @@ const User = require('../../identity/models/User');
 const Institution = require('../../identity/models/Institution');
 const InstitutionMembership = require('../../identity/models/InstitutionMembership');
 const ExternalCodingPlatform = require('../../identity/models/ExternalCodingPlatform');
+const CodingProfileConnection = require('../../integrations/models/CodingProfileConnection');
+const CodingProfileSnapshot = require('../../integrations/models/CodingProfileSnapshot');
+const ProfessionalProfile = require('../../integrations/models/ProfessionalProfile');
 const CodingProblem = require('../../coding/models/Problem');
 const CodingSubmission = require('../../coding/models/Submission');
 const Course = require('../../learning/models/Course');
@@ -27,13 +30,14 @@ const RecruiterOrganization = require('../../recruitment/models/RecruiterOrganiz
 const JobOpportunity = require('../../recruitment/models/JobOpportunity');
 const AIUsage = require('../models/AIUsage');
 const { isPlatformAdminRole, INSTITUTION_ROLES } = require('../../rbac/roles');
+const rbacService = require('../../rbac/rbacService');
 const { createHttpError } = require('./aiPermissionService');
 
 const loadStudentCareerContext = async (userId) => {
-  const [user, memberships, submissions, enrollments, progresses, assignmentSubs, examEvals, externalPlatforms] =
+  const [user, memberships, submissions, enrollments, progresses, assignmentSubs, examEvals, externalPlatforms, profileConnections, professionalProfileDoc] =
     await Promise.all([
       User.findById(userId).select('name bio careerProfile isEmailVerified createdAt').lean(),
-      InstitutionMembership.find({ userId, status: 'ACTIVE' }).select('institutionId role').lean(),
+      rbacService.listActiveInstitutionMemberships(userId),
       CodingSubmission.find({ userId })
         .select('problemId language verdict passedCount totalCount createdAt')
         .sort({ createdAt: -1 })
@@ -53,7 +57,11 @@ const loadStudentCareerContext = async (userId) => {
         .select('examId totalScore maxScore percentage passed publishedAt')
         .limit(50)
         .lean(),
-      ExternalCodingPlatform.find({ userId }).select('platformName profileUrl').lean()
+      ExternalCodingPlatform.find({ userId }).select('platformName profileUrl').lean(),
+      CodingProfileConnection.find({ userId, connectionStatus: { $ne: 'DISCONNECTED' } })
+        .select('-oauthCredentials')
+        .lean(),
+      ProfessionalProfile.findOne({ userId }).lean()
     ]);
 
   if (!user) {
@@ -69,12 +77,23 @@ const loadStudentCareerContext = async (userId) => {
     $or: [{ scope: 'global' }, ...(instIds.length > 0 ? [{ scope: 'institution', institutionId: { $in: instIds } }] : [])]
   };
 
-  const [problems, enrolledCourses, catalogCourses] = await Promise.all([
+  const problemVisibilityFilter = {
+    status: 'PUBLISHED',
+    $or: [{ scope: 'GLOBAL' }, ...(instIds.length > 0 ? [{ scope: 'INSTITUTION', institutionId: { $in: instIds } }] : [])]
+  };
+
+  const activeConnectionIds = profileConnections.map((c) => c._id);
+
+  const [problems, catalogProblems, enrolledCourses, catalogCourses, profileSnapshots] = await Promise.all([
     problemIds.length > 0
       ? CodingProblem.find({ _id: { $in: problemIds } })
           .select('title slug difficulty tags supportedLanguages')
           .lean()
       : [],
+    CodingProblem.find(problemVisibilityFilter)
+      .select('title slug difficulty tags supportedLanguages scope')
+      .limit(60)
+      .lean(),
     enrolledCourseIds.length > 0
       ? Course.find({ _id: { $in: enrolledCourseIds } })
           .select('title slug category level tags status')
@@ -83,22 +102,39 @@ const loadStudentCareerContext = async (userId) => {
     Course.find(courseVisibilityFilter)
       .select('title slug description category level tags scope averageRating ratingsCount')
       .limit(40)
-      .lean()
+      .lean(),
+    activeConnectionIds.length > 0
+      ? CodingProfileSnapshot.find({ userId, connectionId: { $in: activeConnectionIds } })
+          .sort({ capturedAt: -1 })
+          .limit(20)
+          .lean()
+      : []
   ]);
 
+  const latestSnapshotByProvider = new Map();
+  for (const snap of profileSnapshots) {
+    if (!latestSnapshotByProvider.has(snap.provider)) {
+      latestSnapshotByProvider.set(snap.provider, snap);
+    }
+  }
+
   const cp = user.careerProfile || {};
+  const pp = professionalProfileDoc || {};
   // Strip private phone from context before downstream usage
   const sanitizedProfile = {
-    headline: cp.headline || '',
-    graduationYear: cp.graduationYear || null,
-    experienceYears: Number(cp.experienceYears) || 0,
-    skills: Array.isArray(cp.skills) ? cp.skills : [],
-    education: Array.isArray(cp.education) ? cp.education : [],
-    experience: Array.isArray(cp.experience) ? cp.experience : [],
-    projects: Array.isArray(cp.projects) ? cp.projects : [],
-    achievements: Array.isArray(cp.achievements) ? cp.achievements : [],
-    certifications: Array.isArray(cp.certifications) ? cp.certifications : [],
-    careerGoals: cp.careerGoals || ''
+    headline: pp.headline || cp.headline || '',
+    summary: pp.summary || '',
+    location: pp.location || cp.location || '',
+    graduationYear: pp.graduationYear ?? cp.graduationYear ?? null,
+    experienceYears: Number(pp.experienceYears ?? cp.experienceYears) || 0,
+    skills: Array.isArray(pp.skills) && pp.skills.length > 0 ? pp.skills : Array.isArray(cp.skills) ? cp.skills : [],
+    education: Array.isArray(pp.education) && pp.education.length > 0 ? pp.education : Array.isArray(cp.education) ? cp.education : [],
+    experience: Array.isArray(pp.experience) && pp.experience.length > 0 ? pp.experience : Array.isArray(cp.experience) ? cp.experience : [],
+    projects: Array.isArray(pp.projects) && pp.projects.length > 0 ? pp.projects : Array.isArray(cp.projects) ? cp.projects : [],
+    achievements: Array.isArray(pp.achievements) && pp.achievements.length > 0 ? pp.achievements : Array.isArray(cp.achievements) ? cp.achievements : [],
+    certifications: Array.isArray(pp.certifications) && pp.certifications.length > 0 ? pp.certifications : Array.isArray(cp.certifications) ? cp.certifications : [],
+    careerGoals: pp.careerGoals || cp.careerGoals || '',
+    linkedinBasics: pp.linkedinBasics || null
   };
 
   return {
@@ -111,13 +147,16 @@ const loadStudentCareerContext = async (userId) => {
     institutionIds: instIds.map((id) => String(id)),
     submissions,
     problemsById: new Map(problems.map((p) => [String(p._id), p])),
+    catalogProblems,
     enrollments,
     progressesByCourseId: new Map(progresses.map((p) => [String(p.courseId), p])),
     enrolledCourses,
     catalogCourses,
     assignmentSubs,
     examEvals,
-    externalPlatforms
+    externalPlatforms,
+    profileConnections,
+    latestSnapshotByProvider
   };
 };
 
@@ -193,16 +232,18 @@ const loadAuthorizedCourseContext = async (user, courseId, { requireInstructor =
   let hasInstStaff = false;
   let hasInstMember = false;
   if (course.institutionId) {
-    const mem = await InstitutionMembership.findOne({
-      userId: user._id,
-      institutionId: course.institutionId,
-      status: 'ACTIVE'
-    })
-      .select('role')
-      .lean();
+    const mem = await rbacService.getActiveInstitutionMembership(user._id, course.institutionId);
     hasInstMember = Boolean(mem);
     hasInstStaff = Boolean(
       mem && [INSTITUTION_ROLES.INSTITUTION_TEACHER, INSTITUTION_ROLES.INSTITUTION_ADMIN].includes(mem.role)
+    );
+  }
+
+  if (!isAdmin && course.scope === 'institution' && !hasInstMember) {
+    throw createHttpError(
+      'Forbidden: active membership in an active institution is required for this course',
+      403,
+      'FORBIDDEN_COURSE'
     );
   }
 
@@ -259,28 +300,21 @@ const resolveAuthorizedInstitutionForTeacher = async (user, requestedInstitution
       throw createHttpError('Invalid institution ID', 400, 'INVALID_INSTITUTION_ID');
     }
     if (!isAdmin) {
-      const mem = await InstitutionMembership.findOne({
-        userId: user._id,
-        institutionId: requestedInstitutionId,
-        status: 'ACTIVE',
-        role: { $in: [INSTITUTION_ROLES.INSTITUTION_TEACHER, INSTITUTION_ROLES.INSTITUTION_ADMIN] }
-      })
-        .select('_id')
-        .lean();
-      if (!mem) {
+      const mem = await rbacService.getActiveInstitutionMembership(user._id, requestedInstitutionId);
+      if (
+        !mem ||
+        ![INSTITUTION_ROLES.INSTITUTION_TEACHER, INSTITUTION_ROLES.INSTITUTION_ADMIN].includes(mem.role)
+      ) {
         throw createHttpError('Forbidden: cross-institution academic analytics access denied', 403, 'FORBIDDEN_TENANT');
       }
     }
     return requestedInstitutionId;
   }
 
-  const mem = await InstitutionMembership.findOne({
-    userId: user._id,
-    status: 'ACTIVE',
-    role: { $in: [INSTITUTION_ROLES.INSTITUTION_TEACHER, INSTITUTION_ROLES.INSTITUTION_ADMIN] }
-  })
-    .select('institutionId')
-    .lean();
+  const activeMemberships = await rbacService.listActiveInstitutionMemberships(user._id);
+  const mem = activeMemberships.find((m) =>
+    [INSTITUTION_ROLES.INSTITUTION_TEACHER, INSTITUTION_ROLES.INSTITUTION_ADMIN].includes(m.role)
+  );
   return mem?.institutionId ? String(mem.institutionId) : null;
 };
 
@@ -370,23 +404,16 @@ const loadInstitutionCohortContext = async ({ user, institutionId }) => {
     throw createHttpError('Valid institutionId is required', 400, 'INVALID_INSTITUTION_ID');
   }
 
-  if (!isAdmin) {
-    const membership = await InstitutionMembership.findOne({
-      userId: user._id,
-      institutionId,
-      status: 'ACTIVE',
-      role: INSTITUTION_ROLES.INSTITUTION_ADMIN
-    })
-      .select('role')
-      .lean();
-    if (!membership) {
-      throw createHttpError('Forbidden: Institution Administrator role required for this tenant', 403, 'FORBIDDEN_TENANT');
-    }
-  }
-
   const institution = await Institution.findById(institutionId).select('name institutionType status verificationStatus').lean();
   if (!institution) {
     throw createHttpError('Institution not found', 404, 'INSTITUTION_NOT_FOUND');
+  }
+
+  if (!isAdmin) {
+    const membership = await rbacService.getActiveInstitutionMembership(user._id, institutionId);
+    if (!membership || membership.role !== INSTITUTION_ROLES.INSTITUTION_ADMIN) {
+      throw createHttpError('Forbidden: Institution Administrator role required for this active tenant', 403, 'FORBIDDEN_TENANT');
+    }
   }
 
   const studentMemberships = await InstitutionMembership.find({

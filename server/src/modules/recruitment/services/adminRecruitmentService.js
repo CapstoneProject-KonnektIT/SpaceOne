@@ -164,7 +164,7 @@ const reviewOrganizationVerification = async ({
 
   const orgAdmins = await RecruiterMembership.find({
     organizationId: org._id,
-    role: 'RECRUITER_ADMIN',
+    role: { $in: ['RECRUITER_ADMIN', 'EMPLOYER_ADMIN'] },
     status: 'ACTIVE'
   })
     .select('userId')

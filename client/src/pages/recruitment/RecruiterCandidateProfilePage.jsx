@@ -16,6 +16,7 @@ import {
 import { recruiterAPI } from '../../services/api';
 import LoadingState from '../../components/ui/LoadingState';
 import StatusBadge from '../../components/ui/StatusBadge';
+import UserAvatar from '../../components/ui/UserAvatar';
 import { isSafeExternalUrl, formatDisplayUrl } from '../../utils/codingProfileLinks';
 import { formatStatusLabel } from '../../utils/formatters';
 
@@ -175,13 +176,7 @@ const RecruiterCandidateProfilePage = () => {
       <section className="card" style={{ padding: '1.35rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-            <div className="rec-avatar" style={{ width: 56, height: 56, fontSize: '1.15rem' }}>
-              {candidate.avatarUrl ? (
-                <img src={candidate.avatarUrl} alt={candidate.name} />
-              ) : (
-                candidate.name.slice(0, 2).toUpperCase()
-              )}
-            </div>
+            <UserAvatar user={candidate} size={56} className="rec-avatar" />
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <h1 style={{ margin: 0, fontSize: '1.3rem' }}>{candidate.name}</h1>
@@ -429,6 +424,81 @@ const RecruiterCandidateProfilePage = () => {
           </section>
         )}
       </div>
+
+      {candidate.permittedSections?.connectedProfiles && (candidate.connectedProfiles || []).length > 0 && (
+        <section className="card" style={{ padding: '1.15rem' }}>
+          <h2 style={{ margin: '0 0 0.75rem', fontSize: '0.98rem' }}>
+            Connected External Profiles (Consented Summary)
+          </h2>
+          <div className="rec-grid-2">
+            {candidate.connectedProfiles.map((conn) => (
+              <div key={conn.provider} className="card" style={{ padding: '0.85rem', background: 'var(--color-surface-subtle)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                  <strong style={{ textTransform: 'capitalize' }}>{conn.provider}</strong>
+                  <StatusBadge
+                    status={conn.ownershipStatus?.startsWith('VERIFIED') ? 'VERIFIED' : 'ACTIVE'}
+                    label={`${conn.provenance} • ${formatStatusLabel(conn.ownershipStatus)}`}
+                  />
+                </div>
+                <div style={{ fontSize: '0.84rem', color: 'var(--color-text-secondary)', marginTop: '0.35rem' }}>
+                  {conn.username ? `@${conn.username}` : 'Linked account'}
+                  {conn.metricsSummary?.currentRating != null && ` • Rating ${conn.metricsSummary.currentRating}`}
+                  {conn.metricsSummary?.uniqueSolvedCount != null && ` • ${conn.metricsSummary.uniqueSolvedCount} unique solved`}
+                  {conn.metricsSummary?.publicRepoCount != null && ` • ${conn.metricsSummary.publicRepoCount} public repo(s)`}
+                </div>
+                {Array.isArray(conn.selectedRepositories) && conn.selectedRepositories.length > 0 && (
+                  <div className="rec-chip-row" style={{ marginTop: '0.5rem' }}>
+                    {conn.selectedRepositories.map((r) => (
+                      <span key={r.repoId} className="rec-chip">
+                        {r.name}{r.language ? ` (${r.language})` : ''}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {isSafeExternalUrl(conn.profileUrl) && (
+                  <a
+                    href={conn.profileUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', marginTop: '0.45rem', fontSize: '0.8rem' }}
+                  >
+                    <span>View {conn.provider} profile</span>
+                    <ExternalLink size={11} />
+                  </a>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {candidate.permittedSections?.skillIntelligence && candidate.skillIntelligence && (
+        <section className="card" style={{ padding: '1.15rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.6rem' }}>
+            <h2 style={{ margin: 0, fontSize: '0.98rem' }}>Evidence-Backed Skill Intelligence</h2>
+            <StatusBadge
+              status="ACTIVE"
+              label={`Confidence: ${candidate.skillIntelligence.confidence || 'LOW'}`}
+            />
+          </div>
+          {(candidate.skillIntelligence.strengths || []).length > 0 ? (
+            <div className="rec-chip-row">
+              {candidate.skillIntelligence.strengths.map((st, idx) => (
+                <span key={`si-${idx}`} className="rec-chip rec-chip-accent">
+                  {st.skill} ({(st.sources || []).join(', ')})
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
+              Insufficient multi-source evidence yet.
+            </p>
+          )}
+          <p style={{ margin: '0.6rem 0 0', fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+            {candidate.skillIntelligence.advisoryNote}
+          </p>
+        </section>
+      )}
     </div>
   );
 };

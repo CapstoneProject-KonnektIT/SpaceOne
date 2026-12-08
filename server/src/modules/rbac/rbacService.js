@@ -6,7 +6,9 @@
  */
 
 const mongoose = require('mongoose');
+const Institution = require('../identity/models/Institution');
 const InstitutionMembership = require('../identity/models/InstitutionMembership');
+const Tenant = require('../../models/tenantModel');
 const UserTenant = require('../../models/userTenantModel');
 const {
   PLATFORM_ROLES,
@@ -23,7 +25,12 @@ const {
   isPlatformAdminRole,
   isSuperAdminRole
 } = require('./roles');
-const { PERMISSIONS, ALL_PERMISSIONS, ROLE_PERMISSIONS } = require('./permissions');
+const {
+  PERMISSIONS,
+  ALL_PERMISSIONS,
+  ROLE_PERMISSIONS,
+  RECRUITER_ASSIGNABLE_PERMISSIONS
+} = require('./permissions');
 
 const getRecruiterModels = () => {
   try {
@@ -78,54 +85,127 @@ const getExplicitGrantedPermissions = (user) => {
   return user.grantedPermissions.filter((perm) => typeof perm === 'string' && validSet.has(perm));
 };
 
+const getExplicitRevokedPermissions = (user) => {
+  if (!user || !Array.isArray(user.revokedPermissions) || user.revokedPermissions.length === 0) {
+    return [];
+  }
+  const validSet = new Set(ALL_PERMISSIONS);
+  return user.revokedPermissions.filter((perm) => typeof perm === 'string' && validSet.has(perm));
+};
+
 const getPlatformPermissions = (user) => {
   const identity = getPlatformIdentity(user);
+  if (identity.isPlatformSuperAdmin) {
+    return [...ALL_PERMISSIONS];
+  }
+
   const rolePerms = identity.canonicalPlatformRole
     ? getPermissionsForRole(identity.canonicalPlatformRole)
     : getPermissionsForRole(ACCOUNT_TYPES.INDIVIDUAL_USER);
   const explicitPerms = getExplicitGrantedPermissions(user);
-  if (explicitPerms.length === 0) {
-    return [...rolePerms];
-  }
-  return [...new Set([...rolePerms, ...explicitPerms])];
+  const revokedSet = new Set(getExplicitRevokedPermissions(user));
+  const mode = user?.permissionMode === 'CUSTOM_ONLY' ? 'CUSTOM_ONLY' : 'ROLE_DEFAULT';
+
+  const combined =
+    mode === 'CUSTOM_ONLY'
+      ? [...new Set(explicitPerms)]
+      : [...new Set([...rolePerms, ...explicitPerms])];
+
+  // Non-Super-Admins can never hold platform:manage_admins or users:manage_permissions or manage_admins escalation
+  const restrictedForNonSuperAdmin = new Set([
+    PERMISSIONS.PLATFORM_MANAGE_ADMINS,
+    PERMISSIONS.USERS_MANAGE_PERMISSIONS
+  ]);
+
+  return combined.filter(
+    (perm) => !revokedSet.has(perm) && !restrictedForNonSuperAdmin.has(perm)
+  );
 };
 
 const getActiveInstitutionMembership = async (userId, institutionId) => {
   if (!userId || !institutionId || !mongoose.isValidObjectId(institutionId)) {
     return null;
   }
-  return InstitutionMembership.findOne({
+  const membership = await InstitutionMembership.findOne({
     userId,
     institutionId,
     status: 'ACTIVE'
   }).lean();
+  if (!membership) return null;
+  if (mongoose.connection.readyState === 1) {
+    const activeInst = await Institution.findOne({ _id: institutionId, status: 'ACTIVE' })
+      .select('_id')
+      .lean();
+    if (!activeInst) return null;
+  }
+  return membership;
 };
 
 const getActiveTenantMembership = async (userId, tenantId) => {
   if (!userId || !tenantId || !mongoose.isValidObjectId(tenantId)) {
     return null;
   }
-  return UserTenant.findOne({
+  const membership = await UserTenant.findOne({
     userId,
     tenantId,
     membershipStatus: 'active'
   }).lean();
+  if (!membership) return null;
+  if (mongoose.connection.readyState === 1) {
+    const tenant = await Tenant.findById(tenantId).select('status institutionId').lean();
+    if (!tenant || tenant.status !== 'active') return null;
+    if (tenant.institutionId) {
+      const activeInst = await Institution.exists({ _id: tenant.institutionId, status: 'ACTIVE' });
+      if (!activeInst) return null;
+    }
+  }
+  return membership;
 };
 
 const listActiveInstitutionMemberships = async (userId) => {
   if (!userId) return [];
-  return InstitutionMembership.find({
+  const memberships = await InstitutionMembership.find({
     userId,
     status: 'ACTIVE'
   }).lean();
+  if (memberships.length === 0) return [];
+  if (mongoose.connection.readyState !== 1) return memberships;
+  const instIds = [...new Set(memberships.map((m) => m.institutionId).filter(Boolean))];
+  if (instIds.length === 0) return [];
+  const activeInsts = await Institution.find({ _id: { $in: instIds }, status: 'ACTIVE' })
+    .select('_id')
+    .lean();
+  const activeSet = new Set(activeInsts.map((i) => String(i._id)));
+  return memberships.filter((m) => m.institutionId && activeSet.has(String(m.institutionId)));
 };
 
 const listActiveTenantMemberships = async (userId) => {
   if (!userId) return [];
-  return UserTenant.find({
+  const memberships = await UserTenant.find({
     userId,
     membershipStatus: 'active'
   }).lean();
+  if (memberships.length === 0) return [];
+  if (mongoose.connection.readyState !== 1) return memberships;
+  const tenantIds = [...new Set(memberships.map((m) => m.tenantId).filter(Boolean))];
+  if (tenantIds.length === 0) return [];
+  const activeTenants = await Tenant.find({ _id: { $in: tenantIds }, status: 'active' })
+    .select('_id institutionId')
+    .lean();
+  const linkedInstIds = activeTenants.map((t) => t.institutionId).filter(Boolean);
+  let activeInstSet = new Set();
+  if (linkedInstIds.length > 0) {
+    const activeInsts = await Institution.find({ _id: { $in: linkedInstIds }, status: 'ACTIVE' })
+      .select('_id')
+      .lean();
+    activeInstSet = new Set(activeInsts.map((i) => String(i._id)));
+  }
+  const activeTenantSet = new Set(
+    activeTenants
+      .filter((t) => !t.institutionId || activeInstSet.has(String(t.institutionId)))
+      .map((t) => String(t._id))
+  );
+  return memberships.filter((m) => m.tenantId && activeTenantSet.has(String(m.tenantId)));
 };
 
 const getInstitutionPermissions = async (user, institutionId) => {
@@ -258,13 +338,17 @@ const resolveRecruiterMembershipPermissions = (membership) => {
   const canonicalRole = normalizeRecruiterRole(membership.role);
   if (!canonicalRole) return [];
   const rolePerms = getPermissionsForRole(canonicalRole);
+  if (canonicalRole === RECRUITER_ROLES.EMPLOYER_VIEWER) {
+    return [...rolePerms];
+  }
   if (
-    canonicalRole === RECRUITER_ROLES.RECRUITER &&
+    (canonicalRole === RECRUITER_ROLES.RECRUITER ||
+      canonicalRole === RECRUITER_ROLES.EMPLOYER_RECRUITER) &&
     Array.isArray(membership.assignedPermissions) &&
     membership.assignedPermissions.length > 0
   ) {
-    const allowedSet = new Set(membership.assignedPermissions);
-    return rolePerms.filter((perm) => allowedSet.has(perm));
+    const assignableSet = new Set(RECRUITER_ASSIGNABLE_PERMISSIONS);
+    return [...new Set(membership.assignedPermissions.filter((perm) => assignableSet.has(perm)))];
   }
   return [...rolePerms];
 };
@@ -359,9 +443,19 @@ const getEffectiveAuthorizationContext = async (user) => {
   const identity = getPlatformIdentity(user);
   const platformPermissions = getPlatformPermissions(user);
 
+  const roleTemplateKey = identity.canonicalPlatformRole || ACCOUNT_TYPES.INDIVIDUAL_USER;
+  const roleTemplatePermissions = getPermissionsForRole(roleTemplateKey);
+  const permissionMode = user?.permissionMode === 'CUSTOM_ONLY' ? 'CUSTOM_ONLY' : 'ROLE_DEFAULT';
+  const grantedPermissions = getExplicitGrantedPermissions(user);
+  const revokedPermissions = getExplicitRevokedPermissions(user);
+
   if (!user || !user._id) {
     return {
       ...identity,
+      permissionMode,
+      roleTemplatePermissions,
+      grantedPermissions,
+      revokedPermissions,
       platformPermissions,
       institutionScopes: [],
       tenantScopes: [],
@@ -432,6 +526,10 @@ const getEffectiveAuthorizationContext = async (user) => {
   return {
     ...identity,
     isSuperAdminWildcard: identity.isPlatformSuperAdmin,
+    permissionMode,
+    roleTemplatePermissions,
+    grantedPermissions,
+    revokedPermissions,
     platformPermissions,
     institutionScopes,
     tenantScopes,
@@ -447,6 +545,8 @@ module.exports = {
   PERMISSIONS,
   getPermissionsForRole,
   getPlatformIdentity,
+  getExplicitGrantedPermissions,
+  getExplicitRevokedPermissions,
   getPlatformPermissions,
   getActiveInstitutionMembership,
   getActiveTenantMembership,

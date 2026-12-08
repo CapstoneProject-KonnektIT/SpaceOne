@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const AI_FEATURES = [
   'CAREER_INSIGHTS',
   'CAREER_READINESS',
+  'SKILL_ANALYSIS',
   'COURSE_RECOMMENDATIONS',
   'LEARNING_ROADMAP',
   'STUDY_ASSISTANT',

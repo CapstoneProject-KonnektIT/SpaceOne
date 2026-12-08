@@ -3,12 +3,8 @@ import { Link } from 'react-router-dom';
 import { adminAPI } from '../../services/api';
 import { formatRoleLabel, formatStatusLabel } from '../../utils/formatters';
 import PaginationBar from '../../components/ui/PaginationBar';
-import {
-  AdminSkeleton,
-  AdminToast,
-  formatDateTime,
-  statusBadgeClass
-} from '../../components/admin/AdminUI';
+import { AdminSkeleton, AdminToast } from '../../components/admin/AdminUI';
+import { formatDateTime, statusBadgeClass } from '../../utils/adminFormatters';
 
 const AdminMembershipsPage = () => {
   const [memberships, setMemberships] = useState([]);
@@ -31,7 +27,13 @@ const AdminMembershipsPage = () => {
   }, []);
 
   useEffect(() => {
-    load(filters);
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) load(filters);
+    });
+    return () => {
+      active = false;
+    };
   }, [filters, load]);
 
   return (
@@ -64,6 +66,7 @@ const AdminMembershipsPage = () => {
             <option value="STUDENT">Student</option>
             <option value="INSTITUTION_MODERATOR">Moderator</option>
             <option value="INSTITUTION_TEACHER">Teacher</option>
+            <option value="PLACEMENT_HEAD">Placement Head</option>
             <option value="INSTITUTION_ADMIN">Institution Admin</option>
           </select>
           <select

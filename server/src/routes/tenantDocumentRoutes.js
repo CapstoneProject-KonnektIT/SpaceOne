@@ -30,6 +30,7 @@ router.use(authenticateToken);
 // ---------------------------------------------------------------------------
 
 router.post('/', tenantDocumentController.createTenantDocument);
+router.post('/upload', tenantDocumentController.uploadTenantDocument);
 
 // ---------------------------------------------------------------------------
 // Read access – platform admin can list / view all; stricter policies are
@@ -37,6 +38,12 @@ router.post('/', tenantDocumentController.createTenantDocument);
 // ---------------------------------------------------------------------------
 
 router.get('/', requirePlatformAdmin, tenantDocumentController.getTenantDocuments);
+
+router.get(
+    '/:id/download',
+    validateObjectId('id'),
+    tenantDocumentController.downloadTenantDocument
+);
 
 router.get(
     '/:id',

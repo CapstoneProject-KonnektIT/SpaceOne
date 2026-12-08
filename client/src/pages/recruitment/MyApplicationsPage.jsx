@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Calendar, FileText, XCircle } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Calendar, ClipboardCheck, Code2, FileText, XCircle } from 'lucide-react';
 import { recruitmentAPI } from '../../services/api';
 import LoadingState from '../../components/ui/LoadingState';
 import EmptyState from '../../components/ui/EmptyState';
@@ -85,7 +86,8 @@ const MyApplicationsPage = () => {
                       <StatusBadge status={app.status} label={formatStatusLabel(app.status)} />
                     </div>
                     <p style={{ margin: '0.2rem 0 0', fontSize: '0.85rem', color: 'var(--color-text-secondary)' }}>
-                      {app.organization?.companyName || 'Organization'} • Applied {formatDate(app.createdAt)}
+                      {app.organization?.companyName || app.opportunity?.companyName || 'Organization'} • Applied {formatDate(app.createdAt)}
+                      {app.resume?.fileName ? ` • Resume: ${app.resume.fileName}` : ''}
                     </p>
                   </div>
 
@@ -101,23 +103,112 @@ const MyApplicationsPage = () => {
                   )}
                 </div>
 
-                {app.status === 'INTERVIEW' && app.interviewDetails?.scheduledAt && (
-                  <div className="rec-banner" style={{ marginTop: '0.85rem' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                      <Calendar size={15} style={{ color: 'var(--color-primary)' }} />
-                      <span>
-                        <strong>Interview Scheduled:</strong>{' '}
-                        {new Date(app.interviewDetails.scheduledAt).toLocaleString()} (
-                        {formatStatusLabel(app.interviewDetails.mode || 'VIDEO')})
-                      </span>
-                      {app.interviewDetails.meetingLink && (
-                        <a href={app.interviewDetails.meetingLink} target="_blank" rel="noopener noreferrer">
-                          Join Link
-                        </a>
-                      )}
-                    </div>
+                {Array.isArray(app.interviews) && app.interviews.length > 0 ? (
+                  <div style={{ marginTop: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                    {app.interviews.map((iv) => (
+                      <div key={iv._id || iv.roundNumber} className="rec-banner">
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                            <Calendar size={15} style={{ color: 'var(--color-primary)' }} />
+                            <span>
+                              <strong>Round {iv.roundNumber}: {iv.roundName}</strong> —{' '}
+                              {iv.scheduledAt ? new Date(iv.scheduledAt).toLocaleString() : 'TBD'} ({formatStatusLabel(iv.mode || 'VIDEO')}, {iv.durationMinutes || 45} min)
+                            </span>
+                            {iv.meetingLink && iv.status !== 'CANCELLED' && (
+                              <a href={iv.meetingLink} target="_blank" rel="noopener noreferrer">
+                                Join Link
+                              </a>
+                            )}
+                            {iv.location && <span>• {iv.location}</span>}
+                          </div>
+                          <StatusBadge status={iv.status} label={formatStatusLabel(iv.status)} />
+                        </div>
+                        {Array.isArray(iv.interviewers) && iv.interviewers.length > 0 && (
+                          <div style={{ fontSize: '0.78rem', color: 'var(--color-text-secondary)', marginTop: '0.25rem' }}>
+                            Panel: {iv.interviewers.map((p) => p.name || p.email).filter(Boolean).join(', ')}
+                          </div>
+                        )}
+                      </div>
+                    ))}
                   </div>
+                ) : (
+                  ['INTERVIEW', 'INTERVIEW_SCHEDULED'].includes(app.status) &&
+                  app.interviewDetails?.scheduledAt && (
+                    <div className="rec-banner" style={{ marginTop: '0.85rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                        <Calendar size={15} style={{ color: 'var(--color-primary)' }} />
+                        <span>
+                          <strong>Interview Scheduled:</strong>{' '}
+                          {new Date(app.interviewDetails.scheduledAt).toLocaleString()} (
+                          {formatStatusLabel(app.interviewDetails.mode || 'VIDEO')})
+                        </span>
+                        {app.interviewDetails.meetingLink && (
+                          <a href={app.interviewDetails.meetingLink} target="_blank" rel="noopener noreferrer">
+                            Join Link
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  )
                 )}
+
+                {app.linkedAssessments &&
+                  ((app.linkedAssessments.exams || []).length > 0 ||
+                    (app.linkedAssessments.codingProblems || []).length > 0) && (
+                    <div
+                      style={{
+                        marginTop: '0.9rem',
+                        padding: '0.85rem',
+                        borderRadius: '10px',
+                        border: '1px solid var(--color-border-subtle)',
+                        background: 'var(--color-surface-subtle)'
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700, fontSize: '0.84rem', marginBottom: '0.5rem' }}>
+                        <ClipboardCheck size={15} style={{ color: 'var(--color-primary)' }} />
+                        <span>Linked Recruitment Assessments</span>
+                      </div>
+                      {app.linkedAssessments.instructions && (
+                        <p style={{ margin: '0 0 0.5rem', fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>
+                          {app.linkedAssessments.instructions}
+                        </p>
+                      )}
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                        {(app.linkedAssessments.exams || []).map((ex) => (
+                          <div key={ex.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', fontSize: '0.83rem', flexWrap: 'wrap' }}>
+                            <span>
+                              Exam: <Link to={`/exams/${ex.id}`}>{ex.title}</Link> ({ex.durationMinutes}m)
+                            </span>
+                            {ex.completed ? (
+                              <StatusBadge
+                                status={ex.passed ? 'VERIFIED' : 'REJECTED'}
+                                label={`Score: ${ex.percentage}%`}
+                              />
+                            ) : (
+                              <Link to={`/exams/${ex.id}`} className="btn btn-outline btn-sm">
+                                Take Exam
+                              </Link>
+                            )}
+                          </div>
+                        ))}
+                        {(app.linkedAssessments.codingProblems || []).map((prob) => (
+                          <div key={prob.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', fontSize: '0.83rem', flexWrap: 'wrap' }}>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                              <Code2 size={13} />
+                              <Link to={`/coding/${prob.slug}`}>{prob.title}</Link> ({prob.difficulty})
+                            </span>
+                            {prob.solved ? (
+                              <StatusBadge status="ACTIVE" label="Accepted" />
+                            ) : (
+                              <Link to={`/coding/${prob.slug}`} className="btn btn-outline btn-sm">
+                                Solve Challenge
+                              </Link>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                 {Array.isArray(app.statusHistory) && app.statusHistory.length > 0 && (
                   <div style={{ marginTop: '0.9rem' }}>

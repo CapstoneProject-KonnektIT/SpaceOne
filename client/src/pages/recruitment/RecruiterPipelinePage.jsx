@@ -19,7 +19,7 @@ const PIPELINE_STAGES = [
 ];
 
 const RecruiterPipelinePage = () => {
-  const { activeRecruiterOrgId } = useAuth();
+  const { activeRecruiterOrgId, activeInstitutionId } = useAuth();
   const [entries, setEntries] = useState([]);
   const [opportunities, setOpportunities] = useState([]);
   const [filters, setFilters] = useState({ opportunityId: '', stage: '' });
@@ -47,6 +47,8 @@ const RecruiterPipelinePage = () => {
           recruiterAPI.listOpportunities({ limit: 50 })
         ]);
         if (!active) return;
+        setActiveEntry(null);
+        setError('');
         if (pipeRes.success) setEntries(pipeRes.data?.entries || []);
         if (oppRes.success) setOpportunities(oppRes.data?.opportunities || []);
       } catch (err) {
@@ -58,7 +60,7 @@ const RecruiterPipelinePage = () => {
     return () => {
       active = false;
     };
-  }, [activeRecruiterOrgId]);
+  }, [activeRecruiterOrgId, activeInstitutionId]);
 
   const handleStageChange = async (entryId, nextStage) => {
     setError('');

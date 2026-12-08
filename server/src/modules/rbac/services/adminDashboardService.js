@@ -8,9 +8,11 @@
 
 const User = require('../../identity/models/User');
 const Institution = require('../../identity/models/Institution');
+const OrganizationApplication = require('../../identity/models/OrganizationApplication');
 const InstitutionMembership = require('../../identity/models/InstitutionMembership');
 const RefreshSession = require('../../identity/models/RefreshSession');
 const TenantDocument = require('../../../models/tenantDocumentModel');
+const { RecruiterMembership } = require('../../recruitment/models');
 const {
   Course,
   Enrollment,
@@ -60,7 +62,11 @@ const getDashboardOverview = async ({ days = 30 } = {}) => {
     reuseAlertsCount,
     newUsersInWindow,
     enrollmentsInWindow,
-    submissionsInWindow
+    submissionsInWindow,
+    individualUsersCount,
+    activeRecruitersList,
+    pendingOrgAppsCount,
+    recentAdminActions
   ] = await Promise.all([
     User.aggregate([
       {
@@ -123,7 +129,17 @@ const getDashboardOverview = async ({ days = 30 } = {}) => {
     }),
     User.countDocuments({ createdAt: { $gte: sinceWindow } }),
     Enrollment.countDocuments({ createdAt: { $gte: sinceWindow } }),
-    CodingSubmission.countDocuments({ createdAt: { $gte: sinceWindow } })
+    CodingSubmission.countDocuments({ createdAt: { $gte: sinceWindow } }),
+    User.countDocuments({ platformRole: { $in: ['USER', 'INDIVIDUAL_USER'] }, status: 'ACTIVE' }),
+    RecruiterMembership.distinct('userId', { status: 'ACTIVE' }),
+    OrganizationApplication.countDocuments({ status: { $in: ['PENDING', 'UNDER_REVIEW'] } }),
+    AuditLog.find({})
+      .populate('actorId', 'name email platformRole')
+      .populate('targetUserId', 'name email')
+      .populate('institutionId', 'name slug')
+      .sort({ createdAt: -1 })
+      .limit(10)
+      .lean()
   ]);
 
   const u = userFacet[0]?.totals?.[0] || {
@@ -174,13 +190,16 @@ const getDashboardOverview = async ({ days = 30 } = {}) => {
       deactivated: u.deactivated,
       verifiedEmail: u.verifiedEmail,
       unverifiedEmail: Math.max(0, u.total - u.verifiedEmail),
-      newInWindow: newUsersInWindow
+      newInWindow: newUsersInWindow,
+      individualUsers: individualUsersCount,
+      recruiters: Array.isArray(activeRecruitersList) ? activeRecruitersList.length : 0
     },
     institutions: {
       total: inst.total,
       active: inst.active,
       suspended: inst.suspended,
       pendingVerification: inst.pendingVerification,
+      pendingApplications: pendingOrgAppsCount,
       pendingDocuments: pendingDocumentsCount
     },
     memberships: {
@@ -211,6 +230,7 @@ const getDashboardOverview = async ({ days = 30 } = {}) => {
       tokenReuseAlerts: reuseAlertsCount,
       tokenReuseAlerts7d: reuseAlertsCount
     },
+    recentAdminActions,
     futureModules: {
       community: { implemented: false, pendingModerationReports: null },
       hackathons: { implemented: false, participationCount: null },

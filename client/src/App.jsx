@@ -7,13 +7,18 @@ import RecruiterLayout from './layouts/RecruiterLayout';
 import { AuthLayout, FocusLayout, PublicLayout } from './layouts/ShellLayouts';
 import ProtectedRoute from './components/ProtectedRoute';
 import { PERMISSIONS } from './constants/rbac';
-import HomePage from './pages/HomePage';
+import LandingPage from './pages/landing/LandingPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import VerifyEmailPage from './pages/VerifyEmailPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
+import SetupAccountPage from './pages/SetupAccountPage';
+import OrganizationApplyPage from './pages/OrganizationApplyPage';
+import EmployerRegisterPage from './pages/EmployerRegisterPage';
+import AcceptEmployerInvitePage from './pages/AcceptEmployerInvitePage';
 import ProfilePage from './pages/ProfilePage';
+import NotificationsPage from './pages/NotificationsPage';
 import DashboardPage from './pages/DashboardPage';
 import OAuthCallbackPage from './pages/OAuthCallbackPage';
 import ForbiddenPage from './pages/ForbiddenPage';
@@ -27,6 +32,8 @@ import AdminRolesPage from './pages/admin/AdminRolesPage';
 import AdminPermissionsPage from './pages/admin/AdminPermissionsPage';
 import AdminInstitutionsPage from './pages/admin/AdminInstitutionsPage';
 import AdminInstitutionDetailPage from './pages/admin/AdminInstitutionDetailPage';
+import AdminOrgApplicationsPage from './pages/admin/AdminOrgApplicationsPage';
+import AdminGlobalDataPage from './pages/admin/AdminGlobalDataPage';
 import AdminMembershipsPage from './pages/admin/AdminMembershipsPage';
 import AdminDocumentsPage from './pages/admin/AdminDocumentsPage';
 import AdminRecruitmentPage from './pages/admin/AdminRecruitmentPage';
@@ -70,6 +77,7 @@ import AssignmentDetailPage from './pages/learning/AssignmentDetailPage';
 import AssignmentCreatePage from './pages/learning/AssignmentCreatePage';
 import ExamsListPage from './pages/learning/ExamsListPage';
 import ExamPlayerPage from './pages/learning/ExamPlayerPage';
+import ExamBuilderPage from './pages/learning/ExamBuilderPage';
 
 // Module 3: Coding & Competitive Programming Pages
 import ProblemsPage from './pages/coding/ProblemsPage';
@@ -103,7 +111,7 @@ function App() {
           <Routes>
             {/* 1. Public Marketing Shell */}
             <Route element={<PublicLayout />}>
-              <Route path="/" element={<HomePage />} />
+              <Route path="/" element={<LandingPage />} />
             </Route>
 
             {/* 2. Clean Authentication & Status Shell */}
@@ -112,6 +120,10 @@ function App() {
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
               <Route path="/reset-password" element={<ResetPasswordPage />} />
+              <Route path="/setup-account" element={<SetupAccountPage />} />
+              <Route path="/organizations/apply" element={<OrganizationApplyPage />} />
+              <Route path="/employer/register" element={<EmployerRegisterPage />} />
+              <Route path="/employer/invitations/accept" element={<AcceptEmployerInvitePage />} />
               <Route path="/verify-email" element={<VerifyEmailPage />} />
               <Route path="/oauth/callback" element={<OAuthCallbackPage />} />
               <Route path="/auth/callback/:provider" element={<OAuthCallbackPage />} />
@@ -145,6 +157,7 @@ function App() {
                 <Route path="/intelligence" element={<SpaceOneIntelligencePage />} />
                 <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/settings" element={<ProfilePage />} />
+                <Route path="/notifications" element={<NotificationsPage />} />
                 <Route path="/assignments/:assignmentId" element={<AssignmentDetailPage />} />
                 <Route path="/coding/progress" element={<CodingProgressPage />} />
 
@@ -189,7 +202,20 @@ function App() {
                 >
                   <Route path="/careers/visibility" element={<CareerVisibilityPage />} />
                 </Route>
-                <Route path="/recruiter/onboarding" element={<RecruiterOnboardingPage />} />
+                <Route
+                  element={
+                    <ProtectedRoute
+                      requireAnyScope
+                      requiredPermissions={[
+                        PERMISSIONS.RECRUITMENT_ACCESS,
+                        PERMISSIONS.RECRUITMENT_MANAGE_ALL,
+                        PERMISSIONS.RECRUITER_ORGANIZATION_UPDATE
+                      ]}
+                    />
+                  }
+                >
+                  <Route path="/recruiter/onboarding" element={<RecruiterOnboardingPage />} />
+                </Route>
 
                 {/* Permission-Guarded Authoring Routes */}
                 <Route
@@ -205,6 +231,22 @@ function App() {
                 >
                   <Route path="/courses/create" element={<CourseBuilderPage />} />
                   <Route path="/courses/:courseId/manage" element={<CourseBuilderPage />} />
+                </Route>
+
+                <Route
+                  element={
+                    <ProtectedRoute
+                      requireAnyScope
+                      requiredPermissions={[
+                        PERMISSIONS.ASSESSMENTS_CREATE,
+                        PERMISSIONS.ASSESSMENTS_UPDATE,
+                        PERMISSIONS.ASSESSMENTS_MANAGE_QUESTION_BANK
+                      ]}
+                    />
+                  }
+                >
+                  <Route path="/exams/studio" element={<ExamBuilderPage />} />
+                  <Route path="/exams/:examId/edit" element={<ExamBuilderPage />} />
                 </Route>
 
                 <Route
@@ -245,7 +287,6 @@ function App() {
                   <Route path="coding" element={<AdminCodingPage />} />
                   <Route path="community" element={<AdminCommunityPage />} />
                   <Route path="hackathons" element={<AdminHackathonsPage />} />
-                  <Route path="career" element={<AdminRecruitmentPage />} />
                   <Route path="recruitment" element={<AdminRecruitmentPage />} />
                   <Route path="security" element={<AdminSecurityPage />} />
                   <Route path="sessions" element={<AdminSessionsPage />} />
@@ -255,8 +296,13 @@ function App() {
                 </Route>
 
                 <Route element={<ProtectedRoute requiredPlatformRoles={PLATFORM_ADMIN_ROLES} />}>
+                  <Route path="organization-applications" element={<AdminOrgApplicationsPage />} />
                   <Route path="coding/quota" element={<AdminCodingQuotaPage />} />
                   <Route path="settings" element={<AdminSettingsPage />} />
+                </Route>
+
+                <Route element={<ProtectedRoute requiredPlatformRoles={['PLATFORM_SUPER_ADMIN']} />}>
+                  <Route path="data" element={<AdminGlobalDataPage />} />
                 </Route>
 
                 <Route
@@ -275,7 +321,7 @@ function App() {
               </Route>
             </Route>
 
-            {/* 6. Standalone Scoped Institution Administration Portal (5 logical entries) */}
+            {/* 6. Standalone Scoped Institution Administration Portal */}
             <Route
               element={
                 <ProtectedRoute
@@ -287,34 +333,127 @@ function App() {
               <Route path="/institution-admin" element={<AdminLayout mode="institution" />}>
                 <Route index element={<AdminInstitutionDetailPage defaultTab="overview" scopedPortal />} />
                 <Route path="members" element={<AdminInstitutionDetailPage defaultTab="members" scopedPortal />} />
+                <Route path="departments" element={<AdminInstitutionDetailPage defaultTab="departments" scopedPortal />} />
                 <Route path="invitations" element={<AdminInstitutionDetailPage defaultTab="invitations" scopedPortal />} />
-                <Route path="documents" element={<AdminInstitutionDetailPage defaultTab="documents" scopedPortal />} />
-                <Route path="custom-fields" element={<AdminInstitutionDetailPage defaultTab="customFields" scopedPortal />} />
                 <Route path="analytics" element={<AdminInstitutionDetailPage defaultTab="overview" scopedPortal />} />
                 <Route path="settings" element={<AdminInstitutionDetailPage defaultTab="settings" scopedPortal />} />
               </Route>
             </Route>
 
-            {/* 7. Standalone Recruiter Portal Shell (NEVER nested inside AppLayout or AdminLayout) */}
+            {/* 7. Standalone Recruiter & Placement Portal Shell (NEVER nested inside AppLayout or AdminLayout) */}
             <Route
               element={
                 <ProtectedRoute
                   requireAnyScope
-                  requiredRecruiterRoles={['RECRUITER', 'RECRUITER_ADMIN']}
+                  requiredPermissions={[
+                    PERMISSIONS.RECRUITMENT_ACCESS,
+                    PERMISSIONS.RECRUITMENT_MANAGE_ALL,
+                    PERMISSIONS.RECRUITER_ORGANIZATION_READ
+                  ]}
                 />
               }
             >
               <Route path="/recruiter" element={<RecruiterLayout />}>
                 <Route index element={<RecruiterOverviewPage />} />
-                <Route path="talent" element={<RecruiterTalentSearchPage />} />
-                <Route path="talent/:candidateId" element={<RecruiterCandidateProfilePage />} />
-                <Route path="saved" element={<RecruiterSavedCandidatesPage />} />
-                <Route path="opportunities" element={<RecruiterOpportunitiesPage />} />
-                <Route path="applications" element={<RecruiterApplicationsPage />} />
-                <Route path="pipeline" element={<RecruiterPipelinePage />} />
-                <Route path="ai-search" element={<RecruiterAiSearchPage />} />
-                <Route path="organization" element={<RecruiterOrganizationPage />} />
-                <Route path="settings" element={<RecruiterSettingsPage />} />
+                <Route
+                  element={
+                    <ProtectedRoute
+                      requireAnyScope
+                      requiredPermissions={[
+                        PERMISSIONS.RECRUITER_CANDIDATES_SEARCH,
+                        PERMISSIONS.CAREER_VIEW_TALENT_POOL,
+                        PERMISSIONS.RECRUITMENT_MANAGE_ALL
+                      ]}
+                    />
+                  }
+                >
+                  <Route path="talent" element={<RecruiterTalentSearchPage />} />
+                  <Route path="talent/:candidateId" element={<RecruiterCandidateProfilePage />} />
+                </Route>
+                <Route
+                  element={
+                    <ProtectedRoute
+                      requireAnyScope
+                      requiredPermissions={[
+                        PERMISSIONS.RECRUITER_CANDIDATES_SAVE,
+                        PERMISSIONS.RECRUITMENT_MANAGE_ALL
+                      ]}
+                    />
+                  }
+                >
+                  <Route path="saved" element={<RecruiterSavedCandidatesPage />} />
+                </Route>
+                <Route
+                  element={
+                    <ProtectedRoute
+                      requireAnyScope
+                      requiredPermissions={[
+                        PERMISSIONS.RECRUITMENT_VIEW,
+                        PERMISSIONS.RECRUITER_OPPORTUNITIES_READ,
+                        PERMISSIONS.RECRUITMENT_MANAGE_ALL
+                      ]}
+                    />
+                  }
+                >
+                  <Route path="opportunities" element={<RecruiterOpportunitiesPage />} />
+                </Route>
+                <Route
+                  element={
+                    <ProtectedRoute
+                      requireAnyScope
+                      requiredPermissions={[
+                        PERMISSIONS.RECRUITMENT_VIEW_APPLICANTS,
+                        PERMISSIONS.RECRUITER_APPLICATIONS_READ,
+                        PERMISSIONS.RECRUITMENT_MANAGE_ALL
+                      ]}
+                    />
+                  }
+                >
+                  <Route path="applications" element={<RecruiterApplicationsPage />} />
+                </Route>
+                <Route
+                  element={
+                    <ProtectedRoute
+                      requireAnyScope
+                      requiredPermissions={[
+                        PERMISSIONS.RECRUITER_PIPELINE_MANAGE,
+                        PERMISSIONS.RECRUITMENT_MANAGE_APPLICATIONS,
+                        PERMISSIONS.RECRUITMENT_MANAGE_ALL
+                      ]}
+                    />
+                  }
+                >
+                  <Route path="pipeline" element={<RecruiterPipelinePage />} />
+                </Route>
+                <Route
+                  element={
+                    <ProtectedRoute
+                      requireAnyScope
+                      requiredPermissions={[
+                        PERMISSIONS.RECRUITER_AI_SEARCH,
+                        PERMISSIONS.AI_RECRUITER_INTELLIGENCE,
+                        PERMISSIONS.RECRUITMENT_MANAGE_ALL
+                      ]}
+                    />
+                  }
+                >
+                  <Route path="ai-search" element={<RecruiterAiSearchPage />} />
+                </Route>
+                <Route
+                  element={
+                    <ProtectedRoute
+                      requireAnyScope
+                      requiredPermissions={[
+                        PERMISSIONS.EMPLOYER_ORGANIZATION_VIEW,
+                        PERMISSIONS.EMPLOYER_TEAM_VIEW,
+                        PERMISSIONS.RECRUITMENT_MANAGE_ALL
+                      ]}
+                    />
+                  }
+                >
+                  <Route path="organization" element={<RecruiterOrganizationPage />} />
+                  <Route path="settings" element={<RecruiterSettingsPage />} />
+                </Route>
               </Route>
             </Route>
 

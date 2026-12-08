@@ -356,8 +356,23 @@ const respondToInvitation = async ({
     .lean();
 };
 
-const listPipeline = async ({ organizationId, query = {} }) => {
-  const filter = { organizationId };
+const buildPipelineScopeFilter = (recruitmentScope, organizationId) => {
+  const effectiveOrgId = recruitmentScope?.organizationId || organizationId || null;
+  if (!recruitmentScope || recruitmentScope.mode === 'RECRUITER_ORG_SCOPED') {
+    return { organizationId: effectiveOrgId };
+  }
+  if (recruitmentScope.mode === 'INSTITUTION_SCOPED') {
+    const authInstIds = recruitmentScope.authorizedInstitutionIds || [];
+    return { ownerInstitutionId: { $in: authInstIds } };
+  }
+  if (effectiveOrgId) {
+    return { organizationId: effectiveOrgId };
+  }
+  return {};
+};
+
+const listPipeline = async ({ recruitmentScope = null, organizationId = null, query = {} }) => {
+  const filter = buildPipelineScopeFilter(recruitmentScope, organizationId);
   if (query.opportunityId && mongoose.isValidObjectId(query.opportunityId)) {
     filter.opportunityId = query.opportunityId;
   }
@@ -376,7 +391,13 @@ const listPipeline = async ({ organizationId, query = {} }) => {
   return entries.filter((e) => e.candidateId && e.candidateId.status === 'ACTIVE');
 };
 
-const addCandidateToPipeline = async ({ organizationId, actor, payload = {}, ipAddress = '' }) => {
+const addCandidateToPipeline = async ({
+  recruitmentScope = null,
+  organizationId = null,
+  actor,
+  payload = {},
+  ipAddress = ''
+}) => {
   const { candidateId, opportunityId, stage = 'DISCOVERED', reason = '' } = payload;
   if (!mongoose.isValidObjectId(candidateId) || !mongoose.isValidObjectId(opportunityId)) {
     throw createHttpError('Valid candidateId and opportunityId are required', 400);
@@ -385,30 +406,36 @@ const addCandidateToPipeline = async ({ organizationId, actor, payload = {}, ipA
     throw createHttpError('Invalid pipeline stage', 400);
   }
 
-  const opp = await JobOpportunity.findOne({ _id: opportunityId, organizationId }).lean();
+  const oppQuery = { _id: opportunityId, ...buildPipelineScopeFilter(recruitmentScope, organizationId) };
+  const opp = await JobOpportunity.findOne(oppQuery).lean();
   if (!opp) {
-    throw createHttpError('Opportunity not found in your organization', 404);
+    throw createHttpError('Opportunity not found in your authorized scope', 404);
   }
 
-  // Must either be discoverable or already an applicant to this org
-  const hasApp = await candidateDiscoveryService.buildCandidateStatsMaps([candidateId]);
-  void hasApp;
+  const targetOrgId = opp.organizationId || null;
+  const targetInstId = opp.ownerInstitutionId || null;
+
   const vis = await CandidateVisibility.findOne({ userId: candidateId }).lean();
-  const isDiscoverable = vis?.discoverability === 'RECRUITER_DISCOVERABLE';
+  const isDiscoverable =
+    vis?.discoverability === 'RECRUITER_DISCOVERABLE' ||
+    (recruitmentScope?.mode === 'INSTITUTION_SCOPED' && vis?.discoverability === 'INSTITUTION_ONLY');
   const isRevoked =
+    targetOrgId &&
     vis &&
     Array.isArray(vis.revokedOrganizationIds) &&
-    vis.revokedOrganizationIds.some((id) => id.toString() === String(organizationId));
+    vis.revokedOrganizationIds.some((id) => id.toString() === String(targetOrgId));
   if (isRevoked || !isDiscoverable) {
-    // Allow only if candidate applied to this org
     const JobApplication = require('../models/JobApplication');
-    const applied = await JobApplication.exists({ organizationId, candidateId });
+    const applied = await JobApplication.exists({ opportunityId: opp._id, candidateId });
     if (!applied || isRevoked) {
       throw createHttpError('Candidate cannot be added due to privacy or consent settings', 403);
     }
   }
 
-  let entry = await RecruitmentPipeline.findOne({ organizationId, opportunityId, candidateId });
+  const matchKey = targetOrgId
+    ? { organizationId: targetOrgId, opportunityId, candidateId }
+    : { ownerInstitutionId: targetInstId, opportunityId, candidateId };
+  let entry = await RecruitmentPipeline.findOne(matchKey);
   if (entry) {
     if (entry.stage !== stage) {
       const fromStage = entry.stage;
@@ -424,7 +451,8 @@ const addCandidateToPipeline = async ({ organizationId, actor, payload = {}, ipA
     }
   } else {
     entry = await RecruitmentPipeline.create({
-      organizationId,
+      organizationId: targetOrgId,
+      ownerInstitutionId: targetInstId,
       opportunityId,
       candidateId,
       stage,
@@ -442,12 +470,12 @@ const addCandidateToPipeline = async ({ organizationId, actor, payload = {}, ipA
 
   await Promise.all([
     RecruitmentActivity.create({
-      organizationId,
+      organizationId: targetOrgId,
       actorId: actor._id,
       candidateId,
       opportunityId,
       action: 'pipeline.added',
-      visibilityScope: 'ORG_ONLY',
+      visibilityScope: targetOrgId ? 'ORG_ONLY' : 'PLATFORM_ADMIN',
       summary: `${actor.name} placed candidate in ${stage} for "${opp.title}"`
     }),
     auditService.recordAuditEvent({
@@ -456,7 +484,12 @@ const addCandidateToPipeline = async ({ organizationId, actor, payload = {}, ipA
       action: 'recruitment.pipeline.added',
       ipAddress,
       status: 'SUCCESS',
-      metadata: { organizationId: String(organizationId), opportunityId: opp._id.toString(), stage }
+      metadata: {
+        organizationId: targetOrgId ? String(targetOrgId) : null,
+        ownerInstitutionId: targetInstId ? String(targetInstId) : null,
+        opportunityId: opp._id.toString(),
+        stage
+      }
     })
   ]);
 
@@ -468,7 +501,8 @@ const addCandidateToPipeline = async ({ organizationId, actor, payload = {}, ipA
 };
 
 const updatePipelineStage = async ({
-  organizationId,
+  recruitmentScope = null,
+  organizationId = null,
   entryId,
   actor,
   payload = {},
@@ -477,9 +511,10 @@ const updatePipelineStage = async ({
   if (!mongoose.isValidObjectId(entryId)) {
     throw createHttpError('Invalid pipeline entry ID', 400);
   }
-  const entry = await RecruitmentPipeline.findOne({ _id: entryId, organizationId });
+  const scopeFilter = buildPipelineScopeFilter(recruitmentScope, organizationId);
+  const entry = await RecruitmentPipeline.findOne({ _id: entryId, ...scopeFilter });
   if (!entry) {
-    throw createHttpError('Pipeline entry not found in your organization', 404);
+    throw createHttpError('Pipeline entry not found in your authorized scope', 404);
   }
 
   if (payload.stage !== undefined) {
@@ -516,12 +551,12 @@ const updatePipelineStage = async ({
 
   await Promise.all([
     RecruitmentActivity.create({
-      organizationId,
+      organizationId: entry.organizationId || null,
       actorId: actor._id,
       candidateId: entry.candidateId,
       opportunityId: entry.opportunityId,
       action: 'pipeline.stage_updated',
-      visibilityScope: 'ORG_ONLY',
+      visibilityScope: entry.organizationId ? 'ORG_ONLY' : 'PLATFORM_ADMIN',
       summary: `${actor.name} moved candidate to stage ${entry.stage}`
     }),
     auditService.recordAuditEvent({
@@ -531,7 +566,8 @@ const updatePipelineStage = async ({
       ipAddress,
       status: 'SUCCESS',
       metadata: {
-        organizationId: String(organizationId),
+        organizationId: entry.organizationId ? String(entry.organizationId) : null,
+        ownerInstitutionId: entry.ownerInstitutionId ? String(entry.ownerInstitutionId) : null,
         entryId: entry._id.toString(),
         stage: entry.stage
       }
@@ -546,7 +582,14 @@ const updatePipelineStage = async ({
     .lean();
 };
 
-const addPrivateNote = async ({ organizationId, entryId, actor, content, ipAddress = '' }) => {
+const addPrivateNote = async ({
+  recruitmentScope = null,
+  organizationId = null,
+  entryId,
+  actor,
+  content,
+  ipAddress = ''
+}) => {
   if (!mongoose.isValidObjectId(entryId)) {
     throw createHttpError('Invalid pipeline entry ID', 400);
   }
@@ -555,9 +598,10 @@ const addPrivateNote = async ({ organizationId, entryId, actor, content, ipAddre
     throw createHttpError('Note content is required', 400);
   }
 
-  const entry = await RecruitmentPipeline.findOne({ _id: entryId, organizationId });
+  const scopeFilter = buildPipelineScopeFilter(recruitmentScope, organizationId);
+  const entry = await RecruitmentPipeline.findOne({ _id: entryId, ...scopeFilter });
   if (!entry) {
-    throw createHttpError('Pipeline entry not found in your organization', 404);
+    throw createHttpError('Pipeline entry not found in your authorized scope', 404);
   }
 
   entry.privateNotes.push({
@@ -569,12 +613,12 @@ const addPrivateNote = async ({ organizationId, entryId, actor, content, ipAddre
 
   await Promise.all([
     RecruitmentActivity.create({
-      organizationId,
+      organizationId: entry.organizationId || null,
       actorId: actor._id,
       candidateId: entry.candidateId,
       opportunityId: entry.opportunityId,
       action: 'pipeline.note_added',
-      visibilityScope: 'ORG_ONLY',
+      visibilityScope: entry.organizationId ? 'ORG_ONLY' : 'PLATFORM_ADMIN',
       summary: `${actor.name} added an internal pipeline note`
     }),
     auditService.recordAuditEvent({
@@ -583,7 +627,10 @@ const addPrivateNote = async ({ organizationId, entryId, actor, content, ipAddre
       action: 'recruitment.pipeline.note_added',
       ipAddress,
       status: 'SUCCESS',
-      metadata: { organizationId: String(organizationId), entryId: entry._id.toString() }
+      metadata: {
+        organizationId: entry.organizationId ? String(entry.organizationId) : null,
+        entryId: entry._id.toString()
+      }
     })
   ]);
 

@@ -7,6 +7,7 @@ import { useRole } from '../hooks/useRole';
 import { userAPI } from '../services/api';
 import { resolveDisplayRole } from '../utils/formatters';
 import NotificationBell from './ui/NotificationBell';
+import UserAvatar from './ui/UserAvatar';
 
 const ROUTE_CRUMBS = Object.freeze({
   dashboard: 'Dashboard',
@@ -16,6 +17,7 @@ const ROUTE_CRUMBS = Object.freeze({
   progress: 'My Submissions',
   exams: 'Assessments',
   passport: 'Career Passport',
+  notifications: 'Notifications',
   profile: 'Profile & Settings',
   settings: 'Profile & Settings',
   assignments: 'Assignments',
@@ -35,7 +37,6 @@ const TopNavbar = ({ onToggleSidebar = () => {} }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [failedAvatarUrl, setFailedAvatarUrl] = useState(null);
   const [instNames, setInstNames] = useState({});
 
   const profileRef = useRef(null);
@@ -104,8 +105,6 @@ const TopNavbar = ({ onToggleSidebar = () => {} }) => {
   const currentCrumb =
     ROUTE_CRUMBS[segments[0]] || (segments[0] ? segments[0].replace(/-/g, ' ') : 'Workspace');
 
-  const userInitial = user?.name ? user.name.charAt(0).toUpperCase() : 'U';
-  const showAvatar = Boolean(user?.avatarUrl && failedAvatarUrl !== user.avatarUrl);
   const displayRole = resolveDisplayRole({
     canonicalPlatformRole,
     accountType,
@@ -212,37 +211,13 @@ const TopNavbar = ({ onToggleSidebar = () => {} }) => {
                 aria-label="User profile menu"
                 aria-expanded={profileOpen}
               >
-                <div className="topbar-avatar-circle">
-                  {showAvatar ? (
-                    <img
-                      src={user.avatarUrl}
-                      alt={user.name || 'User avatar'}
-                      className="topbar-avatar-img"
-                      referrerPolicy="no-referrer"
-                      onError={() => setFailedAvatarUrl(user.avatarUrl)}
-                    />
-                  ) : (
-                    <span>{userInitial}</span>
-                  )}
-                </div>
+                <UserAvatar user={user} size={32} singleInitial className="topbar-avatar-circle" />
               </button>
 
               {profileOpen && (
                 <div className="topbar-dropdown profile-dropdown">
                   <div className="profile-dropdown-header">
-                    <div className="profile-dropdown-avatar">
-                      {showAvatar ? (
-                        <img
-                          src={user.avatarUrl}
-                          alt={user.name || 'User avatar'}
-                          className="topbar-avatar-img"
-                          referrerPolicy="no-referrer"
-                          onError={() => setFailedAvatarUrl(user.avatarUrl)}
-                        />
-                      ) : (
-                        userInitial
-                      )}
-                    </div>
+                    <UserAvatar user={user} size={40} singleInitial className="profile-dropdown-avatar" />
                     <div className="profile-dropdown-meta">
                       <strong className="profile-name">{user.name}</strong>
                       <span className="profile-email">{user.email}</span>
