@@ -33,21 +33,14 @@ const resolveRoleCategory = async (user, { institutionId = null, recruiterOrgani
     return 'recruiter';
   }
   if (institutionId) {
-    const membership = await InstitutionMembership.findOne({
-      userId: user._id,
-      institutionId,
-      status: 'ACTIVE'
-    })
-      .select('role')
-      .lean();
+    const membership = await rbacService.getActiveInstitutionMembership(user._id, institutionId);
     if (membership?.role === INSTITUTION_ROLES.INSTITUTION_ADMIN) return 'institutionAdmin';
     if (membership?.role === INSTITUTION_ROLES.INSTITUTION_TEACHER) return 'teacher';
   }
-  const anyTeacher = await InstitutionMembership.exists({
-    userId: user._id,
-    status: 'ACTIVE',
-    role: { $in: [INSTITUTION_ROLES.INSTITUTION_ADMIN, INSTITUTION_ROLES.INSTITUTION_TEACHER] }
-  });
+  const activeMemberships = await rbacService.listActiveInstitutionMemberships(user._id);
+  const anyTeacher = activeMemberships.some((m) =>
+    [INSTITUTION_ROLES.INSTITUTION_ADMIN, INSTITUTION_ROLES.INSTITUTION_TEACHER].includes(m.role)
+  );
   if (anyTeacher) return 'teacher';
   return 'student';
 };

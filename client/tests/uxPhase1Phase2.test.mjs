@@ -69,7 +69,7 @@ describe('UX Audit Phase 1 & Phase 2 Regression Guards', () => {
     assert.equal(appSource.includes('PERMISSIONS.CODING_CREATE_PROBLEM'), true);
   });
 
-  it('simplifies Platform Admin navigation to 8 entries in 4 groups and Institution Portal to 5 entries', () => {
+  it('simplifies Platform Admin navigation to 8 entries in 4 groups and Institution Portal to 3 entries', () => {
     const adminLayoutSource = fs.readFileSync(path.join(clientSrcDir, 'layouts/AdminLayout.jsx'), 'utf8');
 
     // Extract PLATFORM_NAV_GROUPS array slice and count items
@@ -83,13 +83,13 @@ describe('UX Audit Phase 1 & Phase 2 Regression Guards', () => {
     assert.equal(navItems.length, 8, 'Expected 8 Platform Admin nav items');
     assert.equal(groupsMatch[1].includes("badge: 'Soon'"), false, 'No Coming Soon pills in Platform Admin nav');
 
-    // Extract INSTITUTION_NAV_ITEMS array slice and count entries
+    // Extract INSTITUTION_NAV_ITEMS array slice and count entries (Overview, Members, Settings & Audit)
     const instMatch = adminLayoutSource.match(
       /const INSTITUTION_NAV_ITEMS = \[([\s\S]*?)\n\];/
     );
     assert.ok(instMatch, 'INSTITUTION_NAV_ITEMS definition should exist');
     const instItems = instMatch[1].match(/to:\s*'\/institution-admin[^']*'/g) || [];
-    assert.equal(instItems.length, 5, 'Expected 5 Institution Portal nav entries');
+    assert.equal(instItems.length, 3, 'Expected 3 Institution Portal nav entries');
   });
 
   it('removes Coming Soon placeholders from primary Sidebar and duplicate shortcuts from TopNavbar profile menu', () => {

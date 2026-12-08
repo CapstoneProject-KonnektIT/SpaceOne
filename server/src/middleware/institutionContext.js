@@ -1,3 +1,4 @@
+const Institution = require('../models/Institution');
 const InstitutionMembership = require('../models/InstitutionMembership');
 const { isPlatformAdminRole } = require('../modules/rbac/roles');
 const { satisfiesInstitutionRole } = require('../modules/rbac/rbacService');
@@ -33,14 +34,17 @@ const institutionContext = async (req, res, next) => {
       return next();
     }
 
-    // Verify active membership in MongoDB
-    const membership = await InstitutionMembership.findOne({
-      institutionId,
-      userId: req.user._id,
-      status: 'ACTIVE'
-    });
+    // Verify active membership and active institution in MongoDB
+    const [institution, membership] = await Promise.all([
+      Institution.findById(institutionId).select('status').lean(),
+      InstitutionMembership.findOne({
+        institutionId,
+        userId: req.user._id,
+        status: 'ACTIVE'
+      })
+    ]);
 
-    if (membership) {
+    if (institution && institution.status === 'ACTIVE' && membership) {
       req.institution = {
         id: membership.institutionId.toString(),
         role: membership.role

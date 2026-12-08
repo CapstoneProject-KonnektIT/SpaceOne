@@ -47,6 +47,31 @@ const getExam = async (req, res, next) => {
   }
 };
 
+const updateExam = async (req, res, next) => {
+  try {
+    const result = await examService.updateExam(req.params.examId, req.body, req.user);
+    res.status(200).json({
+      success: true,
+      data: result.exam,
+      notificationSummary: result.notificationSummary
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const publishExam = async (req, res, next) => {
+  try {
+    const result = await examService.publishExam(req.params.examId, req.user);
+    res.status(200).json({
+      success: true,
+      data: result
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
 const startAttempt = async (req, res, next) => {
   try {
     const attempt = await examService.startAttempt(req.params.examId, req.user);
@@ -105,6 +130,8 @@ const getAttemptResult = async (req, res, next) => {
 
 module.exports = {
   createExam,
+  updateExam,
+  publishExam,
   listExams,
   getExam,
   startAttempt,

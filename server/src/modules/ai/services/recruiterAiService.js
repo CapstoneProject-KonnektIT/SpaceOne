@@ -14,6 +14,7 @@
  */
 
 const mongoose = require('mongoose');
+const InstitutionMembership = require('../../identity/models/InstitutionMembership');
 const User = require('../../identity/models/User');
 const { CandidateVisibility, CandidateShortlist, JobOpportunity } = require('../../recruitment/models');
 const candidateDiscoveryService = require('../../recruitment/services/candidateDiscoveryService');
@@ -312,12 +313,41 @@ const scoreAuthorizedCandidate = ({
   };
 };
 
-const fetchAuthorizedDiscoverableCandidates = async ({ organizationId, candidateIdsFilter = null }) => {
+const fetchAuthorizedDiscoverableCandidates = async ({
+  recruitmentScope = null,
+  organizationId = null,
+  candidateIdsFilter = null
+}) => {
+  const effectiveOrgId = recruitmentScope?.organizationId || organizationId || null;
   const visQuery = {
     discoverability: 'RECRUITER_DISCOVERABLE',
-    revokedOrganizationIds: { $ne: organizationId },
+    ...(effectiveOrgId ? { revokedOrganizationIds: { $ne: effectiveOrgId } } : {}),
     ...(Array.isArray(candidateIdsFilter) ? { userId: { $in: candidateIdsFilter } } : {})
   };
+
+  if (recruitmentScope?.mode === 'INSTITUTION_SCOPED') {
+    const authInstIds = (recruitmentScope.authorizedInstitutionIds || []).filter((id) =>
+      mongoose.isValidObjectId(id)
+    );
+    if (authInstIds.length === 0) {
+      return { visMap: new Map(), users: [], savedSet: new Set(), statsMaps: { codingMap: new Map(), institutionMap: new Map() } };
+    }
+    const instStudents = await InstitutionMembership.find({
+      institutionId: { $in: authInstIds },
+      role: 'STUDENT',
+      status: 'ACTIVE'
+    })
+      .select('userId')
+      .lean();
+    const allowedIds = instStudents.map((s) => s.userId);
+    if (allowedIds.length === 0) {
+      return { visMap: new Map(), users: [], savedSet: new Set(), statsMaps: { codingMap: new Map(), institutionMap: new Map() } };
+    }
+    visQuery.userId = Array.isArray(candidateIdsFilter)
+      ? { $in: allowedIds.filter((id) => candidateIdsFilter.some((f) => String(f) === String(id))) }
+      : { $in: allowedIds };
+    visQuery.discoverability = { $in: ['RECRUITER_DISCOVERABLE', 'INSTITUTION_ONLY'] };
+  }
 
   const visibilities = await CandidateVisibility.find(visQuery).lean();
   if (visibilities.length === 0) {
@@ -332,9 +362,11 @@ const fetchAuthorizedDiscoverableCandidates = async ({ organizationId, candidate
     User.find({ _id: { $in: candidateIds }, status: 'ACTIVE' })
       .select('name avatarUrl bio careerProfile.headline careerProfile.location careerProfile.graduationYear careerProfile.experienceYears careerProfile.skills careerProfile.education careerProfile.projects careerProfile.achievements')
       .lean(),
-    CandidateShortlist.find({ organizationId, candidateId: { $in: candidateIds } })
-      .select('candidateId')
-      .lean(),
+    effectiveOrgId
+      ? CandidateShortlist.find({ organizationId: effectiveOrgId, candidateId: { $in: candidateIds } })
+          .select('candidateId')
+          .lean()
+      : Promise.resolve([]),
     candidateDiscoveryService.buildCandidateStatsMaps(candidateIds)
   ]);
 
@@ -343,7 +375,8 @@ const fetchAuthorizedDiscoverableCandidates = async ({ organizationId, candidate
 };
 
 const searchTalentWithAi = async ({
-  organizationId,
+  recruitmentScope = null,
+  organizationId = null,
   prompt,
   previousCriteria = null,
   conversationId = null,
@@ -389,7 +422,11 @@ const searchTalentWithAi = async ({
     }
   }
 
-  const { visMap, users, savedSet, statsMaps } = await fetchAuthorizedDiscoverableCandidates({ organizationId });
+  const effectiveOrgId = recruitmentScope?.organizationId || organizationId || null;
+  const { visMap, users, savedSet, statsMaps } = await fetchAuthorizedDiscoverableCandidates({
+    recruitmentScope,
+    organizationId: effectiveOrgId
+  });
   const scored = [];
 
   for (const user of users) {
@@ -442,7 +479,7 @@ const searchTalentWithAi = async ({
   if (actor?._id) {
     const expiresAt = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
     if (activeConvId && mongoose.isValidObjectId(activeConvId)) {
-      const conv = await AIConversation.findOne({ _id: activeConvId, userId: actor._id, organizationId });
+      const conv = await AIConversation.findOne({ _id: activeConvId, userId: actor._id, organizationId: effectiveOrgId });
       if (!conv) activeConvId = null;
     } else {
       activeConvId = null;
@@ -450,7 +487,7 @@ const searchTalentWithAi = async ({
     if (!activeConvId) {
       const created = await AIConversation.create({
         userId: actor._id,
-        organizationId,
+        organizationId: effectiveOrgId,
         feature: 'RECRUITER_SEARCH',
         title: cleanPrompt.slice(0, 100),
         expiresAt
@@ -473,7 +510,7 @@ const searchTalentWithAi = async ({
     ipAddress,
     status: 'SUCCESS',
     metadata: {
-      organizationId: String(organizationId),
+      organizationId: effectiveOrgId ? String(effectiveOrgId) : null,
       aiMode,
       resultCount: topResults.length
     }
@@ -491,7 +528,8 @@ const searchTalentWithAi = async ({
 };
 
 const matchCandidatesForOpportunity = async ({
-  organizationId,
+  recruitmentScope = null,
+  organizationId = null,
   opportunityId,
   limit = 12,
   actor,
@@ -501,9 +539,16 @@ const matchCandidatesForOpportunity = async ({
   if (!opportunityId || !mongoose.isValidObjectId(opportunityId)) {
     throw createHttpError('Valid opportunityId is required', 400);
   }
-  const opportunity = await JobOpportunity.findOne({ _id: opportunityId, organizationId }).lean();
+  const effectiveOrgId = recruitmentScope?.organizationId || organizationId || null;
+  const oppFilter = { _id: opportunityId };
+  if (recruitmentScope?.mode === 'INSTITUTION_SCOPED') {
+    oppFilter.ownerInstitutionId = { $in: recruitmentScope.authorizedInstitutionIds || [] };
+  } else if (!recruitmentScope || recruitmentScope.mode === 'RECRUITER_ORG_SCOPED' || effectiveOrgId) {
+    oppFilter.organizationId = effectiveOrgId;
+  }
+  const opportunity = await JobOpportunity.findOne(oppFilter).lean();
   if (!opportunity) {
-    throw createHttpError('Opportunity not found inside your recruiter organization', 404);
+    throw createHttpError('Opportunity not found inside your authorized scope', 404);
   }
 
   const criteria = sanitizeCriteria(
@@ -517,7 +562,10 @@ const matchCandidatesForOpportunity = async ({
     {}
   );
 
-  const { visMap, users, savedSet, statsMaps } = await fetchAuthorizedDiscoverableCandidates({ organizationId });
+  const { visMap, users, savedSet, statsMaps } = await fetchAuthorizedDiscoverableCandidates({
+    recruitmentScope,
+    organizationId: effectiveOrgId
+  });
   const scored = [];
   for (const user of users) {
     const uid = user._id.toString();
@@ -607,7 +655,8 @@ const matchCandidatesForOpportunity = async ({
 };
 
 const compareCandidatesForRecruiter = async ({
-  organizationId,
+  recruitmentScope = null,
+  organizationId = null,
   candidateIds = [],
   opportunityId = null,
   requiredSkills = [],
@@ -624,21 +673,29 @@ const compareCandidatesForRecruiter = async ({
     ? requiredSkills.map((s) => String(s || '').trim().toLowerCase()).filter(Boolean)
     : [];
   let targetTitle = 'Custom Candidate Comparison';
+  const effectiveOrgId = recruitmentScope?.organizationId || organizationId || null;
 
   if (opportunityId) {
     if (!mongoose.isValidObjectId(opportunityId)) {
       throw createHttpError('Invalid opportunityId', 400);
     }
-    const opp = await JobOpportunity.findOne({ _id: opportunityId, organizationId }).lean();
+    const oppFilter = { _id: opportunityId };
+    if (recruitmentScope?.mode === 'INSTITUTION_SCOPED') {
+      oppFilter.ownerInstitutionId = { $in: recruitmentScope.authorizedInstitutionIds || [] };
+    } else if (!recruitmentScope || recruitmentScope.mode === 'RECRUITER_ORG_SCOPED' || effectiveOrgId) {
+      oppFilter.organizationId = effectiveOrgId;
+    }
+    const opp = await JobOpportunity.findOne(oppFilter).lean();
     if (!opp) {
-      throw createHttpError('Opportunity not found inside your recruiter organization', 404);
+      throw createHttpError('Opportunity not found inside your authorized scope', 404);
     }
     targetTitle = opp.title;
     criteriaSkills = [...new Set([...criteriaSkills, ...(opp.requiredSkills || []).map((s) => s.toLowerCase())])];
   }
 
   const { visMap, users, savedSet, statsMaps } = await fetchAuthorizedDiscoverableCandidates({
-    organizationId,
+    recruitmentScope,
+    organizationId: effectiveOrgId,
     candidateIdsFilter: validIds
   });
 

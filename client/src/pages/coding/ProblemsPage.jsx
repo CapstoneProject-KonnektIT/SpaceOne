@@ -14,7 +14,7 @@ const ProblemsPage = () => {
 
   const [problems, setProblems] = useState([]);
   const [meta, setMeta] = useState({ page: 1, pages: 1, total: 0 });
-  const [canAuthor, setCanAuthor] = useState(false);
+  const [membershipCanAuthor, setMembershipCanAuthor] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -77,16 +77,12 @@ const ProblemsPage = () => {
     };
   }, [difficulty, selectedTopic, debouncedSearch, page, activeTab]);
 
+  const canAuthor = Boolean(user) && (isPlatformAdmin || isInstructorOrAdmin() || membershipCanAuthor);
+
   // Check author permissions without triggering extra calls when role hook already knows
   useEffect(() => {
     let mounted = true;
-    if (!user) {
-      setCanAuthor(false);
-      return undefined;
-    }
-
-    if (isPlatformAdmin || isInstructorOrAdmin()) {
-      setCanAuthor(true);
+    if (!user || isPlatformAdmin || isInstructorOrAdmin()) {
       return undefined;
     }
 
@@ -104,7 +100,7 @@ const ProblemsPage = () => {
                 normalizeInstitutionRole(m.role)
               )
           );
-          setCanAuthor(hasRole);
+          setMembershipCanAuthor(hasRole);
         }
       } catch {
         // Fallback gracefully

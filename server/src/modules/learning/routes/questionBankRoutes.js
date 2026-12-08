@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const authenticate = require('../../../middleware/authMiddleware');
+const { validateObjectId } = require('../../../middleware/validateObjectId');
 const questionBankController = require('../controllers/questionBankController');
 const {
   validateCreateQuestionBank,
@@ -14,9 +15,10 @@ router.get('/', authenticate, questionBankController.listQuestionBanks);
 router.post(
   '/:bankId/questions',
   authenticate,
+  validateObjectId('bankId'),
   validateCreateQuestion,
   questionBankController.addQuestion
 );
-router.get('/:bankId/questions', authenticate, questionBankController.listQuestions);
+router.get('/:bankId/questions', authenticate, validateObjectId('bankId'), questionBankController.listQuestions);
 
 module.exports = router;

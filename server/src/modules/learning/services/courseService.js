@@ -5,6 +5,7 @@ const Enrollment = require('../models/Enrollment');
 const LearningProgress = require('../models/LearningProgress');
 const CourseReview = require('../models/CourseReview');
 const identityFacade = require('../../identity');
+const departmentService = require('../../identity/services/departmentService');
 const {
   isPlatformAdmin,
   assertCreatorPrivilege,
@@ -35,6 +36,7 @@ const createCourse = async (data, user, institutionHeaderId = null) => {
     level,
     scope = 'global',
     institutionId: bodyInstId,
+    departmentId = null,
     tags,
     thumbnail
   } = data;
@@ -52,6 +54,12 @@ const createCourse = async (data, user, institutionHeaderId = null) => {
 
   await assertCreatorPrivilege(user, scope, targetInstitutionId, 'courses');
 
+  let resolvedDepartmentId = null;
+  if (departmentId) {
+    await departmentService.assertDepartmentInInstitution(departmentId, targetInstitutionId);
+    resolvedDepartmentId = departmentId;
+  }
+
   const slug = generateSlug(title);
 
   const course = await Course.create({
@@ -62,6 +70,7 @@ const createCourse = async (data, user, institutionHeaderId = null) => {
     level: level || 'BEGINNER',
     scope,
     institutionId: targetInstitutionId,
+    departmentId: resolvedDepartmentId,
     ownerId: user._id,
     instructors: [user._id],
     tags: Array.isArray(tags) ? tags : [],
@@ -247,6 +256,18 @@ const updateCourse = async (courseId, updates, user) => {
     'thumbnail'
   ];
 
+  if (updates.departmentId !== undefined) {
+    if (!updates.departmentId) {
+      course.departmentId = null;
+    } else {
+      await departmentService.assertDepartmentInInstitution(
+        updates.departmentId,
+        course.scope === 'institution' ? course.institutionId : null
+      );
+      course.departmentId = updates.departmentId;
+    }
+  }
+
   allowedFields.forEach((field) => {
     if (updates[field] !== undefined) {
       course[field] = updates[field];
@@ -295,7 +316,7 @@ const addReview = async (courseId, userId, { rating, comment }) => {
   const review = await CourseReview.findOneAndUpdate(
     { courseId, userId },
     { rating, comment: comment || '' },
-    { new: true, upsert: true, setDefaultsOnInsert: true }
+    { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
   );
 
   // Recalculate average rating

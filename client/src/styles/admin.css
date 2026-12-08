@@ -75,6 +75,11 @@ html[data-theme='dark'] .adm-shell,
   white-space: nowrap;
 }
 
+.adm-topbar-name {
+  color: var(--adm-text);
+  font-weight: 500;
+}
+
 .adm-sidebar-head {
   display: flex;
   align-items: center;
@@ -397,6 +402,29 @@ html[data-theme='dark'] .adm-shell,
   background: var(--adm-danger-bg);
   border-color: var(--adm-danger);
   color: var(--adm-danger);
+}
+
+.adm-btn-danger:hover:not(:disabled) {
+  background: var(--adm-danger);
+  color: #ffffff;
+}
+
+.adm-btn-warning {
+  background: var(--adm-warn-bg);
+  border-color: var(--adm-warn);
+  color: var(--adm-warn);
+}
+
+.adm-btn-warning:hover:not(:disabled) {
+  background: var(--adm-warn);
+  color: #ffffff;
+}
+
+.adm-action-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
 }
 
 .adm-btn-sm {

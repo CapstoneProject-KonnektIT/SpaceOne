@@ -6,13 +6,8 @@ import { useRole } from '../../hooks/useRole';
 import { PERMISSIONS } from '../../constants/rbac';
 import { formatRoleLabel, formatStatusLabel } from '../../utils/formatters';
 import PaginationBar from '../../components/ui/PaginationBar';
-import {
-  AdminConfirmModal,
-  AdminSkeleton,
-  AdminToast,
-  formatDateTime,
-  statusBadgeClass
-} from '../../components/admin/AdminUI';
+import { AdminConfirmModal, AdminSkeleton, AdminToast } from '../../components/admin/AdminUI';
+import { formatDateTime, statusBadgeClass } from '../../utils/adminFormatters';
 
 const computeFromDate = (windowDays) => {
   if (!windowDays) return '';

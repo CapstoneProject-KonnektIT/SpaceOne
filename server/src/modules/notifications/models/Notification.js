@@ -19,7 +19,13 @@ const NOTIFICATION_TYPES = Object.freeze([
   'RECRUITMENT_CONTACT_REQUESTED',
   'RECRUITMENT_CONTACT_RESPONDED',
   'RECRUITMENT_OPPORTUNITY_PUBLISHED',
-  'RECRUITMENT_ORG_VERIFICATION'
+  'RECRUITMENT_ORG_VERIFICATION',
+  'INSTITUTION_INVITATION',
+  'INSTITUTION_MEMBERSHIP_UPDATED',
+  'RECRUITMENT_INTERVIEW_SCHEDULED',
+  'RECRUITMENT_INTERVIEW_RESCHEDULED',
+  'RECRUITMENT_INTERVIEW_CANCELLED',
+  'RECRUITMENT_ASSESSMENT_ASSIGNED'
 ]);
 
 const RESOURCE_TYPES = Object.freeze([
@@ -33,7 +39,9 @@ const RESOURCE_TYPES = Object.freeze([
   'application',
   'invitation',
   'contact_request',
-  'recruiter_org'
+  'recruiter_org',
+  'institution',
+  'interview'
 ]);
 
 const notificationSchema = new mongoose.Schema(

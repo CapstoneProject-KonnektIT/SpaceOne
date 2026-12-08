@@ -152,11 +152,16 @@ const organizationApplicationSchema = new mongoose.Schema(
     status: {
       type: String,
       enum: {
-        values: ['PENDING', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'SUSPENDED'],
+        values: ['PENDING', 'UNDER_REVIEW', 'NEEDS_INFO', 'APPROVED', 'REJECTED', 'SUSPENDED'],
         message: 'Invalid application status: {VALUE}'
       },
       default: 'PENDING',
       index: true
+    },
+    expectedUserCount: {
+      type: Number,
+      min: 1,
+      default: null
     },
     internalNotes: {
       type: [internalNoteSchema],
@@ -184,6 +189,16 @@ const organizationApplicationSchema = new mongoose.Schema(
       default: ''
     },
     additionalInfoRequestedAt: {
+      type: Date,
+      default: null
+    },
+    additionalInfoResponse: {
+      type: String,
+      trim: true,
+      maxlength: [2000, 'Response cannot exceed 2000 characters'],
+      default: ''
+    },
+    additionalInfoSubmittedAt: {
       type: Date,
       default: null
     },

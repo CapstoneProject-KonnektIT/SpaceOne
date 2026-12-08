@@ -15,8 +15,9 @@ const {
   CandidateVisibility
 } = require('../models');
 const { ORGANIZATION_SIZES } = require('../models/RecruiterOrganization');
-const { RECRUITER_ROLES } = require('../../rbac/roles');
-const { RECRUITER_ASSIGNABLE_PERMISSIONS } = require('../../rbac/permissions');
+const { RECRUITER_ROLES, isSuperAdminRole, isPlatformAdminRole } = require('../../rbac/roles');
+const { PERMISSIONS, RECRUITER_ASSIGNABLE_PERMISSIONS } = require('../../rbac/permissions');
+const rbacService = require('../../rbac/rbacService');
 const auditService = require('../../rbac/auditService');
 const { invalidateUserAuthorization } = require('../../rbac/sessionSecurity');
 const emailService = require('../../identity/services/emailService');
@@ -170,7 +171,7 @@ const registerOrganization = async ({ actor, payload = {}, ipAddress = '' }) => 
   return result;
 };
 
-const listMyOrganizations = async (userId) => {
+const listMyOrganizations = async (userId, actor = null) => {
   const memberships = await RecruiterMembership.find({
     userId,
     status: { $in: ['ACTIVE', 'INVITED'] }
@@ -179,7 +180,7 @@ const listMyOrganizations = async (userId) => {
     .sort({ createdAt: 1 })
     .lean();
 
-  return memberships
+  const personal = memberships
     .filter((m) => m.organizationId)
     .map((m) => ({
       membershipId: m._id,
@@ -189,6 +190,41 @@ const listMyOrganizations = async (userId) => {
       joinedAt: m.joinedAt,
       organization: m.organizationId
     }));
+
+  const canListAllPlatformOrgs =
+    actor &&
+    (isSuperAdminRole(actor.platformRole) ||
+      (isPlatformAdminRole(actor.platformRole) &&
+        (() => {
+          const perms = new Set(rbacService.getPlatformPermissions(actor));
+          return perms.has(PERMISSIONS.RECRUITMENT_ACCESS) || perms.has(PERMISSIONS.RECRUITMENT_MANAGE_ALL);
+        })()));
+
+  if (!canListAllPlatformOrgs) {
+    return personal;
+  }
+
+  const seenOrgIds = new Set(personal.map((p) => String(p.organization._id)));
+  const allOrgs = await RecruiterOrganization.find({ organizationStatus: { $ne: 'INACTIVE' } })
+    .sort({ verificationStatus: 1, companyName: 1 })
+    .lean();
+
+  const platformRoleLabel = isSuperAdminRole(actor.platformRole)
+    ? 'PLATFORM_SUPER_ADMIN'
+    : 'PLATFORM_ADMIN';
+
+  const platformEntries = allOrgs
+    .filter((org) => !seenOrgIds.has(String(org._id)))
+    .map((org) => ({
+      membershipId: null,
+      role: platformRoleLabel,
+      status: 'ACTIVE',
+      assignedPermissions: [],
+      joinedAt: null,
+      organization: org
+    }));
+
+  return [...personal, ...platformEntries];
 };
 
 const getOrganizationDetail = async (orgId) => {
@@ -972,7 +1008,7 @@ const acceptTeamInvitation = async ({ rawToken, actor, ipAddress = '' }) => {
         joinedAt: new Date()
       }
     },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
   );
 
   invitation.status = 'ACCEPTED';

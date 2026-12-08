@@ -23,6 +23,7 @@ import { usePermission } from '../hooks/usePermission';
 import { INSTITUTION_ROLES, PERMISSIONS } from '../constants/rbac';
 import { resolveDisplayRole } from '../utils/formatters';
 import BrandMark from './ui/BrandMark';
+import UserAvatar from './ui/UserAvatar';
 
 const NAV_ITEMS = [
   {
@@ -131,7 +132,6 @@ const Sidebar = ({
     hasPermission(PERMISSIONS.RECRUITMENT_MANAGE_ALL, null, null);
   const canAccessRecruitmentPortal =
     isPlatformSuperAdmin || hasPlacementHeadScope || hasRecruiterScope || hasExplicitRecruitmentAccess;
-  const userInitial = user?.name ? user.name.charAt(0).toUpperCase() : 'U';
 
   return (
     <>
@@ -321,7 +321,7 @@ const Sidebar = ({
               className="so-sidebar-user-card"
               title={collapsed ? `${user.name} (${displayRole})` : undefined}
             >
-              <span className="so-sidebar-avatar">{userInitial}</span>
+              <UserAvatar user={user} size={32} singleInitial className="so-sidebar-avatar" />
               {!collapsed && (
                 <span className="so-sidebar-user-meta">
                   <span className="so-sidebar-user-name">{user.name}</span>

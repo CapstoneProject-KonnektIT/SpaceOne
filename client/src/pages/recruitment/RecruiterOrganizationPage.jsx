@@ -22,8 +22,12 @@ const ASSIGNABLE_TEAM_PERMS = [
 
 const RecruiterOrganizationPage = () => {
   const { activeRecruiterOrgId, refreshSession } = useAuth();
-  const { isRecruiterAdmin } = useRole();
-  const canAdminOrg = isRecruiterAdmin(activeRecruiterOrgId);
+  const { isRecruiterAdmin, isPlatformSuperAdmin, isPlatformAdmin, recruiterScopes } = useRole();
+  const canAdminOrg = isPlatformSuperAdmin || isPlatformAdmin || isRecruiterAdmin(activeRecruiterOrgId);
+  const needsOrgSelection =
+    (isPlatformSuperAdmin || isPlatformAdmin) &&
+    recruiterScopes.length === 0 &&
+    !activeRecruiterOrgId;
 
   const [org, setOrg] = useState(null);
   const [members, setMembers] = useState([]);
@@ -40,7 +44,7 @@ const RecruiterOrganizationPage = () => {
   const [devInviteToken, setDevInviteToken] = useState('');
   const [removeTarget, setRemoveTarget] = useState(null);
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !needsOrgSelection);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -72,6 +76,9 @@ const RecruiterOrganizationPage = () => {
   };
 
   useEffect(() => {
+    if (needsOrgSelection) {
+      return undefined;
+    }
     let active = true;
     (async () => {
       try {
@@ -85,7 +92,7 @@ const RecruiterOrganizationPage = () => {
     return () => {
       active = false;
     };
-  }, [activeRecruiterOrgId]);
+  }, [activeRecruiterOrgId, needsOrgSelection]);
 
   const handleSaveOrg = async (e) => {
     e.preventDefault();
@@ -176,6 +183,18 @@ const RecruiterOrganizationPage = () => {
   };
 
   if (loading) return <LoadingState message="Loading organization details..." />;
+  if (needsOrgSelection) {
+    return (
+      <div className="rec-shell-page">
+        <div className="card" style={{ padding: '1.5rem' }}>
+          <h2 style={{ margin: '0 0 0.4rem', fontSize: '1.05rem' }}>Select an Employer Organization</h2>
+          <p style={{ margin: 0, color: 'var(--color-text-secondary)', fontSize: '0.88rem' }}>
+            Use the Active Employer Organization selector in the top bar to inspect or manage a specific employer organization profile and team.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="rec-shell-page">

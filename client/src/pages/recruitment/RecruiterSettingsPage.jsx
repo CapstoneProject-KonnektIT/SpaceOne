@@ -7,19 +7,26 @@ import LoadingState from '../../components/ui/LoadingState';
 
 const RecruiterSettingsPage = () => {
   const { activeRecruiterOrgId } = useAuth();
-  const { isRecruiterAdmin } = useRole();
-  const canAdminOrg = isRecruiterAdmin(activeRecruiterOrgId);
+  const { isRecruiterAdmin, isPlatformSuperAdmin, isPlatformAdmin, recruiterScopes } = useRole();
+  const canAdminOrg = isPlatformSuperAdmin || isPlatformAdmin || isRecruiterAdmin(activeRecruiterOrgId);
+  const needsOrgSelection =
+    (isPlatformSuperAdmin || isPlatformAdmin) &&
+    recruiterScopes.length === 0 &&
+    !activeRecruiterOrgId;
 
   const [settings, setSettings] = useState({
     defaultWorkMode: 'REMOTE',
     autoCloseExpiredOpportunities: true,
     requireNoteOnRejection: false
   });
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !needsOrgSelection);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
+    if (needsOrgSelection) {
+      return undefined;
+    }
     let active = true;
     (async () => {
       try {
@@ -36,7 +43,7 @@ const RecruiterSettingsPage = () => {
     return () => {
       active = false;
     };
-  }, [activeRecruiterOrgId]);
+  }, [activeRecruiterOrgId, needsOrgSelection]);
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -51,6 +58,18 @@ const RecruiterSettingsPage = () => {
   };
 
   if (loading) return <LoadingState message="Loading organization settings..." />;
+  if (needsOrgSelection) {
+    return (
+      <div className="rec-shell-page">
+        <div className="card" style={{ padding: '1.5rem' }}>
+          <h2 style={{ margin: '0 0 0.4rem', fontSize: '1.05rem' }}>Select an Employer Organization</h2>
+          <p style={{ margin: 0, color: 'var(--color-text-secondary)', fontSize: '0.88rem' }}>
+            Use the Active Employer Organization selector in the top bar to view or update employer workflow preferences.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="rec-shell-page">

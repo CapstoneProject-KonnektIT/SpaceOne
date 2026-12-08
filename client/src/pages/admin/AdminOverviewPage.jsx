@@ -12,14 +12,8 @@ import {
 } from 'lucide-react';
 import { adminAPI } from '../../services/api';
 import { formatAuditAction, formatStatusLabel } from '../../utils/formatters';
-import {
-  AdminMiniBarChart,
-  AdminSkeleton,
-  AdminStatCard,
-  AdminToast,
-  formatDateTime,
-  statusBadgeClass
-} from '../../components/admin/AdminUI';
+import { AdminMiniBarChart, AdminSkeleton, AdminStatCard, AdminToast } from '../../components/admin/AdminUI';
+import { formatDateTime, statusBadgeClass } from '../../utils/adminFormatters';
 
 const AdminOverviewPage = () => {
   const [days, setDays] = useState(30);

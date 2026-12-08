@@ -185,6 +185,24 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const uploadAvatar = async (payload) => {
+    const res = await userAPI.uploadAvatar(payload);
+    if (res.success && res.data?.user) {
+      setUser(res.data.user);
+      return res.data.user;
+    }
+    return null;
+  };
+
+  const deleteAvatar = async () => {
+    const res = await userAPI.deleteAvatar();
+    if (res.success && res.data?.user) {
+      setUser(res.data.user);
+      return res.data.user;
+    }
+    return null;
+  };
+
   const changePassword = async (currentPassword, newPassword) => {
     const res = await authAPI.changePassword({ currentPassword, newPassword });
     // After password change, all sessions are revoked; user should re-login
@@ -271,6 +289,8 @@ export const AuthProvider = ({ children }) => {
     logout,
     logoutAll,
     updateProfile,
+    uploadAvatar,
+    deleteAvatar,
     changePassword,
     startOAuthLogin,
     startOAuthLink,

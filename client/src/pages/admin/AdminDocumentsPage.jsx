@@ -5,13 +5,8 @@ import { PERMISSIONS } from '../../constants/rbac';
 import { isSafeExternalUrl } from '../../utils/codingProfileLinks';
 import { formatStatusLabel } from '../../utils/formatters';
 import PaginationBar from '../../components/ui/PaginationBar';
-import {
-  AdminConfirmModal,
-  AdminSkeleton,
-  AdminToast,
-  formatDateTime,
-  statusBadgeClass
-} from '../../components/admin/AdminUI';
+import { AdminConfirmModal, AdminSkeleton, AdminToast } from '../../components/admin/AdminUI';
+import { formatDateTime, statusBadgeClass } from '../../utils/adminFormatters';
 
 const AdminDocumentsPage = () => {
   const { hasPermission } = usePermission();

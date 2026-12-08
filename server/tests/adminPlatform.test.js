@@ -656,7 +656,7 @@ describe('SpaceOne Platform Administration Center — Comprehensive Full-Stack R
     const userDelAudits = await AuditLog.countDocuments({ action: 'rbac.user.deleted' });
     assert.ok(userDelAudits >= 2);
 
-    // DELETE /institutions/:institutionId (empty -> hard delete; with member -> safe soft archive; Platform Admin -> 403)
+    // DELETE /institutions/:institutionId (requires confirmInstitutionName; Platform Admin without grant -> 403; Super Admin -> permanent deletion preserving User)
     const emptyInst = await Institution.create({
       name: 'Empty Disposable Campus',
       slug: 'empty-disposable-campus',
@@ -668,16 +668,24 @@ describe('SpaceOne Platform Administration Center — Comprehensive Full-Stack R
         await request
           .delete(`/api/v1/admin/institutions/${emptyInst._id}`)
           .set('Authorization', `Bearer ${platformAdmin1Token}`)
-          .send({ confirm: true, reason: 'Platform admin cannot delete' })
+          .send({
+            confirm: true,
+            confirmInstitutionName: emptyInst.name,
+            reason: 'Platform admin cannot delete without explicit grant'
+          })
       ).status,
       403
     );
     const hardInstRes = await request
       .delete(`/api/v1/admin/institutions/${emptyInst._id}`)
       .set('Authorization', `Bearer ${superAdminToken}`)
-      .send({ confirm: true, reason: 'Duplicate campus cleanup', hardDelete: true });
+      .send({
+        confirm: true,
+        confirmInstitutionName: emptyInst.name,
+        reason: 'Duplicate campus cleanup'
+      });
     assert.equal(hardInstRes.status, 200);
-    assert.equal(hardInstRes.body.data.deletionMode, 'hard');
+    assert.equal(hardInstRes.body.data.deletionMode, 'permanent');
     assert.equal(await Institution.findById(emptyInst._id), null);
 
     const activeInst = await Institution.create({
@@ -693,13 +701,21 @@ describe('SpaceOne Platform Administration Center — Comprehensive Full-Stack R
       status: 'ACTIVE',
       joinedAt: new Date()
     });
-    const softInstRes = await request
+    const permDelRes = await request
       .delete(`/api/v1/admin/institutions/${activeInst._id}`)
       .set('Authorization', `Bearer ${superAdminToken}`)
-      .send({ confirm: true, reason: 'Campus offboarded', hardDelete: true });
-    assert.equal(softInstRes.status, 200);
-    assert.equal(softInstRes.body.data.deletionMode, 'soft');
-    assert.equal((await Institution.findById(activeInst._id).lean()).status, 'INACTIVE');
+      .send({
+        confirm: true,
+        confirmInstitutionName: activeInst.name,
+        reason: 'Campus permanently offboarded'
+      });
+    assert.equal(permDelRes.status, 200);
+    assert.equal(permDelRes.body.data.deletionMode, 'permanent');
+    assert.equal(await Institution.findById(activeInst._id), null);
+    assert.equal(
+      await InstitutionMembership.countDocuments({ institutionId: activeInst._id }),
+      0
+    );
     assert.ok(await User.findById(studentA._id), 'Student account must be preserved');
 
     // Learning course delete: Platform Admin blocked (403); Super Admin archives course with enrollment & hard-deletes empty course

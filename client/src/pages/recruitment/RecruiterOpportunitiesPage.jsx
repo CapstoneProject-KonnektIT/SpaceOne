@@ -55,7 +55,10 @@ const BLANK_OPP = {
   compCurrency: 'USD',
   contactName: '',
   contactEmail: '',
-  contactPhone: ''
+  contactPhone: '',
+  linkedExamIds: [],
+  linkedProblemIds: [],
+  assessmentInstructions: ''
 };
 
 const RecruiterOpportunitiesPage = () => {
@@ -108,6 +111,7 @@ const RecruiterOpportunitiesPage = () => {
   const [editingId, setEditingId] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState(BLANK_OPP);
+  const [assessmentCatalog, setAssessmentCatalog] = useState({ exams: [], codingProblems: [] });
   const [previewOpp, setPreviewOpp] = useState(null);
   const [confirmAction, setConfirmAction] = useState(null);
   const [applicantsModal, setApplicantsModal] = useState({ open: false, opp: null, items: [], loading: false });
@@ -126,9 +130,19 @@ const RecruiterOpportunitiesPage = () => {
     let active = true;
     (async () => {
       try {
-        const res = await recruiterAPI.listOpportunities({});
-        if (active && res.success) {
+        const [res, catRes] = await Promise.all([
+          recruiterAPI.listOpportunities({}),
+          recruiterAPI.getAssessmentCatalog().catch(() => null)
+        ]);
+        if (!active) return;
+        if (res.success) {
           setOpportunities(res.data?.opportunities || []);
+        }
+        if (catRes?.success && catRes.data) {
+          setAssessmentCatalog({
+            exams: catRes.data.exams || [],
+            codingProblems: catRes.data.codingProblems || []
+          });
         }
       } catch (err) {
         if (active) setError(err.message || 'Unable to load opportunities.');
@@ -201,7 +215,14 @@ const RecruiterOpportunitiesPage = () => {
       compCurrency: opp.compensation?.currency || 'USD',
       contactName: opp.contactInfo?.name || '',
       contactEmail: opp.contactInfo?.email || '',
-      contactPhone: opp.contactInfo?.phone || ''
+      contactPhone: opp.contactInfo?.phone || '',
+      linkedExamIds: (opp.linkedAssessments?.examIds || []).map((e) =>
+        typeof e === 'object' ? String(e._id || e.id) : String(e)
+      ),
+      linkedProblemIds: (opp.linkedAssessments?.codingProblemIds || []).map((p) =>
+        typeof p === 'object' ? String(p._id || p.id) : String(p)
+      ),
+      assessmentInstructions: opp.linkedAssessments?.instructions || ''
     });
     setFormOpen(true);
   };
@@ -240,6 +261,11 @@ const RecruiterOpportunitiesPage = () => {
         name: form.contactName,
         email: form.contactEmail,
         phone: form.contactPhone
+      },
+      linkedAssessments: {
+        examIds: form.linkedExamIds || [],
+        codingProblemIds: form.linkedProblemIds || [],
+        instructions: form.assessmentInstructions || ''
       },
       ...(canManageEligibility || canEdit
         ? {
@@ -595,6 +621,74 @@ const RecruiterOpportunitiesPage = () => {
                 />
               </div>
             </div>
+
+            {(assessmentCatalog.exams.length > 0 || assessmentCatalog.codingProblems.length > 0) && (
+              <div style={{ padding: '0.85rem', borderRadius: 10, border: '1px solid var(--color-border-subtle)', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                <strong style={{ fontSize: '0.88rem' }}>Linked Recruitment Assessments (Optional)</strong>
+                <div className="rec-grid-2">
+                  <div>
+                    <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--color-text-muted)', marginBottom: '0.35rem' }}>
+                      Published Exams (Max 5)
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', maxHeight: 140, overflowY: 'auto' }}>
+                      {assessmentCatalog.exams.map((ex) => {
+                        const checked = (form.linkedExamIds || []).includes(ex.id);
+                        return (
+                          <label key={ex.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.82rem', cursor: 'pointer' }}>
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) =>
+                                setForm((p) => ({
+                                  ...p,
+                                  linkedExamIds: e.target.checked
+                                    ? [...new Set([...(p.linkedExamIds || []), ex.id])].slice(0, 5)
+                                    : (p.linkedExamIds || []).filter((id) => id !== ex.id)
+                                }))
+                              }
+                            />
+                            <span>{ex.title} ({ex.durationMinutes}m)</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--color-text-muted)', marginBottom: '0.35rem' }}>
+                      Published Coding Challenges (Max 10)
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', maxHeight: 140, overflowY: 'auto' }}>
+                      {assessmentCatalog.codingProblems.map((prob) => {
+                        const checked = (form.linkedProblemIds || []).includes(prob.id);
+                        return (
+                          <label key={prob.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.82rem', cursor: 'pointer' }}>
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) =>
+                                setForm((p) => ({
+                                  ...p,
+                                  linkedProblemIds: e.target.checked
+                                    ? [...new Set([...(p.linkedProblemIds || []), prob.id])].slice(0, 10)
+                                    : (p.linkedProblemIds || []).filter((id) => id !== prob.id)
+                                }))
+                              }
+                            />
+                            <span>{prob.title} ({prob.difficulty})</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+                <input
+                  className="adm-input"
+                  placeholder="Assessment instructions for candidates (optional)"
+                  value={form.assessmentInstructions || ''}
+                  onChange={(e) => setForm((p) => ({ ...p, assessmentInstructions: e.target.value }))}
+                />
+              </div>
+            )}
 
             <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setFormOpen(false)}>

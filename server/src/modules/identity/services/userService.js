@@ -1,4 +1,7 @@
 const User = require('../models/User');
+const { getStorageProvider } = require('../../storage/storageProvider');
+
+const INTERNAL_AVATAR_PATH_REGEX = /^\/api\/v1\/users\/avatars\/[a-f0-9-]{16,80}$/i;
 
 /**
  * Retrieve user profile by user ID
@@ -63,7 +66,41 @@ const updateUserProfile = async (userId, updates = {}) => {
   }
 
   if (typeof updates.avatarUrl === 'string') {
-    user.avatarUrl = updates.avatarUrl.trim();
+    const trimmedAvatar = updates.avatarUrl.trim();
+    if (!trimmedAvatar) {
+      if (user.avatarStorageKey) {
+        try {
+          await getStorageProvider().deleteObject({ key: user.avatarStorageKey });
+        } catch {
+          // Non-fatal cleanup
+        }
+        user.avatarStorageKey = '';
+      }
+      user.avatarUrl = '';
+    } else if (INTERNAL_AVATAR_PATH_REGEX.test(trimmedAvatar)) {
+      user.avatarUrl = trimmedAvatar;
+    } else {
+      if (trimmedAvatar.length > 500) {
+        const error = new Error('Avatar URL cannot exceed 500 characters');
+        error.statusCode = 400;
+        throw error;
+      }
+      const validatedAvatar = safeHttpUrl(trimmedAvatar);
+      if (!validatedAvatar) {
+        const error = new Error('Avatar URL must be a valid HTTP or HTTPS URL');
+        error.statusCode = 400;
+        throw error;
+      }
+      if (user.avatarStorageKey && user.avatarUrl !== validatedAvatar) {
+        try {
+          await getStorageProvider().deleteObject({ key: user.avatarStorageKey });
+        } catch {
+          // Non-fatal cleanup
+        }
+        user.avatarStorageKey = '';
+      }
+      user.avatarUrl = validatedAvatar;
+    }
   }
 
   if (updates.careerProfile && typeof updates.careerProfile === 'object') {

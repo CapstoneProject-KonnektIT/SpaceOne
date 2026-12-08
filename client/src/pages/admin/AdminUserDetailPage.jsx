@@ -15,10 +15,10 @@ import {
   AdminConfirmModal,
   AdminSkeleton,
   AdminStatCard,
-  AdminToast,
-  formatDateTime,
-  statusBadgeClass
+  AdminToast
 } from '../../components/admin/AdminUI';
+import { formatDateTime, statusBadgeClass } from '../../utils/adminFormatters';
+import UserAvatar from '../../components/ui/UserAvatar';
 
 const AdminUserDetailPage = () => {
   const { userId } = useParams();
@@ -33,7 +33,7 @@ const AdminUserDetailPage = () => {
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
 
-  const [editProfile, setEditProfile] = useState({ name: '', bio: '', avatarUrl: '' });
+  const [editProfile, setEditProfile] = useState({ name: '', bio: '' });
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [roleTarget, setRoleTarget] = useState('USER');
@@ -68,8 +68,7 @@ const AdminUserDetailPage = () => {
       setDetail(data);
       setEditProfile({
         name: data.user.name || '',
-        bio: data.user.bio || '',
-        avatarUrl: data.user.avatarUrl || ''
+        bio: data.user.bio || ''
       });
       setRoleTarget(data.user.platformRole || 'USER');
       setSessions(sessRes.data?.sessions || []);
@@ -88,7 +87,13 @@ const AdminUserDetailPage = () => {
   }, [userId, isPlatformSuperAdmin]);
 
   useEffect(() => {
-    loadUser();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadUser();
+    });
+    return () => {
+      active = false;
+    };
   }, [loadUser]);
 
   const handleSaveProfile = async (e) => {
@@ -155,12 +160,15 @@ const AdminUserDetailPage = () => {
   return (
     <div>
       <div className="adm-page-header">
-        <div>
-          <Link to="/admin/users" style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>
-            ← Back to Users
-          </Link>
-          <h1 className="adm-page-title" style={{ marginTop: '0.25rem' }}>{target.name}</h1>
-          <p className="adm-page-sub">{target.email}</p>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+          <UserAvatar user={target} size={46} />
+          <div>
+            <Link to="/admin/users" style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>
+              ← Back to Users
+            </Link>
+            <h1 className="adm-page-title" style={{ marginTop: '0.25rem' }}>{target.name}</h1>
+            <p className="adm-page-sub">{target.email}</p>
+          </div>
         </div>
         <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
           <span className="adm-badge adm-badge-accent">{formatRoleLabel(target.canonicalPlatformRole || target.platformRole)}</span>
@@ -229,16 +237,6 @@ const AdminUserDetailPage = () => {
                 value={editProfile.bio}
                 disabled={!canUpdateUser || (isProtectedAdmin && !isPlatformSuperAdmin)}
                 onChange={(e) => setEditProfile((p) => ({ ...p, bio: e.target.value }))}
-              />
-            </label>
-            <label style={{ fontSize: '0.78rem', fontWeight: 600 }}>
-              Avatar URL
-              <input
-                className="adm-input"
-                style={{ width: '100%', marginTop: '0.25rem' }}
-                value={editProfile.avatarUrl}
-                disabled={!canUpdateUser || (isProtectedAdmin && !isPlatformSuperAdmin)}
-                onChange={(e) => setEditProfile((p) => ({ ...p, avatarUrl: e.target.value }))}
               />
             </label>
             {canUpdateUser && (!isProtectedAdmin || isPlatformSuperAdmin) && (

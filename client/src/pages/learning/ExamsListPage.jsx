@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ClipboardCheck, Clock, Search, ArrowRight } from 'lucide-react';
 import { learningAPI } from '../../services/api';
+import { useRole } from '../../hooks/useRole';
 import PaginationBar from '../../components/ui/PaginationBar';
 import EmptyState from '../../components/ui/EmptyState';
 import LoadingState from '../../components/ui/LoadingState';
@@ -9,6 +10,8 @@ import LoadingState from '../../components/ui/LoadingState';
 const PAGE_SIZE = 9;
 
 const ExamsListPage = () => {
+  const { isPlatformAdmin, isInstructorOrAdmin } = useRole();
+  const canAuthorExam = isPlatformAdmin || isInstructorOrAdmin();
   const [exams, setExams] = useState([]);
   const [search, setSearch] = useState('');
   const [scopeFilter, setScopeFilter] = useState('');
@@ -78,6 +81,11 @@ const ExamsListPage = () => {
             </p>
           </div>
         </div>
+        {canAuthorExam && (
+          <Link to="/exams/studio" className="btn btn-primary btn-sm">
+            Exam Studio &amp; Question Banks
+          </Link>
+        )}
       </header>
 
       {/* Filter & Search Bar */}

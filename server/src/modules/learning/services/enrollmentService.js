@@ -2,6 +2,7 @@ const Course = require('../models/Course');
 const Enrollment = require('../models/Enrollment');
 const LearningProgress = require('../models/LearningProgress');
 const identityFacade = require('../../identity');
+const notificationService = require('../../notifications/services/notificationService');
 const { isPlatformAdminRole } = require('../../rbac/roles');
 const { emitActivity } = require('../../../events');
 
@@ -67,6 +68,22 @@ const enrollUser = async (courseId, user) => {
     institutionId: course.institutionId ? course.institutionId.toString() : null,
     enrolledAt: enrollment.enrolledAt
   });
+
+  try {
+    await notificationService.createBulkNotifications({
+      recipientIds: [user._id],
+      institutionId: course.institutionId || null,
+      type: 'ANNOUNCEMENT',
+      title: `Enrolled in ${course.title}`,
+      message: `You are now enrolled in "${course.title}". Start learning whenever you're ready.`,
+      resourceType: 'course',
+      resourceId: course._id,
+      actionUrl: `/courses/${course._id}`,
+      dedupeKey: `course:enrolled:${course._id.toString()}:${user._id.toString()}`
+    });
+  } catch {
+    // Non-blocking enrollment notification
+  }
 
   return { enrollment, progress, alreadyEnrolled: false };
 };

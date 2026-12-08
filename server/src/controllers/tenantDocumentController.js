@@ -218,8 +218,76 @@ const updateTenantDocumentFile = async (req, res, next) => {
     }
 };
 
+const uploadTenantDocument = async (req, res, next) => {
+    try {
+        validateRequestBody(req.body);
+
+        const uploadedBy = getAuthenticatedUserId(req);
+        const {
+            tenantId,
+            documentTypeId,
+            fileName,
+            mimeType,
+            contentBase64
+        } = req.body;
+
+        const scopedTenantId = req.scopedTenantId || req.params?.tenantId || null;
+        const effectiveTenantId = await assertTenantDocumentUploadAccess({
+            user: req.user,
+            tenantId,
+            scopedTenantId
+        });
+
+        const document = await tenantDocumentService.uploadTenantDocumentFile({
+            tenantId: effectiveTenantId,
+            documentTypeId,
+            fileName,
+            mimeType,
+            contentBase64,
+            uploadedBy
+        });
+
+        return res.status(201).json({
+            success: true,
+            message: 'Tenant document uploaded to persistent object storage successfully',
+            data: document
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const downloadTenantDocument = async (req, res, next) => {
+    try {
+        const { id } = req.params;
+        const scopedTenantId = req.scopedTenantId || req.params?.tenantId || null;
+
+        const document = await tenantDocumentService.getTenantDocumentById(id);
+        await assertTenantDocumentReadAccess({
+            user: req.user,
+            document,
+            scopedTenantId
+        });
+
+        const { buffer, mimeType, originalFileName } =
+            await tenantDocumentService.getTenantDocumentFile(id);
+
+        res.setHeader('Content-Type', mimeType);
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader(
+            'Content-Disposition',
+            `attachment; filename="${String(originalFileName || 'document.pdf').replace(/"/g, '')}"`
+        );
+        return res.status(200).send(buffer);
+    } catch (error) {
+        return next(error);
+    }
+};
+
 module.exports = {
     createTenantDocument,
+    uploadTenantDocument,
+    downloadTenantDocument,
     getTenantDocumentById,
     getTenantDocuments,
     verifyTenantDocument,

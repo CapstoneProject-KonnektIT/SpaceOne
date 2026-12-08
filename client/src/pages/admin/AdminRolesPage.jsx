@@ -38,18 +38,21 @@ const AdminRolesPage = () => {
   useEffect(() => {
     if (!selectedRoleId) return;
     let mounted = true;
-    setLoadingDetail(true);
-    adminAPI
-      .getRoleDetail(selectedRoleId)
-      .then((res) => {
-        if (mounted) setRoleDetail(res.data?.role || null);
-      })
-      .catch((err) => {
-        if (mounted) setToast({ type: 'error', text: err.message || 'Failed to load role details' });
-      })
-      .finally(() => {
-        if (mounted) setLoadingDetail(false);
-      });
+    Promise.resolve().then(() => {
+      if (!mounted) return;
+      setLoadingDetail(true);
+      adminAPI
+        .getRoleDetail(selectedRoleId)
+        .then((res) => {
+          if (mounted) setRoleDetail(res.data?.role || null);
+        })
+        .catch((err) => {
+          if (mounted) setToast({ type: 'error', text: err.message || 'Failed to load role details' });
+        })
+        .finally(() => {
+          if (mounted) setLoadingDetail(false);
+        });
+    });
     return () => {
       mounted = false;
     };

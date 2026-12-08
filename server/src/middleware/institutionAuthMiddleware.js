@@ -1,3 +1,4 @@
+const Institution = require('../models/Institution');
 const InstitutionMembership = require('../models/InstitutionMembership');
 const { isPlatformAdminRole } = require('../modules/rbac/roles');
 const { satisfiesInstitutionRole } = require('../modules/rbac/rbacService');
@@ -29,11 +30,29 @@ const authorizeInstitution = (allowedRoles = []) => {
         });
       }
 
-      const membership = await InstitutionMembership.findOne({
-        institutionId,
-        userId: req.user._id,
-        status: 'ACTIVE'
-      });
+      const [institution, membership] = await Promise.all([
+        Institution.findById(institutionId).select('status').lean(),
+        InstitutionMembership.findOne({
+          institutionId,
+          userId: req.user._id,
+          status: 'ACTIVE'
+        })
+      ]);
+
+      if (!institution) {
+        return res.status(404).json({
+          success: false,
+          message: 'Institution not found'
+        });
+      }
+
+      if (institution.status !== 'ACTIVE') {
+        return res.status(403).json({
+          success: false,
+          code: 'INSTITUTION_SUSPENDED',
+          message: 'This institution is currently suspended'
+        });
+      }
 
       if (!membership) {
         return res.status(403).json({

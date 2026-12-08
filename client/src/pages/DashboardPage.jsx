@@ -42,11 +42,13 @@ const DashboardPage = () => {
   const isTeacherRole =
     hasInstitutionRole([INSTITUTION_ROLES.INSTITUTION_TEACHER]) ||
     institutionScopes.some((s) => s.role === INSTITUTION_ROLES.INSTITUTION_TEACHER);
-  const isInstAdminOrMod = institutionScopes.some(
-    (s) =>
-      s.role === INSTITUTION_ROLES.INSTITUTION_ADMIN ||
-      s.role === INSTITUTION_ROLES.INSTITUTION_MODERATOR
+  const isInstAdmin = institutionScopes.some(
+    (s) => s.role === INSTITUTION_ROLES.INSTITUTION_ADMIN
   );
+  const isInstModerator = institutionScopes.some(
+    (s) => s.role === INSTITUTION_ROLES.INSTITUTION_MODERATOR
+  );
+  const isInstAdminOrMod = isInstAdmin || isInstModerator;
   const canManageLearning = canCreateCourse || canCreateAssignment || isTeacherRole || isInstAdminOrMod || isPlatformPrivileged;
 
   const [viewMode, setViewMode] = useState(
@@ -227,7 +229,7 @@ const DashboardPage = () => {
   return (
     <div className="dash-container">
       {/* Admin / Institution Portal Quick-Access Banner */}
-      {(isPlatformPrivileged || isInstAdminOrMod) && (
+      {(isPlatformPrivileged || isInstAdmin || isInstModerator) && (
         <div
           className="card"
           style={{
@@ -251,7 +253,9 @@ const DashboardPage = () => {
             <span style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--color-text-primary)' }}>
               {isPlatformPrivileged
                 ? 'Platform governance access enabled — open the Administration Center for platform analytics and moderation.'
-                : 'Institution management access enabled — open the Institution Portal to manage members and documents.'}
+                : isInstAdmin
+                  ? 'Institution management access enabled — open the Institution Portal to manage members, departments, and settings.'
+                  : 'Document moderation access enabled — open the Document Verification Queue to review submissions.'}
             </span>
           </div>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -261,9 +265,15 @@ const DashboardPage = () => {
                 <ArrowRight size={14} />
               </Link>
             )}
-            {isInstAdminOrMod && (
-              <Link to="/institution" className="btn btn-outline btn-sm">
+            {isInstAdmin && (
+              <Link to="/institution-admin" className="btn btn-outline btn-sm">
                 Institution Portal
+                <ArrowRight size={14} />
+              </Link>
+            )}
+            {!isPlatformPrivileged && !isInstAdmin && isInstModerator && (
+              <Link to="/admin/documents" className="btn btn-outline btn-sm">
+                Document Queue
                 <ArrowRight size={14} />
               </Link>
             )}

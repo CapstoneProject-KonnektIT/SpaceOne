@@ -9,7 +9,7 @@
  */
 
 const User = require('../../identity/models/User');
-const InstitutionMembership = require('../../identity/models/InstitutionMembership');
+const rbacService = require('../../rbac/rbacService');
 const { INSTITUTION_ROLES } = require('../../rbac/roles');
 const auditService = require('../../rbac/auditService');
 const { loadInstitutionCohortContext, loadPlatformAdminContext } = require('./contextService');
@@ -27,15 +27,10 @@ const { sanitizeText } = require('./responseValidator');
 
 const resolveInstitutionIdForUser = async (user, requestedId = null) => {
   if (requestedId) return requestedId;
-  const mem = await InstitutionMembership.findOne({
-    userId: user._id,
-    status: 'ACTIVE',
-    role: INSTITUTION_ROLES.INSTITUTION_ADMIN
-  })
-    .select('institutionId')
-    .lean();
+  const memberships = await rbacService.listActiveInstitutionMemberships(user._id);
+  const mem = memberships.find((m) => m.role === INSTITUTION_ROLES.INSTITUTION_ADMIN);
   if (!mem?.institutionId) {
-    throw createHttpError('Please specify a valid institutionId.', 400);
+    throw createHttpError('Please specify a valid active institutionId.', 400);
   }
   return String(mem.institutionId);
 };

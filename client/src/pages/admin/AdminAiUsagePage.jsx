@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Activity, AlertTriangle, RefreshCw, Shield } from 'lucide-react';
 import { aiAPI } from '../../services/api';
-import { AdminSkeleton, AdminStatCard, AdminToast, statusBadgeClass } from '../../components/admin/AdminUI';
+import { AdminSkeleton, AdminStatCard, AdminToast } from '../../components/admin/AdminUI';
+import { statusBadgeClass } from '../../utils/adminFormatters';
 
 const AdminAiUsagePage = () => {
   const [days, setDays] = useState(7);
@@ -27,7 +28,13 @@ const AdminAiUsagePage = () => {
   }, [days]);
 
   useEffect(() => {
-    loadData();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadData();
+    });
+    return () => {
+      active = false;
+    };
   }, [loadData]);
 
   return (

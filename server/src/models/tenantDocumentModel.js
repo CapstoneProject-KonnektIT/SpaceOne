@@ -25,6 +25,40 @@ const tenantDocumentSchema = new mongoose.Schema(
             maxlength: 1000,
         },
 
+        storageKey: {
+            type: String,
+            trim: true,
+            default: '',
+            maxlength: 400,
+        },
+
+        storageProvider: {
+            type: String,
+            trim: true,
+            default: '',
+            maxlength: 40,
+        },
+
+        originalFileName: {
+            type: String,
+            trim: true,
+            default: '',
+            maxlength: 200,
+        },
+
+        mimeType: {
+            type: String,
+            trim: true,
+            default: '',
+            maxlength: 120,
+        },
+
+        sizeBytes: {
+            type: Number,
+            min: 0,
+            default: 0,
+        },
+
         // Current verification state
         verificationStatus: {
             type: String,

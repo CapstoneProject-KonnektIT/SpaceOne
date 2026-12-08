@@ -424,7 +424,7 @@ const archiveRoadmap = async ({ userId, roadmapId }) => {
   const roadmap = await AIRoadmap.findOneAndUpdate(
     { _id: roadmapId, userId },
     { $set: { status: 'ARCHIVED' } },
-    { new: true }
+    { returnDocument: 'after' }
   ).lean();
   if (!roadmap) {
     throw createHttpError('Learning roadmap not found', 404, 'ROADMAP_NOT_FOUND');

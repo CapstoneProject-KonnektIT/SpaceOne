@@ -229,6 +229,27 @@ const NotificationBell = ({ compact = false }) => {
               </div>
             )}
           </div>
+
+          <div
+            style={{
+              padding: '0.55rem 0.85rem',
+              borderTop: '1px solid var(--color-border)',
+              display: 'flex',
+              justifyContent: 'center'
+            }}
+          >
+            <button
+              type="button"
+              className="btn-text-action"
+              onClick={() => {
+                setOpen(false);
+                navigate('/notifications');
+              }}
+              style={{ fontSize: '0.78rem', fontWeight: 600 }}
+            >
+              View all notifications
+            </button>
+          </div>
         </div>
       )}
     </div>

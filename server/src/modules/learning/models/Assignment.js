@@ -85,6 +85,12 @@ const assignmentSchema = new mongoose.Schema(
       default: null,
       index: true
     },
+    departmentId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Department',
+      default: null,
+      index: true
+    },
     scope: {
       type: String,
       enum: ['global', 'institution'],

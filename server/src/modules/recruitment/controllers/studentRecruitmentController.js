@@ -245,6 +245,18 @@ const getMyResume = async (req, res, next) => {
   }
 };
 
+const deleteMyResume = async (req, res, next) => {
+  try {
+    const data = await resumeService.deleteMyResume({
+      userId: req.user._id,
+      ipAddress: getIp(req)
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+};
+
 const downloadResume = async (req, res, next) => {
   try {
     const file = await resumeService.getAuthorizedResumeFile({
@@ -266,6 +278,7 @@ module.exports = {
   checkOpportunityEligibility,
   uploadResume,
   getMyResume,
+  deleteMyResume,
   downloadResume,
   saveOpportunity,
   unsaveOpportunity,

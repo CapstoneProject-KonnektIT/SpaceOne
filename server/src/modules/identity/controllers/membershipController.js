@@ -35,19 +35,62 @@ const getMyInstitutionMembership = async (req, res, next) => {
 
 const inviteMember = async (req, res, next) => {
   try {
-    const { email, role } = req.body;
+    const { email, role, departmentId, batch } = req.body;
     const { institutionId } = req.params;
 
     const membership = await membershipService.inviteMember({
       institutionId,
       email,
       role: role || 'STUDENT',
+      departmentId: departmentId || null,
+      batch: batch || '',
       invitedByUserId: req.user._id
     });
 
     return res.status(201).json({
       success: true,
       message: 'Invitation extended successfully',
+      data: { membership }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const resendInvitation = async (req, res, next) => {
+  try {
+    const { institutionId, membershipId } = req.params;
+    const result = await membershipService.resendInvitation({
+      institutionId,
+      membershipId,
+      actorId: req.user._id,
+      ipAddress: req.ip || req.connection?.remoteAddress || ''
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Invitation resent successfully',
+      data: result
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const revokeInvitation = async (req, res, next) => {
+  try {
+    const { institutionId, membershipId } = req.params;
+    const membership = await membershipService.revokeInvitation({
+      institutionId,
+      membershipId,
+      reason: req.body?.reason || '',
+      actorId: req.user._id,
+      ipAddress: req.ip || req.connection?.remoteAddress || ''
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Invitation revoked',
       data: { membership }
     });
   } catch (error) {
@@ -98,6 +141,8 @@ module.exports = {
   getMyMemberships,
   getMyInstitutionMembership,
   inviteMember,
+  resendInvitation,
+  revokeInvitation,
   acceptInvitation,
   updateStatus
 };

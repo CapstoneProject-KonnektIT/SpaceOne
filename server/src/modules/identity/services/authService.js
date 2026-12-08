@@ -13,6 +13,7 @@ const {
   hashToken,
   getRefreshTokenExpiresAt
 } = require('../../../utils/tokenUtils');
+const AuditLog = require('../../rbac/models/AuditLog');
 const { invalidateUserAuthorization } = require('../../rbac/sessionSecurity');
 const { recordAuditEvent } = require('../../rbac/auditService');
 
@@ -21,7 +22,6 @@ const OTP_MAX_ATTEMPTS = 5;
 const OTP_RESEND_COOLDOWN_MS = 60 * 1000; // 60 seconds
 const OTP_ACCOUNT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const OTP_ACCOUNT_MAX_SENDS = 5;
-const accountOtpSendLog = new Map();
 const inFlightOtpSends = new Set();
 
 const createAuthError = (message, statusCode, code = null, extras = {}) => {
@@ -34,31 +34,33 @@ const createAuthError = (message, statusCode, code = null, extras = {}) => {
 
 const generateNumericOtp = () => String(crypto.randomInt(0, 1000000)).padStart(6, '0');
 
-const enforceAndTrackAccountOtpRate = (userIdStr) => {
-  const now = Date.now();
-  const windowStart = now - OTP_ACCOUNT_WINDOW_MS;
-  const recent = (accountOtpSendLog.get(userIdStr) || []).filter((ts) => ts >= windowStart);
-  if (recent.length >= OTP_ACCOUNT_MAX_SENDS) {
+const enforcePersistentAccountOtpRate = async (userId) => {
+  const windowStart = new Date(Date.now() - OTP_ACCOUNT_WINDOW_MS);
+  const [auditSendCount, tokenSendCount] = await Promise.all([
+    AuditLog.countDocuments({
+      targetUserId: userId,
+      action: 'auth.verification_otp.sent',
+      status: 'SUCCESS',
+      createdAt: { $gte: windowStart }
+    }),
+    VerificationToken.countDocuments({
+      userId,
+      purpose: 'EMAIL_VERIFICATION',
+      lastSentAt: { $gte: windowStart }
+    })
+  ]);
+
+  if (Math.max(auditSendCount, tokenSendCount) >= OTP_ACCOUNT_MAX_SENDS) {
     throw createAuthError(
       'Too many verification code requests for this account. Please try again later.',
       429,
       'OTP_ACCOUNT_RATE_LIMITED'
     );
   }
-  return {
-    record() {
-      recent.push(Date.now());
-      accountOtpSendLog.set(userIdStr, recent);
-    }
-  };
 };
 
-const clearAccountOtpRateTracking = (userId = null) => {
-  if (userId) {
-    accountOtpSendLog.delete(String(userId));
-  } else {
-    accountOtpSendLog.clear();
-  }
+const clearAccountOtpRateTracking = () => {
+  inFlightOtpSends.clear();
 };
 
 /**
@@ -118,7 +120,7 @@ const issueAndSendVerificationOtp = async ({ user, enforceCooldown = true }) => 
       }
     }
 
-    const accountLimiter = enforceAndTrackAccountOtpRate(userIdStr);
+    await enforcePersistentAccountOtpRate(user._id);
 
     const otp = generateNumericOtp();
     const tokenHash = VerificationToken.hashOtp(user._id, 'EMAIL_VERIFICATION', otp);
@@ -168,7 +170,13 @@ const issueAndSendVerificationOtp = async ({ user, enforceCooldown = true }) => 
     );
 
     if (shouldSendEmail) {
-      accountLimiter.record();
+      await recordAuditEvent({
+        actorId: user._id,
+        targetUserId: user._id,
+        action: 'auth.verification_otp.sent',
+        status: 'SUCCESS',
+        metadata: { purpose: 'EMAIL_VERIFICATION' }
+      });
     }
 
     return {

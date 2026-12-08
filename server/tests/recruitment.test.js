@@ -23,6 +23,7 @@ const {
   RecruitmentActivity
 } = require('../src/models');
 const { Problem: CodingProblem, Submission: CodingSubmission } = require('../src/modules/coding/models');
+const { PERMISSIONS } = require('../src/modules/rbac/permissions');
 const { generateAccessToken } = require('../src/utils/tokenUtils');
 
 describe('SpaceOne Recruitment & Talent Marketplace — RBAC, Privacy, Pipeline & AI Suite', () => {
@@ -180,6 +181,7 @@ describe('SpaceOne Recruitment & Talent Marketplace — RBAC, Privacy, Pipeline 
         email: 'rec-admin-a@recruit.test',
         passwordHash: hash,
         platformRole: 'USER',
+        grantedPermissions: [PERMISSIONS.RECRUITMENT_ACCESS],
         status: 'ACTIVE',
         isEmailVerified: true
       },
@@ -196,6 +198,7 @@ describe('SpaceOne Recruitment & Talent Marketplace — RBAC, Privacy, Pipeline 
         email: 'rec-admin-b@recruit.test',
         passwordHash: hash,
         platformRole: 'USER',
+        grantedPermissions: [PERMISSIONS.RECRUITMENT_ACCESS],
         status: 'ACTIVE',
         isEmailVerified: true
       }
@@ -357,6 +360,7 @@ describe('SpaceOne Recruitment & Talent Marketplace — RBAC, Privacy, Pipeline 
       .set('Authorization', `Bearer ${recAdminAToken}`)
       .send({ email: recruiterA.email, role: 'RECRUITER' });
     assert.equal(addMemberRes.status, 201);
+    recruiterAToken = generateAccessToken(await User.findById(recruiterA._id));
 
     // Standard RECRUITER cannot manage org members or update org profile
     const recAddDeny = await request

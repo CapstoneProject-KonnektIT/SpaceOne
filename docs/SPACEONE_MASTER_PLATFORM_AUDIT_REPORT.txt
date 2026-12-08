@@ -1,0 +1,1071 @@
+================================================================================
+SPACEONE - MASTER PLATFORM FUNCTIONALITY AUDIT, SPECIFICATION REVIEW & BUG INVESTIGATION
+================================================================================
+
+Repository       : CapstoneProject-KonnektIT/SpaceOne (D:\Sem 7\Capstone\SpaceOne)
+Branch / Commit  : develop @ ea4ae7e
+Audit Mode       : Strictly Read-Only Codebase, Architecture, RBAC & Non-Destructive Test Audit
+Generated On     : 2026-12-08
+
+
+================================================================================
+1. EXECUTIVE SUMMARY
+================================================================================
+
+Audit Scope & Counts:
+- Total Major Modules Inspected    : 12 (Identity & Auth, Centralized RBAC & Platform Admin,
+                                         Institutions & Multi-Tenant Documents, Direct Employer
+                                         Organizations, Recruiter Portal & Placement Head, Public Career
+                                         Opportunities & Applications, Notifications, Learning &
+                                         Courses, Assignments, Examinations, Coding Arena & Quota
+                                         Engine, Career Passport & Integrations, plus Community/
+                                         Hackathons placeholder modules and AI Intelligence)
+- Total Core Features Inspected    : 86
+- Verified Working Features        : 47
+- Partially Working Features       : 19
+- Verified Broken Features         : 7
+- Missing / Not Implemented        : 9
+- Unverified (External Services /
+  Live Credentials Required)       : 4 (live Google/GitHub OAuth round-trip, live SMTP email
+                                         delivery, live OnlineCompiler.io billing/execution, live
+                                         external Codeforces/GitHub/LinkedIn API sync with
+                                         production credentials)
+
+Overall Readiness Assessment:
+NOT READY FOR FULL PRODUCTION OR COMPLETE END-TO-END DEMO YET (Fix-First State).
+
+SpaceOne has a genuinely strong architectural core: centralized RBAC, session invalidation
+(tokenVersion), append-only audit logs, idempotent assignment notifications, a verified
+20-problem coding bank with strict hidden-test protection, direct employer onboarding with
+OTP verification, and public career opportunity discovery for both INDIVIDUAL_USER and
+STUDENT accounts.
+
+However, 7 confirmed defects — including 5 critical bugs — currently break live
+demonstrations and violate tenant isolation:
+1. Accepting an institution invitation in ProfilePage crashes with:
+   Invalid ID format: [object Object]
+2. 20 of 35 /recruiter/* endpoints still use requireRecruiterAccess instead of
+   requireRecruitmentAccess, causing 403 Forbidden: active recruiter organization
+   membership required for PLATFORM_SUPER_ADMIN, permissioned PLATFORM_ADMIN, and
+   PLACEMENT_HEAD across Talent Search, Saved Candidates, Pipeline, AI Search, Organization,
+   and Settings.
+3. Publishing a SELECTED_INSTITUTIONS or INVITATION_ONLY job opportunity leaks notifications
+   across all institutions and individual users on the platform
+   (server/src/modules/recruitment/services/opportunityService.js:949-988).
+4. Clicking "Institution Portal" on the Dashboard (client/src/pages/DashboardPage.jsx:265)
+   navigates to a non-existent /institution route (instead of /institution-admin), kicking
+   users back to /.
+5. Changing legacy "tpo" role normalization to PLACEMENT_HEAD broke tenant document read
+   access for legacy "tpo" moderators (server/tests/rbac.test.js fails 2 of 11 tests).
+6. Profile Picture Upload/Editor (Stage 6) and Intelligent Multi-Scope Targeted Notifications
+   (Stage 7) are not implemented.
+7. Community and Hackathons remain static "Coming soon" stubs with zero backend
+   implementation, and Examinations lack any frontend Exam Builder / Question Bank UI.
+
+
+================================================================================
+2. CRITICAL BUGS
+================================================================================
+
+--------------------------------------------------------------------------------
+BUG-001: Institution Invitation Acceptance Fails With "Invalid ID format: [object Object]"
+--------------------------------------------------------------------------------
+- Issue ID          : BUG-001
+- Module            : Identity & Institution Memberships
+- Feature           : Accepting a pending institution invitation from Profile & Settings
+- Expected Behavior : Clicking Accept Invitation extracts the string MongoDB ObjectId of
+                      the institution and calls POST /api/v1/institutions/<institutionId>/
+                      memberships/accept, transitioning membership from INVITED to ACTIVE.
+- Actual Behavior   : Frontend passes the populated institutionId object ({ _id, name,
+                      slug, institutionType, status }) into the URL template literal, sending
+                      POST /api/institutions/[object Object]/memberships/accept. Backend
+                      lacks validateObjectId('institutionId') on that route, passes
+                      "[object Object]" into Mongoose findOne, throws a CastError, and
+                      returns HTTP 400.
+- Exact Error       : 400 Bad Request - "Invalid ID format: [object Object]"
+                      (formatted by global error handler in server/src/app.js:170-175).
+- Root Cause        : 1) server/src/modules/identity/services/membershipService.js:12-16
+                         populates institutionId into an object:
+                         .populate('institutionId', 'name slug institutionType status')
+                      2) client/src/pages/ProfilePage.jsx:456 evaluates:
+                         const instId = m.institutionId || m.institution?._id ||
+                                        m.institution?.id || m._id;
+                         Because m.institutionId is a populated object (truthy), instId
+                         becomes the object itself instead of m.institutionId._id.
+                      3) client/src/pages/ProfilePage.jsx:477 calls
+                         handleAcceptInvitation(instId) -> client/src/services/api.js:504-505
+                         POST /institutions/${institutionId}/memberships/accept.
+                      4) server/src/modules/identity/routes/institutionRoutes.js:53-57 omits
+                         validateObjectId('institutionId') middleware.
+                      Note on Organization Application Approval: AdminOrgApplicationsPage.jsx
+                      passes app._id (string) and server/src/modules/rbac/routes/adminRoutes.js:288
+                      validates validateObjectId('applicationId'), so that route does not
+                      produce [object Object], though AdminOrgApplicationsPage has confirmed
+                      DTO mismatches (see BUG-006).
+- Affected Roles    : All users invited to an institution (STUDENT, INSTITUTION_TEACHER,
+                      INSTITUTION_MODERATOR, INSTITUTION_ADMIN, PLACEMENT_HEAD, INDIVIDUAL_USER).
+- Affected Files    : - client/src/pages/ProfilePage.jsx (lines 456-479)
+                      - server/src/modules/identity/services/membershipService.js (lines 12-16)
+                      - server/src/modules/identity/routes/institutionRoutes.js (lines 33-66)
+- Severity          : CRITICAL
+
+--------------------------------------------------------------------------------
+BUG-002: Recruiter Portal Returns 403 "active recruiter organization membership required"
+--------------------------------------------------------------------------------
+- Issue ID          : BUG-002
+- Module            : Recruitment & Placement Portal
+- Feature           : Recruiter Portal sub-pages (Find Talent, Saved Candidates, Talent
+                      Pipeline, AI Talent Search, Organization, Settings, Activity,
+                      Invitations, Members)
+- Expected Behavior : - PLATFORM_SUPER_ADMIN: Global administrative access across recruiter
+                        views (or org-selector scoped where org context is needed).
+                      - PLATFORM_ADMIN (with assigned recruitment permissions): Scoped access
+                        based on granted permissions.
+                      - PLACEMENT_HEAD: Institution-scoped recruitment access without requiring
+                        a RecruiterMembership record; employer-only pages (Organization, Team,
+                        Verification, Settings) should not be exposed or should gracefully
+                        indicate employer-org scope.
+                      - EMPLOYER_ADMIN / EMPLOYER_RECRUITER / EMPLOYER_VIEWER: Scoped strictly
+                        to their active verified employer organization.
+- Actual Behavior   : While /recruiter/overview, /recruiter/analytics, /recruiter/opportunities/*,
+                      and /recruiter/applications/* were migrated to requireRecruitmentAccess,
+                      20 other /recruiter/* endpoints still enforce requireRecruiterAccess with
+                      allowPlatformAdmin defaulting to false and zero PLACEMENT_HEAD support.
+                      Meanwhile, client/src/layouts/RecruiterLayout.jsx:108-117 renders all
+                      9 sidebar items unconditionally for PLATFORM_SUPER_ADMIN, and
+                      client/src/App.jsx:339-350 lacks per-route permission guards on child
+                      routes. Clicking any of those pages immediately fails with HTTP 403.
+- Exact Error       : 403 Forbidden - "Forbidden: active recruiter organization membership required"
+                      (thrown at server/src/middleware/rbacMiddleware.js:531-533).
+- Root Cause        : server/src/modules/recruitment/routes/recruitmentRoutes.js:296-553 mounts
+                      requireRecruiterAccess(...) (allowPlatformAdmin: false) on:
+                      - GET/PATCH /recruiter/organization (lines 296-313)
+                      - GET/POST /recruiter/verification (lines 315-332)
+                      - GET/POST/PATCH/DELETE /recruiter/members and /recruiter/invitations/team
+                        (lines 334-415)
+                      - GET /recruiter/candidates, GET /recruiter/candidates/:candidateId,
+                        POST /recruiter/candidates/:candidateId/contact-requests (lines 421-453)
+                      - GET/POST/DELETE /recruiter/shortlists (lines 459-482)
+                      - GET/POST /recruiter/invitations (lines 484-500)
+                      - GET/POST/PATCH /recruiter/pipeline and /:entryId/notes (lines 502-533)
+                      - GET /recruiter/activity (lines 535-542)
+                      - POST /recruiter/ai/search (lines 544-553)
+                      Additionally, RecruiterOrganizationPage.jsx:47-53,
+                      RecruiterSettingsPage.jsx:26, and RecruiterTalentSearchPage.jsx:55 fire
+                      those endpoints unconditionally on mount even when activeRecruiterOrgId
+                      is null.
+- Affected Roles    : PLATFORM_SUPER_ADMIN, PLATFORM_ADMIN (with recruitment permissions),
+                      PLACEMENT_HEAD, INSTITUTION_ADMIN (with explicit recruitment.access).
+- Affected Files    : - server/src/modules/recruitment/routes/recruitmentRoutes.js (lines 296-553)
+                      - server/src/middleware/rbacMiddleware.js (lines 463-596)
+                      - client/src/layouts/RecruiterLayout.jsx (lines 35-45, 108-117)
+                      - client/src/pages/recruitment/RecruiterOrganizationPage.jsx (lines 47-88)
+                      - client/src/pages/recruitment/RecruiterSettingsPage.jsx (lines 22-39)
+                      - client/src/pages/recruitment/RecruiterTalentSearchPage.jsx (lines 51-70)
+                      - client/src/App.jsx (lines 339-351)
+- Severity          : CRITICAL
+
+--------------------------------------------------------------------------------
+BUG-003: Cross-Tenant Notification Leakage on Private Opportunity Publish
+--------------------------------------------------------------------------------
+- Issue ID          : BUG-003
+- Module            : Recruitment & Notifications (Tenant Isolation Violation)
+- Feature           : Automatic candidate notifications when an opportunity is published
+- Expected Behavior : - PUBLIC: Notify only active opted-in eligible candidates.
+                      - SELECTED_INSTITUTIONS: Notify only active students belonging to
+                        opp.eligibleOrganizations (or opp.ownerInstitutionId).
+                      - INVITATION_ONLY: Notify only users in opp.invitedCandidateIds.
+                      - Never notify suspended, inactive, or deleted accounts.
+- Actual Behavior   : notifyMatchingOptedInStudents queries CandidateVisibility globally across
+                      the entire platform without filtering by opp.visibility,
+                      opp.eligibleOrganizations, opp.invitedCandidateIds, or User.status = ACTIVE.
+                      Publishing an institution-restricted or invite-only job sends notifications
+                      containing the job title and company name to unrelated students in other
+                      institutions and individual users.
+- Exact Error       : Silent tenant-isolation breach (no HTTP error thrown; unauthorized
+                      notifications inserted into MongoDB).
+- Root Cause        : server/src/modules/recruitment/services/opportunityService.js:949-988
+                      queries CandidateVisibility.find({ opportunityNotificationsEnabled: true,
+                      discoverability: { $in: ['RECRUITER_DISCOVERABLE', 'INSTITUTION_ONLY'] }, ... })
+                      with zero visibility, institution, invite, or user-status filtering.
+- Affected Roles    : All STUDENT and INDIVIDUAL_USER accounts (leak recipients);
+                      PLACEMENT_HEAD and EMPLOYER_* organizations (private posting titles leaked).
+- Affected Files    : - server/src/modules/recruitment/services/opportunityService.js (lines 949-988)
+- Severity          : CRITICAL (Security / Tenant Isolation)
+
+--------------------------------------------------------------------------------
+BUG-004: Broken "Institution Portal" Banner Link on Dashboard Points to /institution
+--------------------------------------------------------------------------------
+- Issue ID          : BUG-004
+- Module            : Navigation & Institution Administration
+- Feature           : Quick-access banner on /dashboard for Institution Admins & Moderators
+- Expected Behavior : Clicking Institution Portal opens /institution-admin for INSTITUTION_ADMIN
+                      (and /admin/documents for INSTITUTION_MODERATOR).
+- Actual Behavior   : client/src/pages/DashboardPage.jsx:264-269 links to /institution, which
+                      does not exist in client/src/App.jsx:315-323 (actual route:
+                      /institution-admin). React Router hits the fallback wildcard route
+                      (App.jsx:354) and kicks the user back to the public landing page /.
+                      Additionally, showing it to INSTITUTION_MODERATOR hits /forbidden on
+                      /institution-admin because App.jsx:311 restricts /institution-admin to
+                      PLATFORM_ADMIN_ROLES and INSTITUTION_ADMIN.
+- Exact Error       : Silent redirect to / (or /forbidden for moderators).
+- Root Cause        : Route path typo /institution vs /institution-admin and role-check mismatch
+                      (isInstAdminOrMod) in client/src/pages/DashboardPage.jsx:264-269.
+- Affected Roles    : INSTITUTION_ADMIN, INSTITUTION_MODERATOR.
+- Affected Files    : - client/src/pages/DashboardPage.jsx (lines 230-272)
+                      - client/src/App.jsx (lines 307-324)
+- Severity          : HIGH / CRITICAL UX BLOCKER
+
+--------------------------------------------------------------------------------
+BUG-005: Regression in Legacy "tpo" Role Normalization Breaks Tenant Document Access
+--------------------------------------------------------------------------------
+- Issue ID          : BUG-005
+- Module            : Centralized RBAC & Multi-Tenant Document Verification
+- Feature           : Legacy UserTenant role "tpo" normalization & GET /api/tenant-documents/:id
+- Expected Behavior : Legacy "tpo" role mapping remains consistent with document-review
+                      authorization (or PLACEMENT_HEAD / INSTITUTION_MODERATOR permissions are
+                      aligned across tenantDocumentService and rbac.test.js).
+- Actual Behavior   : Adding PLACEMENT_HEAD remapped normalizeInstitutionRole('tpo') from
+                      'INSTITUTION_MODERATOR' to 'PLACEMENT_HEAD'. Because tenantDocumentRoutes
+                      and tenantDocumentService only authorize INSTITUTION_MODERATOR and
+                      INSTITUTION_ADMIN, legacy "tpo" reviewers now receive 403 Forbidden when
+                      reading tenant documents. Confirmed live by running server/tests/rbac.test.js
+                      (2 failures out of 11 tests).
+- Exact Error       : - AssertionError: 'PLACEMENT_HEAD' !== 'INSTITUTION_MODERATOR'
+                        at server/tests/rbac.test.js:237
+                      - AssertionError: 403 !== 200 at server/tests/rbac.test.js:450
+- Root Cause        : Role-alias reassignment in server/src/modules/rbac/roles.js without
+                      updating tenant-document authorization policies or separating "tpo" vs
+                      "placement_head".
+- Affected Roles    : Legacy tpo / PLACEMENT_HEAD / INSTITUTION_MODERATOR users.
+- Affected Files    : - server/src/modules/rbac/roles.js
+                      - server/src/services/tenantDocumentService.js
+                      - server/tests/rbac.test.js (lines 237, 450)
+- Severity          : HIGH
+
+--------------------------------------------------------------------------------
+BUG-006: Institution Application Approval & Creation DTO Mismatches + Category Risk
+--------------------------------------------------------------------------------
+- Issue ID          : BUG-006
+- Module            : Platform Admin - Organization Applications & Institution Creation
+- Feature           : Inspecting and approving institution onboarding applications; creating
+                      institutions with an initial admin
+- Expected Behavior : - Application inspection displays contactNumber.
+                      - Approval/creation feedback reflects actual backend response fields
+                        (provisionedAdmin.setupInviteSent, provisionedAdmin.isNewUser,
+                        alreadyProvisioned).
+                      - POST /api/v1/admin/organization-applications/:id/approve rejects
+                        applicationCategory === 'EMPLOYER' applications so employer applications
+                        cannot be provisioned as academic Institution records.
+- Actual Behavior   : 1) client/src/pages/admin/AdminOrgApplicationsPage.jsx:297 reads
+                         selectedApp.contactPhone, whereas OrganizationApplication schema
+                         stores contactNumber (always blank in inspection modal).
+                      2) AdminOrgApplicationsPage.jsx:209 reads res.data?.adminProvisioning?.
+                         setupToken and AdminInstitutionsPage.jsx:93 reads res.data?.
+                         initialAdminSetup?.setupToken, whereas adminInstitutionService.js
+                         (lines 217-221, 1218-1223) returns provisionedAdmin: { user,
+                         membership, isNewUser, setupInviteSent } and never exposes setupToken.
+                      3) adminInstitutionService.js:1131-1158 does not guard against
+                         app.applicationCategory === 'EMPLOYER' on approveOrganizationApplication.
+- Exact Error       : Blank contact phone field in modal; dead setupToken branch in UI; potential
+                      wrong-tenant provisioning on direct API call.
+- Affected Roles    : PLATFORM_SUPER_ADMIN, PLATFORM_ADMIN.
+- Affected Files    : - client/src/pages/admin/AdminOrgApplicationsPage.jsx (lines 209-297)
+                      - client/src/pages/admin/AdminInstitutionsPage.jsx (line 93)
+                      - server/src/modules/rbac/services/adminInstitutionService.js (lines 1131-1224)
+- Severity          : HIGH
+
+--------------------------------------------------------------------------------
+BUG-007: Missing URL Protocol Validation on User Self-Service avatarUrl Update
+--------------------------------------------------------------------------------
+- Issue ID          : BUG-007
+- Module            : Identity & Security
+- Feature           : PATCH /api/v1/users/me profile update
+- Expected Behavior : Reject non-http/https URLs (and remove external avatarUrl user input once
+                      Stage 6 Profile Picture Editor is implemented).
+- Actual Behavior   : server/src/modules/identity/services/userService.js:65-67 stores
+                      updates.avatarUrl.trim() directly without calling safeHttpUrl() (already
+                      defined on lines 16-26 of the same file) and without a maxlength
+                      constraint in server/src/modules/identity/models/User.js:81-85. By
+                      contrast, adminUserService.js:294 enforces /^https?:\/\//i.
+- Exact Error       : Accepts arbitrary strings (e.g., javascript:..., data:..., or oversized
+                      strings) into User.avatarUrl.
+- Affected Roles    : All authenticated users.
+- Affected Files    : - server/src/modules/identity/services/userService.js (lines 65-67)
+                      - server/src/modules/identity/models/User.js (lines 81-85)
+- Severity          : HIGH (Security / Validation)
+
+
+================================================================================
+3. PREVIOUS AUDIT FINDINGS - VERIFICATION RESULTS
+================================================================================
+
+A. Duplicate Layouts and Navigation
+   Status : PARTIALLY FIXED
+   Evidence:
+   - Fixed: App.jsx cleanly separates PublicLayout, AuthLayout, FocusLayout, AppLayout,
+     standalone AdminLayout (mode="platform" and mode="institution"), and standalone
+     RecruiterLayout. Platform Admin nav is consolidated to 8 items in 4 groups with hub
+     tabs; Institution Portal is consolidated to 5 items; /community and /hackathons are
+     removed from Sidebar.jsx.
+   - Still present:
+     1) DashboardPage.jsx:265 links to broken /institution route.
+     2) /community, /hackathons, /admin/community, /admin/hackathons remain mounted as
+        Coming Soon routes in App.jsx:149-150, 269-270.
+     3) RecruiterLayout.jsx:109 exposes all 9 recruiter tabs to PLATFORM_SUPER_ADMIN even
+        for employer-only pages that return 403.
+     4) TopNavbar.jsx and AdminLayout.jsx duplicate getMyMemberships() fetching to resolve
+        institution names.
+
+B. Inconsistent Styling and CSS
+   Status : PARTIALLY FIXED
+   Evidence:
+   - Fixed: Centralized ThemeContext.jsx applies data-theme, .dark, and colorScheme
+     consistently across all shells; tokens.css defines shared CSS variables.
+   - Still present: 12 separate CSS files totaling ~322 KB (App.css is 105,296 bytes,
+     designSystem.css is 48,043 bytes, admin.css is 13,075 bytes, landing CSS trio is
+     110,720 bytes). Dual styling systems coexist (card/btn/form-input vs
+     adm-card/adm-btn/adm-input vs rec-* mixed inside RecruiterOverviewPage and
+     RecruiterLayout).
+
+C. Profile and Settings Simplification
+   Status : PARTIALLY FIXED
+   Evidence:
+   - Fixed: ProfilePage.jsx is already refactored into a clean 4-tab layout
+     (Profile Information, Coding Profiles, Account Preferences, Security & Sessions).
+   - Still present: Tab 1 still exposes the plain "Avatar URL (optional)" input
+     (ProfilePage.jsx:389-402), and its Institution Memberships card triggers BUG-001
+     ([object Object] on invitation accept).
+
+D. CourseBuilder Data Integrity
+   Status : FIXED
+   Evidence:
+   - Verified safe: CourseModule and Lesson live in separate MongoDB collections (not
+     embedded inside Course). server/src/modules/learning/services/courseService.js:236-258
+     (updateCourse) mutates only an explicit whitelist (title, description, category, level,
+     status, tags, thumbnail) and saves. client/src/pages/learning/CourseBuilderPage.jsx:
+     135-185 preserves modules in local React state after save.
+   - Minor gap: scope is sent by frontend on edit but silently ignored by backend
+     allowedFields (safe for tenancy, slightly confusing in UI).
+
+E. Assignment Grading and Submissions
+   Status : FIXED
+   Evidence:
+   - Verified fixed: server/src/modules/learning/services/assignmentService.js:1432-1446
+     (listSubmissions) returns complete content and fileUrl.
+   - client/src/pages/learning/AssignmentDetailPage.jsx:590-759 shows an 80-char table
+     preview plus a full Review & Grade Modal rendering complete selectedSubmission.content
+     (whiteSpace: pre-wrap, scrollable), validated clickable fileUrl, score, feedback,
+     and advisory AI draft.
+   - Missing enhancement: gradeSubmission does not yet emit an ASSIGNMENT_GRADED notification.
+
+F. RBAC Inconsistencies
+   Status : STILL PRESENT
+   Evidence:
+   - RecruiterLayout & App.jsx vs 20 requireRecruiterAccess backend routes (BUG-002).
+   - DashboardPage.jsx:264 shows Institution Portal link to INSTITUTION_MODERATOR who is
+     blocked by /institution-admin (BUG-004).
+   - Legacy "tpo" normalization regression breaks tenant-document access (BUG-005).
+   - AdminOrgApplicationsPage hub tab gated by INSTITUTIONS_REVIEW_APPLICATIONS while
+     App.jsx:280 gates route by PLATFORM_ADMIN_ROLES.
+
+G. Technical Data Exposure
+   Status : FIXED (FOR LEARNER UI)
+   Evidence:
+   - Verified via static scan and client/tests/uxPhase1Phase2.test.mjs: ProblemWorkspacePage.jsx
+     and CodingProgressPage.jsx expose zero technical execution-quota or provider details
+     to learners; AdminLayout.jsx:326 replaces ObjectId breadcrumb segments with "Details";
+     no raw ._id values are printed in learner-facing JSX. Administrative IDs remain properly
+     confined to Super Admin AdminGlobalDataPage.
+
+H. API Integration Problems & Legacy Files
+   Status : PARTIALLY FIXED
+   Evidence:
+   - Fixed: AdminCodingQuotaPage DTO bindings fixed; forgot/reset-password wired; ExamPlayer,
+     CodingProgress, and CoursePlayer fixes verified by uxPhase1Phase2.test.mjs.
+   - Still present: BUG-001 (ProfilePage.jsx:456), BUG-006 (AdminOrgApplicationsPage &
+     AdminInstitutionsPage mismatches), 7 unused legacy client files (listed in Section 16)
+     plus dead AdminCareerPage export, and static Coming Soon stubs for Community/Hackathons.
+
+
+================================================================================
+4. INSTITUTION MANAGEMENT REPORT
+================================================================================
+
+Working (Verified):
+- Public Institution Application Submission: POST /api/v1/institutions/applications validates
+  fields, derives domain, blocks duplicate pending/approved email or non-consumer domain
+  applications (409), stores isolated PENDING OrganizationApplication (never auto-creates
+  an Institution), and writes an audit log.
+- Public Verified Directory: GET /api/v1/institutions/directory/public returns only ACTIVE
+  and VERIFIED institutions.
+- Application Listing, Review & Rejection: GET /api/v1/admin/organization-applications,
+  PATCH /:id/review (PENDING/UNDER_REVIEW/SUSPENDED + internalNotes), POST /:id/reject
+  (mandatory reason >= 3 chars) work with audit logging.
+- Idempotent Approval & Provisioning: POST /api/v1/admin/organization-applications/:id/approve
+  creates Institution (VERIFIED), provisions INSTITUTION_ADMIN (User + ACTIVE
+  InstitutionMembership), creates a 72h ACCOUNT_SETUP token, invalidates auth cache, and
+  prevents duplicate tenant creation on retry (verified in platformAdminGovernance.test.js).
+- Institution Administration (Scoped Portal & Platform Admin): Profile editing, approval,
+  suspension, activation, soft/hard deletion (Super Admin only), member management, tenant
+  document verification, custom fields, and audit logs are wired in AdminInstitutionDetailPage.
+
+Broken / Incomplete / Missing:
+1. BROKEN (BUG-001): Users cannot accept institution invitations from ProfilePage.jsx.
+2. BROKEN (BUG-004): Dashboard banner "Institution Portal" links to nonexistent /institution.
+3. BROKEN (BUG-006): AdminOrgApplicationsPage reads selectedApp.contactPhone instead of
+   contactNumber; expects nonexistent setupToken response fields; approveOrganizationApplication
+   lacks an explicit guard rejecting applicationCategory === 'EMPLOYER'.
+4. MISSING: Email verification OTP on institution application submission (present for
+   employer onboarding, absent for institution onboarding).
+5. MISSING: "Request Additional Information" status/workflow (OrganizationApplication status
+   enum only has PENDING, UNDER_REVIEW, APPROVED, REJECTED, SUSPENDED; no NEEDS_INFO or
+   resubmission flow).
+6. MISSING: Institution Department model/management (departments exist only as free-text
+   strings on opportunities/profiles) and institution announcement/notification composer.
+7. MISSING: In-app notification and email dispatch when membershipService.inviteMember
+   creates an INVITED membership.
+
+
+================================================================================
+5. EMPLOYER ORGANIZATION REPORT
+================================================================================
+
+Working (Verified - 6/6 Tests Passing in employerOrganizationArchitecture.test.js):
+- Direct Employers Only Enforcement: POST /api/v1/recruitment/employer/applications requires
+  directEmployerConfirmation and excludes recruitment agency / third-party staffing flows.
+- Company Email OTP Verification: send-otp and verify-otp enforce email verification and
+  duplicate prevention before application submission; never auto-approves.
+- Admin Review & Approval: AdminRecruitmentPage + adminRecruitmentService support listing,
+  idempotent approval (creating RecruiterOrganization + EMPLOYER_ADMIN membership), rejection,
+  verification, suspension, and reactivation.
+- Team Invitations & Role Hierarchy: EMPLOYER_ADMIN can invite EMPLOYER_RECRUITER and
+  EMPLOYER_VIEWER with granular assignedPermissions; accepting invitations links existing
+  User accounts without creating duplicate users.
+- Suspension & Cross-Org Isolation: Suspended employer orgs are blocked across routes;
+  EMPLOYER_VIEWER is strictly read-only; cross-organization access is denied.
+- Organization Switching: RecruiterLayout.jsx:237-250 renders an organization switcher
+  dropdown when recruiterScopes.length > 1 and updates activeRecruiterOrgId (X-Recruiter-Org-Id).
+
+Broken / Incomplete / Missing:
+1. BROKEN (BUG-002): Employer organization management routes (/recruiter/organization,
+   /recruiter/verification, /recruiter/members, /recruiter/invitations/team) reject
+   PLATFORM_SUPER_ADMIN and permissioned PLATFORM_ADMIN with 403 even though RecruiterLayout
+   shows those tabs to Super Admin.
+2. PARTIAL: RecruiterOrganizationPage.jsx:40 relies on a devInviteToken fallback when SMTP is
+   unconfigured; live email delivery of team invitations is unverified without SMTP credentials.
+3. PARTIAL: RecruiterOrganizationPage.jsx:61 uses a raw logoUrl text field rather than image
+   upload.
+
+
+================================================================================
+6. RECRUITER PORTAL REPORT
+================================================================================
+
+Working (Verified):
+- Overview & Analytics: GET /api/v1/recruitment/recruiter/overview and /analytics use
+  requireRecruitmentAccess and render live metrics, applications, pipeline counts, and
+  team activity (RecruiterOverviewPage.jsx).
+- Full Opportunity Lifecycle: Create draft, edit, publish, unpublish (DRAFT), close, archive,
+  assign recruiters, set eligibility (CGPA, graduation years, courses, departments, skills,
+  visibility PUBLIC/SELECTED_INSTITUTIONS/INVITATION_ONLY), and auto-expire past deadline.
+- Applicant Management: List applicants, filter, update status (APPLIED, UNDER_REVIEW,
+  ASSESSMENT, SHORTLISTED, INTERVIEW_SCHEDULED, SELECTED, REJECTED), add privateNotes, view
+  status history, and download candidate resumes via GET /api/v1/recruitment/resumes/:resumeId.
+- Consent-Enforced Candidate Discovery (for active verified employer members): Search
+  candidates, view consented Career Passport snapshots, shortlist, manage pipeline, and AI
+  Talent Search.
+
+Broken / Incomplete / Missing:
+1. CRITICAL (BUG-002): 20 endpoints in recruitmentRoutes.js:296-553 still enforce
+   requireRecruiterAccess, returning 403 to PLATFORM_SUPER_ADMIN, permissioned PLATFORM_ADMIN,
+   and PLACEMENT_HEAD.
+2. CRITICAL (BUG-003): Publishing an opportunity triggers notifyMatchingOptedInStudents
+   globally without respecting SELECTED_INSTITUTIONS or INVITATION_ONLY visibility.
+3. PARTIAL: Interview Scheduling — INTERVIEW_SCHEDULED status and notes exist, but there is
+   no structured scheduling UI/schema (date/time slot, meeting link, interviewer, reschedule).
+4. PARTIAL: Assessment Stages — ASSESSMENT status exists, but there is no link/integration
+   from an application to a SpaceOne Exam or Coding Challenge.
+5. PARTIAL: App.jsx:339-350 guards only the parent /recruiter route, lacking per-route guards
+   on employer-only child routes (/recruiter/organization, /recruiter/settings, etc.).
+
+
+================================================================================
+7. PLACEMENT HEAD REPORT
+================================================================================
+
+Working (Verified - recruitmentAccessAndOpportunities.test.js Passing):
+- Canonical RBAC Registration: PLACEMENT_HEAD exists in the centralized role registry with
+  13 recruitment permissions, without inheriting INSTITUTION_ADMIN rank or platform admin access.
+- Scoped Opportunity & Application Management: requireRecruitmentAccess resolves active
+  PLACEMENT_HEAD institution memberships from MongoDB (mode: INSTITUTION_SCOPED), enforces
+  authorizedInstitutionIds, prevents expanding eligibleOrganizations to unauthorized
+  institutions (opportunityService.js:910-919), and authorizes viewing applicants and
+  downloading resumes of students in their institution (resumeService.js:167-188).
+- Portal Isolation: Blocked from /admin/* platform admin routes and external institutions.
+
+Broken / Incomplete / Missing:
+1. CRITICAL (BUG-002): Clicking Find Talent, Saved Candidates, Talent Pipeline, AI Talent
+   Search, Organization, or Settings returns 403 Forbidden: active recruiter organization
+   membership required. RecruiterOverviewPage.jsx:67,105,192 also renders buttons to those
+   403 routes without checking membership type.
+2. BROKEN (BUG-005): Legacy "tpo" normalization collision broke tenant-document read access
+   (rbac.test.js:450).
+3. MISSING: Dedicated Placement Head Analytics & Campus Student Directory (e.g., % placed,
+   department placement status, company offers, unplaced student list); Find Talent currently
+   requires RecruiterMembership.
+4. MISSING: AdminMembershipsPage.jsx:63-68 role filter dropdown omits PLACEMENT_HEAD.
+
+
+================================================================================
+8. SUPER ADMIN AND PLATFORM ADMIN REPORT
+================================================================================
+
+Working (Verified):
+- Governance & Role Hierarchy: PLATFORM_SUPER_ADMIN has wildcard access; PLATFORM_ADMIN is
+  restricted by ROLE_DEFAULT or CUSTOM_ONLY granular permissions (verified in
+  platformAdminGovernance.test.js); last active PLATFORM_SUPER_ADMIN is protected from
+  suspension, demotion, or deletion.
+- Admin Center Modules: Overview, Users + detail/suspend/activate/revoke/role, Roles &
+  Permissions, Institutions + Applications + Memberships + Documents, Recruitment oversight,
+  Learning/Assessments/Coding/Quota, Security events, Sessions, Append-only Audit Logs,
+  Global Data inspector (Super Admin only, strips secrets & hidden tests), Integrations
+  health, AI Usage monitoring, and Platform Settings.
+- Immediate Token Invalidation: Role downgrades, user suspension, and membership suspension
+  increment tokenVersion and immediately reject stale JWTs (rbac.test.js test #9).
+
+Broken / Incomplete / Missing:
+1. CRITICAL (BUG-002): PLATFORM_SUPER_ADMIN and permissioned PLATFORM_ADMIN receive 403 across
+   20 /recruiter/* endpoints when visiting For Recruiters sub-pages.
+2. HIGH (BUG-006): AdminOrgApplicationsPage phone mismatch (contactPhone vs contactNumber),
+   dead setupToken checks, and missing applicationCategory !== 'EMPLOYER' approval guard.
+3. PARTIAL: AdminSettingsPage / adminSettingsService.js:214-311 reports Cloudinary status
+   from env vars even though Cloudinary image upload is not implemented yet.
+4. STUB PAGES: AdminCommunityPage and AdminHackathonsPage (AdminModulesPages.jsx:942-972)
+   render AdminComingSoon, and AdminCareerPage (lines 974-985) is unmounted dead code.
+
+
+================================================================================
+9. CAREER OPPORTUNITIES REPORT
+================================================================================
+
+Working (Verified - 3/3 Suites Passing in publicCareerOpportunities.test.js):
+- Universal Public Access: Both INDIVIDUAL_USER (zero institution memberships, no college
+  email required) and STUDENT can browse, search, and filter PUBLIC opportunities at
+  /careers/opportunities, inspect company profiles & eligibility criteria, upload/select a
+  resume, apply, track applications (/careers/applications), and withdraw.
+- Visibility Isolation:
+  - PUBLIC: Visible to eligible registered SpaceOne users; separates visibility from
+    optional eligibility criteria.
+  - SELECTED_INSTITUTIONS: Visible only to active students from the selected institutions;
+    hidden from INDIVIDUAL_USER and other institutions (403 on direct apply).
+  - INVITATION_ONLY: Accessible only to invited candidates.
+- Application Integrity: Duplicate applications (including after withdrawal) return 409;
+  expired/unpublished opportunities are rejected; privateNotes are stripped from candidate
+  listMyApplications; resume downloads are strictly access-controlled.
+- Clean Experience Separation: For Recruiters is hidden and backend-blocked for
+  INDIVIDUAL_USER and STUDENT; Campus Placement sidebar entry is shown only to STUDENT.
+
+Broken / Incomplete / Missing:
+1. CRITICAL (BUG-003): Opportunity publish notifications ignore SELECTED_INSTITUTIONS and
+   INVITATION_ONLY visibility, leaking private opportunity notifications across tenants.
+2. MINOR: Resumes are stored on local server disk (server/uploads/resumes/<userId>/) via
+   base64 JSON payloads (6mb limit on /api/v1/recruitment/resumes/upload only; missing on
+   /api/recruitment/resumes/upload alias in app.js:80). Local disk storage is ephemeral on
+   stateless deployments, and replacing a resume does not delete the prior file on disk.
+
+
+================================================================================
+10. PROFILE PICTURE AND UPLOAD SYSTEM REPORT
+================================================================================
+
+Current State Audit (Stage 6):
+- Status: NOT IMPLEMENTED.
+- Frontend: client/src/pages/ProfilePage.jsx:389-402 still renders a plain URL text input:
+  <input id="prof-avatar" type="url" placeholder="https://example.com/avatar.png" />
+  labeled "Avatar URL (optional)". There is NO device file upload, image preview, crop,
+  rotate left/right, zoom/resize, reposition, framing control, reset, replace, or remove flow.
+- Inconsistent Avatar Rendering:
+  - TopNavbar.jsx:217-241 renders user.avatarUrl (with fallback initial).
+  - ProfilePage.jsx and CareerPassportPage.jsx render user.avatarUrl.
+  - client/src/components/Sidebar.jsx:324 does NOT render user.avatarUrl (hardcodes initial).
+- Backend & Storage Infrastructure:
+  - server/package.json has ZERO upload/image dependencies (no multer, cloudinary, or sharp).
+  - adminSettingsService.js:214-217 checks CLOUDINARY_CLOUD_NAME/API_KEY/API_SECRET only for
+    diagnostics; Cloudinary SDK is never imported or called anywhere.
+  - resumeService.js uses base64 JSON + magic-byte validation + local disk storage;
+    tenantDocumentModel stores plain string fileReference URLs without binary upload.
+  - userService.js:65-67 saves unvalidated avatarUrl strings (BUG-007), and User.js lacks
+    avatarPublicId / storage metadata for orphan cleanup.
+
+Required Architecture (When Authorized):
+- Add POST /api/v1/users/me/avatar and DELETE /api/v1/users/me/avatar with MIME + magic-byte
+  validation, strict size cap, server-side resize/re-encode (stripping EXIF/payloads),
+  Cloudinary storage (with safe local-disk fallback when unconfigured), atomic replacement
+  preserving old image on failure, and deletion of orphaned prior assets via avatarPublicId.
+- Remove Avatar URL input completely from ProfilePage.jsx; implement interactive editor
+  modal (upload, preview, crop, zoom, pan, rotate left/right, framing, reset, save, replace,
+  remove); update AuthContext and Sidebar.jsx so avatar renders uniformly everywhere.
+
+
+================================================================================
+11. NOTIFICATION SYSTEM REPORT
+================================================================================
+
+Current Architecture Inspected:
+- Model: server/src/modules/notifications/models/Notification.js supports recipientId,
+  senderId, institutionId, type (19 enums), title, message, resourceType, resourceId,
+  actionUrl, dedupeKey (unique partial index on recipientId + dedupeKey), metadata, isRead,
+  readAt.
+- Service & Routes: notificationService.js implements createBulkNotifications (idempotent
+  bulkWrite upsert), listUserNotifications, getUnreadCount, markNotificationAsRead
+  (recipientId-scoped), and markAllAsRead. Mounted at /api/v1/notifications.
+- Frontend: NotificationBell.jsx polls GET /api/v1/notifications?limit=15 every 60 seconds
+  (paused when tab hidden) and renders a dropdown popover.
+
+Working (Verified):
+- Ownership enforcement on read/mark-read (recipientId: userId).
+- Idempotent deduplication via (recipientId, dedupeKey) unique index.
+- Assignment publish / due-date / significant update / cancel / delete notifications strictly
+  target enrolled, institution-scoped, batch/student-filtered recipients (9/9 passing).
+- Recruitment application, invitation, contact request, and org verification triggers wired.
+
+Broken / Missing Against Stage 7 Specification:
+1. CRITICAL (BUG-003): RECRUITMENT_OPPORTUNITY_PUBLISHED ignores SELECTED_INSTITUTIONS and
+   INVITATION_ONLY visibility and User.status === 'ACTIVE', leaking private postings across
+   institutions and individual accounts.
+2. MISSING: Target Scope & Campaign Model — Notification schema lacks targetScope (PLATFORM,
+   INSTITUTION, DEPARTMENT, COURSE, BATCH, SELECTED_USERS, USER), category,
+   recipientCriteria, and deliveryStatus / channel failure tracking.
+3. MISSING: Announcement & Broadcast APIs / UI — No endpoints or UI exist for Platform Admins
+   or Institution Admins/Teachers to publish PLATFORM / INSTITUTION / DEPARTMENT / COURSE /
+   BATCH announcements. Enum values ANNOUNCEMENT, SYSTEM, EXAM_PUBLISHED, ASSIGNMENT_GRADED,
+   and HACKATHON_UPDATE exist in Notification.js but are never emitted.
+4. MISSING Triggers:
+   - assignmentService.gradeSubmission (lines 1451-1478) never emits ASSIGNMENT_GRADED.
+   - examService never emits EXAM_PUBLISHED or schedule-change notifications.
+   - courseService never emits course/lesson notifications.
+   - membershipService.inviteMember never emits an in-app notification on invite.
+5. MISSING Channels & Scale Controls:
+   - In-app only (MongoDB); no real-time WebSockets/SSE (60s polling), no email notification
+     channel integration, and no push notifications.
+   - createBulkNotifications sends a single unchunked bulkWrite in memory (needs batching of
+     500-1000 recipients for platform-wide broadcasts).
+6. MISSING Inbox Page: No full /notifications page with filtering, pagination, or management.
+
+
+================================================================================
+12. LEARNING, CODING, ASSIGNMENT AND EXAMINATION REPORTS
+================================================================================
+
+Learning & Courses:
+- Working: Course creation, metadata updates (updateCourse verified safe; never wipes
+  CourseModule or Lesson collections), module/lesson management, enrollment, LearningProgress
+  tracking, CoursePlayerPage, course reviews with rating aggregation, and tenant/draft
+  isolation (learning.test.js and rbac.test.js #7).
+- Gaps: CourseBuilderPage sends scope on edit which updateCourse ignores; no completion
+  certificates or new-course notifications.
+
+Assignments:
+- Working: Role-based assignment creation, audience targeting (ALL_ENROLLED, BATCH,
+  SPECIFIC_STUDENTS), idempotent notifications on lifecycle events, student submission, and
+  full-submission Review & Grade Modal (AssignmentDetailPage.jsx:590-759,
+  assignmentsNotifications.test.js 9/9 passing).
+- Gaps: gradeSubmission does not emit ASSIGNMENT_GRADED notification; fileUrl submissions
+  are link-based only (no direct binary upload).
+
+Examinations:
+- Working: Backend POST /api/v1/exams creation, safe question projection excluding
+  correctAnswer/explanation (examService.js:124-141), server-side timer & window enforcement
+  (startAttempt), draft saving with 30s grace period (saveDraftAnswers), auto-evaluation
+  (submitAttempt), and frontend ExamsListPage + ExamPlayerPage.
+- Broken / Missing:
+  - NO frontend Exam Builder UI or Question Bank management UI.
+  - NO PATCH /api/v1/exams/:examId endpoint in examRoutes.js:1-17 for editing/publishing
+    exams outside AdminAssessmentsPage status toggle.
+  - NO EXAM_PUBLISHED or schedule-change notifications.
+
+Coding Arena:
+- Working (Verified - codingProblemBank.test.js 7/7 Passing):
+  - CodeMirror 6 IDE (ProblemWorkspacePage.jsx) in FocusLayout supporting Python,
+    JavaScript, C++, C, Java, Go, Rust.
+  - Seeded 20-problem bank (10 Easy, 7 Medium, 3 Hard) with verified JS & Python reference
+    solutions passing all sample and hidden test cases.
+  - Strict hidden-test hiding (formatPublicProblemDTO) and conservative quota reservation /
+    refund accounting (codeExecutionService.js, quotaService.js).
+  - Submission persistence, CodingProgressPage history, SpaceOne coding activity heatmap, and
+    linked external coding profile URLs.
+- Unverified / Gaps:
+  - Live OnlineCompiler.io API execution could not be verified without live provider
+    credentials (offline tests mock provider HTTP responses).
+  - Judging capped at 8 test cases per problem (MAX_SUBMISSION_TESTS = 8).
+
+
+================================================================================
+13. COMMUNITY AND CAREER PASSPORT REPORTS
+================================================================================
+
+Community & Hackathons:
+- Status: NOT IMPLEMENTED (Static Placeholders Only).
+- Evidence: CommunityPage.jsx and HackathonsPage.jsx are 38-line "Coming soon" cards;
+  AdminModulesPages.jsx:942-972 renders AdminComingSoon for /admin/community and
+  /admin/hackathons; zero backend models, services, controllers, or routes exist; routes
+  remain mounted in App.jsx even though removed from Sidebar.jsx.
+
+Career Passport & Integrations:
+- Working:
+  - 6-tab CareerPassportPage.jsx (Overview, Connected Profiles, Professional Profile, Coding
+    Activity, AI Skill Intelligence, Roadmap).
+  - GitHub integration via official OAuth (read:user) and GraphQL
+    user.contributionsCollection.contributionCalendar heatmap with year selector & themes.
+  - Codeforces integration via official API (user.info, user.rating, user.status) with
+    optional SHA-512 apiSig signing, deduplicated solve counts, and daily submission heatmap.
+  - Unified SpaceOne internal coding activity heatmap + free-text external coding profile
+    links with strict URL validation (codingPlatforms.test.mjs passing).
+  - Privacy controls (CareerVisibilityPage.jsx): discoverability toggles, section-level
+    consent, per-organization revoke/restore, and access history log.
+- Unverified / Gaps:
+  - Live GitHub GraphQL/OAuth, LinkedIn OAuth, and Codeforces network sync are unverified
+    without live credentials in this audit.
+  - CareerPassportPage displays user.avatarUrl / initials and must stay synced with the
+    Stage 6 Profile Picture Editor.
+
+
+================================================================================
+14. RBAC AND SECURITY REPORT
+================================================================================
+
+Verified Strengths:
+- Centralized role & permission registries, rbacService, and rbacMiddleware.
+- Immediate JWT invalidation via tokenVersion on role downgrade or suspension (rbac.test.js #9).
+- Append-only AuditLog pre-hooks blocking mutation/deletion (platformAdminGovernance.test.js).
+- Tenant isolation across courses, assignments, exams, coding, custom fields, and
+  GET /api/memberships/:id.
+- Registration mass-assignment protection and secure magic-byte + access-checked resume
+  downloads.
+
+Confirmed Security, RBAC & Tenant Isolation Risks:
+1. CRITICAL (BUG-003): opportunityService.js:949-988 leaks SELECTED_INSTITUTIONS and
+   INVITATION_ONLY opportunity publish notifications across all tenants and inactive users.
+2. CRITICAL (BUG-002): 20 routes in recruitmentRoutes.js:296-553 use requireRecruiterAccess
+   instead of scoped requireRecruitmentAccess.
+3. HIGH (BUG-005): Legacy "tpo" alias remapped to PLACEMENT_HEAD breaks tenant-document read
+   access (rbac.test.js:237, 450).
+4. HIGH (BUG-007): userService.js:65-67 stores unvalidated avatarUrl strings without
+   safeHttpUrl() or maxlength bounds.
+5. MEDIUM: institutionRoutes.js lacks validateObjectId middleware on parameterized routes.
+6. MEDIUM: adminInstitutionService.approveOrganizationApplication lacks an explicit guard
+   blocking applicationCategory === 'EMPLOYER'.
+7. MEDIUM: App.jsx:339-350 lacks per-route permission guards on /recruiter/* child routes;
+   DashboardPage.jsx:264 shows Institution Portal link to INSTITUTION_MODERATOR.
+8. LOW: authService.js:24-25 OTP rate limiter (accountOtpSendLog, inFlightOtpSends) is
+   in-memory only and does not persist across restarts or multiple workers.
+
+
+================================================================================
+15. API AND DATABASE INTEGRITY REPORT
+================================================================================
+
+Confirmed Mismatches & Integrity Issues:
+1. BUG-001: GET /api/v1/users/me/memberships returns populated institutionId objects, which
+   ProfilePage.jsx:456 passes verbatim into POST /institutions/${institutionId}/memberships/accept.
+2. BUG-006: OrganizationApplication model uses contactNumber; AdminOrgApplicationsPage reads
+   selectedApp.contactPhone (always blank).
+3. BUG-006: AdminOrgApplicationsPage:209 and AdminInstitutionsPage:93 read nonexistent
+   setupToken fields instead of provisionedAdmin: { user, membership, isNewUser, setupInviteSent }.
+4. Dual Tenant Drift (Institution vs Tenant): adminInstitutionService.js:333 matches Tenant
+   to Institution loosely by slug, leaving Documents/Custom Fields unlinked if Tenant record
+   does not exist.
+5. Asymmetric Body Limit on Route Aliases: app.js:80 applies express.json({ limit: '6mb' })
+   to /api/v1/recruitment/resumes/upload ONLY, omitting the /api/recruitment/resumes/upload
+   alias mounted on line 129.
+6. Mongoose Deprecation Warnings: Live test run logged deprecated { new: true } option on
+   findOneAndUpdate (e.g., adminInstitutionService.js:293; replace with returnDocument: 'after').
+7. Missing PATCH /api/v1/exams/:examId route in examRoutes.js.
+8. Unchunked Notification Bulk Writes: createBulkNotifications executes one bulkWrite array
+   in memory regardless of recipient count.
+
+
+================================================================================
+16. UI/UX SIMPLIFICATION REPORT
+================================================================================
+
+Verified Improvements Already Present:
+- Clean shell separation (PublicLayout, AuthLayout, FocusLayout, AppLayout, standalone
+  AdminLayout, standalone RecruiterLayout).
+- Platform Admin sidebar consolidated to 8 items in 4 groups with hub tabs; Institution
+  Portal consolidated to 5 items; 4-tab ProfilePage; FocusLayout Coding IDE free of
+  technical quota clutter.
+
+Remaining Safe Cleanup & Simplification Targets (Zero Backend Removal):
+1. CSS Consolidation (~322 KB across 12 files): Harmonize overlapping primitives across
+   App.css (105 KB), designSystem.css (48 KB), admin.css (13 KB), and recruitment.css (3.9 KB).
+2. Remove 7 Verified Unused Legacy Client Files (confirmed zero cross-references in client/src):
+   - client/src/components/PermissionGuard.jsx
+   - client/src/components/RoleGuard.jsx
+   - client/src/components/SocialAuthButtons.jsx
+   - client/src/pages/HomePage.jsx
+   - client/src/pages/coding/codingThemes.js
+   - client/src/pages/landing/components/ScreenScenes.jsx
+   - client/src/pages/landing/sections/RolesSection.jsx
+   Plus remove dead unmounted AdminCareerPage export in AdminModulesPages.jsx:974-985.
+3. Unmount or Gate Remaining Coming Soon Routes: /community, /hackathons, /admin/community,
+   /admin/hackathons in App.jsx.
+4. Role-Clean Recruiter Portal Nav: Hide employer-org-only tabs (Organization, Settings) from
+   PLACEMENT_HEAD and un-scoped PLATFORM_SUPER_ADMIN; adapt RecruiterOverviewPage CTA links
+   based on active scope/permissions.
+5. Render Avatar in Sidebar: Display user.avatarUrl (with initial fallback) in Sidebar.jsx:324.
+6. Deduplicate getMyMemberships() Fetches: TopNavbar.jsx:67 and AdminLayout.jsx:294 both
+   fetch memberships independently; centralize institution names in AuthContext.
+7. Clean Up 17 Oxlint Warnings: Resolve react(set-state-in-effect) and
+   react(only-export-components) warnings across client/src.
+
+
+================================================================================
+17. END-TO-END WORKFLOW TEST RESULTS
+================================================================================
+
+All tests executed non-destructively (no production data or source files modified):
+
+1. Client Lint (cd client && npm run lint)
+   Result: 0 errors, 17 warnings across 143 files (Verified working; warnings to clean up)
+
+2. Client Unit & Architecture Guards (cd client && node --test tests/*.test.mjs)
+   Result: 30 / 30 passed across 7 suites (Verified working)
+   Suites: aiIntelligence, codingPlatforms, landingPage, platformAdminGovernance,
+           profileIntegrations, recruitment, uxPhase1Phase2
+
+3. Direct Employer Organization Architecture (node --test tests/employerOrganizationArchitecture.test.js)
+   Result: 6 / 6 passed (Verified working)
+
+4. Public Career Opportunities (node --test tests/publicCareerOpportunities.test.js)
+   Result: 3 / 3 passed (Verified working)
+
+5. Recruitment Access & PLACEMENT_HEAD (node --test tests/recruitmentAccessAndOpportunities.test.js)
+   Result: 5 / 5 passed (Verified working for requireRecruitmentAccess routes only; does not
+           cover the 20 legacy requireRecruiterAccess routes where BUG-002 occurs)
+
+6. Assignments & Student Notifications (node --test tests/assignmentsNotifications.test.js)
+   Result: 9 / 9 passed (Verified working)
+
+7. Platform Admin Governance & RBAC (node --test tests/platformAdminGovernance.test.js)
+   Result: 7 / 7 passed (Verified working)
+
+8. 20-Question Coding Bank & Judging (node --test tests/codingProblemBank.test.js)
+   Result: 7 / 7 passed (Verified working — all 20 JS/Python reference solutions & hidden-test hiding)
+
+9. Central RBAC & Multi-Tenancy (node --test tests/rbac.test.js)
+   Result: 9 / 11 passed, 2 FAILED (Verified broken - BUG-005)
+   Failures:
+   - rbac.test.js:237 -> Expected 'INSTITUTION_MODERATOR', actual 'PLACEMENT_HEAD'
+   - rbac.test.js:450 -> Expected HTTP 200 on tenant-document read for moderator, actual 403
+
+10. Static E2E Defect Traces Confirmed Broken:
+   - BUG-001: ProfilePage.jsx:456 -> api.js:505 -> institutionRoutes.js:54 -> CastError 400
+   - BUG-002: RecruiterLayout.jsx:109 -> recruitmentRoutes.js:296-553 -> rbacMiddleware.js:532 -> 403
+   - BUG-003: opportunityService.js:949-988 -> global broadcast ignoring visibility/tenant
+   - BUG-004: DashboardPage.jsx:265 -> /institution (404 fallback to /)
+   - BUG-006: AdminOrgApplicationsPage.jsx:209,297 & AdminInstitutionsPage.jsx:93 DTO drift
+
+11. Unverified Due to Unavailable External Credentials / Services:
+   - Live Google, GitHub, and LinkedIn OAuth callback round-trips
+   - Live SMTP email delivery (verification OTP, setup invite, employer invite)
+   - Live OnlineCompiler.io remote compilation/billing
+   - Live Codeforces & GitHub external API sync under production rate limits
+
+
+================================================================================
+18. MISSING AND INCOMPLETE SPECIFICATIONS
+================================================================================
+
+1. Profile Picture Upload & Interactive Image Editor (Stage 6): Not implemented (raw URL input).
+2. Intelligent Multi-Scope Targeted Notification System (Stage 7): Missing targetScope,
+   announcement APIs/UI, chunking, delivery tracking, real-time push/email channels,
+   /notifications inbox, and ASSIGNMENT_GRADED / EXAM_PUBLISHED / invite triggers.
+3. Institution Onboarding Completeness: Missing officialEmail OTP verification, "Request
+   Additional Information" workflow, and Department entity/management.
+4. Exam Authoring & Question Bank UI: No frontend Exam Builder / Question Bank UI and no
+   PATCH /api/v1/exams/:examId endpoint.
+5. Placement Head Analytics & Campus Student Directory: Missing institution-wide placement
+   tracking dashboard and campus student discovery view.
+6. Interview Scheduling & Assessment Linking in Recruitment: Status labels exist without
+   scheduling UI or SpaceOne Exam/Coding integration.
+7. Community & Hackathons Modules: Zero backend; static Coming Soon placeholders only.
+8. Cloud Object Storage for Resumes & Tenant Documents: Ephemeral local disk for resumes;
+   string-only fileReference for tenant documents.
+
+
+================================================================================
+19. EXACT FILES REQUIRING CHANGES
+================================================================================
+
+Phase A (Critical Bugs & Security):
+- client/src/pages/ProfilePage.jsx (fix instId extraction on line 456)
+- server/src/modules/identity/routes/institutionRoutes.js (add validateObjectId middleware)
+- server/src/modules/recruitment/routes/recruitmentRoutes.js (refactor 20 requireRecruiterAccess routes)
+- server/src/middleware/rbacMiddleware.js (align scoped access for Super Admin/Platform Admin/Placement Head)
+- client/src/layouts/RecruiterLayout.jsx, client/src/App.jsx, RecruiterOverviewPage.jsx,
+  RecruiterOrganizationPage.jsx, RecruiterSettingsPage.jsx, RecruiterTalentSearchPage.jsx
+- server/src/modules/recruitment/services/opportunityService.js (fix notifyMatchingOptedInStudents lines 949-988)
+- client/src/pages/DashboardPage.jsx (fix /institution -> /institution-admin and moderator link)
+- server/src/modules/rbac/roles.js, server/src/services/tenantDocumentService.js,
+  server/tests/rbac.test.js (fix "tpo" alias & document access regression)
+- server/src/modules/identity/services/userService.js, server/src/modules/identity/models/User.js
+  (enforce safeHttpUrl & maxlength on avatarUrl)
+
+Phase B (Organization Workflows):
+- client/src/pages/admin/AdminOrgApplicationsPage.jsx (contactNumber, provisionedAdmin feedback, Request Info UI)
+- client/src/pages/admin/AdminInstitutionsPage.jsx (provisionedAdmin feedback)
+- client/src/pages/admin/AdminMembershipsPage.jsx (add PLACEMENT_HEAD role filter)
+- server/src/modules/rbac/services/adminInstitutionService.js & OrganizationApplication.js
+  (applicationCategory guard, Request Info state, replace { new: true } with { returnDocument: 'after' })
+- server/src/modules/identity/services/membershipService.js (emit invite notifications/emails)
+
+Phase C (Recruitment & Placement Head):
+- server/src/modules/recruitment/services/candidateDiscoveryService.js & recruiterOrgService.js
+- server/src/app.js (mirror 6mb JSON limit onto /api/recruitment/resumes/upload)
+
+Phase D (Profile Picture Editor, Targeted Notifications & Cleanup):
+- server/src/modules/identity/routes/userRoutes.js, userController.js, new avatarService.js, User.js
+- server/package.json (Cloudinary / image processing packages if cloud storage enabled)
+- client/src/components/profile/ProfilePictureEditorModal.jsx (new), ProfilePage.jsx, Sidebar.jsx
+- server/src/modules/notifications/models/Notification.js, notificationService.js,
+  notificationController.js, notificationRoutes.js
+- server/src/modules/learning/services/assignmentService.js & examService.js (missed notification triggers)
+- client/src/components/ui/NotificationBell.jsx + new NotificationsPage & announcement composer
+- Unused client files removal (7 files + AdminCareerPage) & CSS/oxlint cleanup
+
+Phase E (Remaining Module Reliability):
+- server/src/modules/learning/routes/examRoutes.js & new client/src/pages/learning/ExamBuilderPage.jsx
+- Community / Hackathons implementation or clean placeholder removal
+
+
+================================================================================
+20. PRIORITIZED IMPLEMENTATION ROADMAP
+================================================================================
+
+PHASE A - Critical Bugs & Security
+- Scope        : Fix BUG-001 (invitation accept [object Object]), BUG-002 (20 recruiter routes
+                 403 + UI guards), BUG-003 (opportunity publish cross-tenant notification leak),
+                 BUG-004 (Dashboard /institution link), BUG-005 ("tpo" regression), and
+                 BUG-007 (avatarUrl protocol validation).
+- Dependencies : None (zero breaking schema changes).
+- Testing      : rbac.test.js must pass 11/11; add E2E regression tests for institution invite
+                 accept, all /recruiter/* routes across Super Admin / Platform Admin / Placement
+                 Head / Employer roles, and visibility-scoped publish notifications.
+
+PHASE B - Organization Functionality
+- Scope        : Fix BUG-006 (AdminOrgApplicationsPage & AdminInstitutionsPage DTO fixes +
+                 category guard), add "Request Additional Info" workflow, add institution email
+                 OTP verification, send notifications/email on inviteMember, add PLACEMENT_HEAD
+                 to membership filters, resolve Mongoose deprecation warnings.
+- Dependencies : Phase A (BUG-001, BUG-005).
+- Testing      : Extend platformAdminGovernance.test.js and employerOrganizationArchitecture.test.js.
+
+PHASE C - Recruitment & Placement Head Completeness
+- Scope        : Placement Head campus student directory & placement analytics; structured
+                 interview scheduling fields/UI; Super Admin employer-org context selection;
+                 resume replacement cleanup and 6mb parser alias parity.
+- Dependencies : Phase A (BUG-002, BUG-003) and Phase B.
+- Testing      : Extend recruitment.test.js, recruitmentAccessAndOpportunities.test.js, and
+                 publicCareerOpportunities.test.js across all 8 roles.
+
+PHASE D - User Experience (Profile Picture Editor, Targeted Notifications & Cleanup)
+- Scope        : Implement Stage 6 Profile Picture Editor (upload, preview, crop, rotate, zoom,
+                 reposition, reset, save, replace, remove; remove Avatar URL field; sync Sidebar
+                 and all shells); implement Stage 7 Intelligent Targeted Notification System
+                 (PLATFORM, INSTITUTION, DEPARTMENT, COURSE, BATCH, SELECTED_USERS, USER scopes,
+                 announcement APIs/UI, chunked bulk writes, delivery tracking, missing module
+                 triggers, /notifications inbox); remove 7 unused files and resolve 17 oxlint
+                 warnings + duplicate membership fetches.
+- Dependencies : Phase A (BUG-003, BUG-007) and Phase B.
+- Testing      : Implement all 10 Stage 7 notification isolation/targeting tests, avatar upload
+                 magic-byte/size/cleanup tests, and verify client lint returns 0 errors, 0 warnings.
+
+PHASE E - Remaining Module Reliability
+- Scope        : Build frontend Exam Builder & Question Bank UI + PATCH /api/v1/exams/:examId;
+                 resolve Community/Hackathons scope (implement backend or remove stub routes);
+                 migrate resumes/tenant documents to cloud object storage; run live staging
+                 verification for OAuth, SMTP, Codeforces, and OnlineCompiler.io.
+- Dependencies : Phase D (storage and notification infrastructure).
+- Testing      : Staging E2E smoke suite across Learning, Exams, Coding, Career Passport,
+                 Recruitment, and Admin Center.
+
+
+================================================================================
+21. FINAL ASSESSMENT
+================================================================================
+
+1. Which features are genuinely production-ready?
+   - Unified authentication (email/password, JWT + refresh token rotation, tokenVersion
+     revocation, password reset, account setup tokens).
+   - Centralized RBAC engine, append-only audit logs, and Super Admin governance controls
+     (once the "tpo" alias regression is fixed).
+   - Course discovery, CourseBuilder metadata/module/lesson persistence, enrollment, progress
+     tracking, and Course Player.
+   - Role-based Assignment creation, targeted student notifications, submission, and
+     full-content Review & Grade Modal.
+   - Coding Arena IDE, 20-problem bank, hidden-test hiding, and conservative quota accounting.
+   - Direct Employer onboarding (OTP verification, approval, team invitations, suspension)
+     and Public Career Opportunities discovery/application for INDIVIDUAL_USER and STUDENT.
+   - Career Passport unified coding activity calendars (GitHub GraphQL, Codeforces API,
+     SpaceOne Coding Arena) and candidate visibility consent controls.
+
+2. Which core workflows are currently broken?
+   - Accepting an institution invitation in Profile (BUG-001: Invalid ID format: [object Object]).
+   - Recruiter Portal navigation for PLATFORM_SUPER_ADMIN, permissioned PLATFORM_ADMIN, and
+     PLACEMENT_HEAD (BUG-002: 403 Forbidden across 20 endpoints).
+   - Private (SELECTED_INSTITUTIONS / INVITATION_ONLY) opportunity publish notifications
+     leaking across tenants (BUG-003).
+   - Dashboard "Institution Portal" quick-access button (BUG-004: redirects to /).
+   - Legacy "tpo" tenant-document read access (BUG-005: rbac.test.js failing 2/11).
+   - Institution application detail phone display & setup-token response handling (BUG-006).
+
+3. Which previous audit problems remain unresolved?
+   - RBAC/UI mismatches on Recruiter Portal and Dashboard (F).
+   - 7 unused legacy client files + Coming Soon routes (/community, /hackathons,
+     /admin/community, /admin/hackathons) (A, H).
+   - Fragmented 322 KB CSS across 12 files with dual App.css/admin.css/recruitment.css
+     patterns (B).
+   - Plain Avatar URL input in ProfilePage.jsx (C + Stage 6).
+   (Confirmed FIXED: CourseBuilder data-wipe risk D, Assignment grading 50-char snippet E,
+   learner-facing technical quota/raw ID clutter G, and 4-tab Profile restructuring C.)
+
+4. Which features are only partially implemented?
+   - Examinations (no frontend Exam Builder / Question Bank UI and no PATCH edit endpoint).
+   - Notification system (no multi-scope targeting engine, no announcement composer, no
+     ASSIGNMENT_GRADED / EXAM_PUBLISHED triggers, no real-time push or email channel, no
+     /notifications inbox page).
+   - Placement Head experience (no campus student directory or placement analytics;
+     non-opportunity recruiter tabs return 403).
+   - Institution onboarding (no email OTP verification, no Request Additional Info flow,
+     no Department management).
+   - Recruitment pipeline (no structured interview scheduling or SpaceOne assessment link).
+   - File storage (resumes on local disk; tenant documents store URL strings only; no
+     Cloudinary upload pipeline).
+
+5. Which features have security or tenant isolation risks?
+   - BUG-003 (Critical): opportunityService.js:949-988 leaks SELECTED_INSTITUTIONS and
+     INVITATION_ONLY opportunity publish notifications across tenants and inactive accounts.
+   - BUG-007 (High): userService.js:65-67 stores unvalidated avatarUrl strings without
+     protocol checks or length bounds.
+   - BUG-006 (Medium): approveOrganizationApplication does not block EMPLOYER category.
+   - institutionRoutes.js lacks validateObjectId middleware; authService.js OTP rate limiter
+     is in-memory only.
+
+6. What should be fixed first?
+   - Execute Phase A immediately (BUG-001, BUG-002, BUG-003, BUG-004, BUG-005, and BUG-007).
+
+7. What prevents SpaceOne from being ready for a complete demonstration?
+   - Live demo blockers that visibly fail during a walkthrough:
+     1) Accepting an institution invite throws Invalid ID format: [object Object].
+     2) Clicking Recruiter Portal tabs as Super Admin / Placement Head throws 403.
+     3) Clicking "Institution Portal" on the Dashboard redirects to /.
+     4) Instructors cannot create or edit Exams in the UI.
+     5) Profile Picture asks for a raw Avatar URL instead of an upload/crop editor.
+     6) Institutions and Platform Admins cannot publish targeted announcements.
+     7) Community and Hackathons routes remain "Coming soon" placeholders.
+
+================================================================================
+END OF AUDIT REPORT (NO SOURCE FILES OR DATABASE RECORDS WERE MODIFIED)
+================================================================================

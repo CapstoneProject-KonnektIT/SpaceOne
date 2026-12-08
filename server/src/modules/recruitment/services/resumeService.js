@@ -1,16 +1,14 @@
 /**
- * Scoped Candidate Resume Upload & Authorized Download Service
+ * Scoped Candidate Resume Upload, Replacement Cleanup & Authorized Download Service
  *
- * Allows authenticated INDIVIDUAL_USER and STUDENT candidates to upload PDF,
- * DOC, or DOCX resumes (max 4 MB) without third-party dependencies, stores them
- * safely outside public webroots, and restricts downloads strictly to:
+ * Uses storageProvider abstraction (server/src/modules/storage/storageProvider.js)
+ * outside public webroots and restricts downloads strictly to:
  *  - The owning candidate
  *  - Active recruiters/admins of organizations to which the candidate applied
  *  - Placement Heads of institutions to which the student applied (scoped)
  *  - Platform Super Admin
  */
 
-const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const User = require('../../identity/models/User');
@@ -18,9 +16,9 @@ const InstitutionMembership = require('../../identity/models/InstitutionMembersh
 const { JobApplication, RecruiterMembership } = require('../models');
 const auditService = require('../../rbac/auditService');
 const { isSuperAdminRole } = require('../../rbac/roles');
+const { getStorageProvider } = require('../../storage/storageProvider');
 const { createHttpError } = require('./txHelper');
 
-const UPLOAD_ROOT = path.resolve(__dirname, '../../../../uploads/resumes');
 const MAX_RESUME_BYTES = 4 * 1024 * 1024;
 const RESUME_ID_REGEX = /^[a-f0-9-]{16,80}$/i;
 
@@ -53,6 +51,35 @@ const hasValidMagicBytes = (buf, ext) => {
 const sanitizeFileName = (rawName) => {
   const base = path.basename(String(rawName || 'resume.pdf')).replace(/[^a-zA-Z0-9._-]/g, '_');
   return base.slice(0, 140) || 'resume.pdf';
+};
+
+const resolveResumeExt = (meta = {}) => {
+  const nameExt = path.extname(meta.fileName || '').toLowerCase();
+  if (EXT_TO_MIME.has(nameExt)) return nameExt;
+  return MIME_TO_EXT.get(meta.mimeType) || '.pdf';
+};
+
+const resolveResumeStorageKey = (ownerId, meta = {}) => {
+  if (meta.storageKey) return meta.storageKey;
+  const ext = resolveResumeExt(meta);
+  return `resumes/${String(ownerId)}/${String(meta.resumeId)}${ext}`;
+};
+
+const cleanupResumeIfUnreferenced = async ({ userId, resumeMeta, storage }) => {
+  if (!resumeMeta || !resumeMeta.resumeId) {
+    return { cleaned: false, preservedForApplications: false };
+  }
+  const referenced = await JobApplication.exists({ 'resume.resumeId': resumeMeta.resumeId });
+  if (referenced) {
+    return { cleaned: false, preservedForApplications: true };
+  }
+  try {
+    const key = resolveResumeStorageKey(userId, resumeMeta);
+    const del = await storage.deleteObject({ key });
+    return { cleaned: Boolean(del?.deleted), preservedForApplications: false };
+  } catch {
+    return { cleaned: false, preservedForApplications: false };
+  }
 };
 
 const uploadResume = async ({
@@ -88,22 +115,35 @@ const uploadResume = async ({
     throw createHttpError(`Invalid ${ext.slice(1).toUpperCase()} file signature`, 400);
   }
 
+  const existingUser = await User.findById(userId).select('careerProfile.resume').lean();
+  const previousResume = existingUser?.careerProfile?.resume || null;
+
+  const storage = getStorageProvider();
   const resumeId = `${crypto.randomUUID()}`;
-  const storedFileName = `${resumeId}${ext}`;
-  const userDir = path.join(UPLOAD_ROOT, String(userId));
-  await fs.promises.mkdir(userDir, { recursive: true });
-  await fs.promises.writeFile(path.join(userDir, storedFileName), buffer);
+  const storageKey = `resumes/${String(userId)}/${resumeId}${ext}`;
+  const stored = await storage.putObject({ key: storageKey, buffer, contentType: normalizedMime });
 
   const meta = {
     resumeId,
     fileName: cleanFileName.endsWith(ext) ? cleanFileName : `${cleanFileName}${ext}`,
     mimeType: normalizedMime,
     url: `/api/v1/recruitment/resumes/${resumeId}`,
+    storageKey: stored.key,
+    storageProvider: stored.provider || storage.providerName || 'local',
     sizeBytes: buffer.length,
     uploadedAt: new Date()
   };
 
   await User.findByIdAndUpdate(userId, { $set: { 'careerProfile.resume': meta } });
+
+  let replacementInfo = { cleaned: false, preservedForApplications: false };
+  if (previousResume?.resumeId && previousResume.resumeId !== resumeId) {
+    replacementInfo = await cleanupResumeIfUnreferenced({
+      userId,
+      resumeMeta: previousResume,
+      storage
+    });
+  }
 
   await auditService.recordAuditEvent({
     actorId: userId,
@@ -112,7 +152,13 @@ const uploadResume = async ({
     action: 'recruitment.resume.uploaded',
     ipAddress,
     status: 'SUCCESS',
-    metadata: { fileName: meta.fileName, sizeBytes: meta.sizeBytes }
+    metadata: {
+      fileName: meta.fileName,
+      sizeBytes: meta.sizeBytes,
+      storageProvider: meta.storageProvider,
+      replacedAndCleaned: replacementInfo.cleaned,
+      preservedPreviousForApplications: replacementInfo.preservedForApplications
+    }
   });
 
   return meta;
@@ -122,6 +168,60 @@ const getMyResume = async (userId) => {
   const user = await User.findById(userId).select('careerProfile.resume').lean();
   const resume = user?.careerProfile?.resume;
   return resume && resume.resumeId ? resume : null;
+};
+
+const deleteMyResume = async ({ userId, ipAddress = '' }) => {
+  if (!userId) {
+    throw createHttpError('Authentication required', 401);
+  }
+
+  const user = await User.findById(userId).select('careerProfile.resume').lean();
+  const currentResume = user?.careerProfile?.resume;
+  if (!currentResume || !currentResume.resumeId) {
+    return { removed: false, cleanedFromStorage: false, preservedForApplications: false };
+  }
+
+  await User.findByIdAndUpdate(userId, {
+    $set: {
+      'careerProfile.resume': {
+        resumeId: '',
+        fileName: '',
+        mimeType: '',
+        url: '',
+        storageKey: '',
+        storageProvider: 'local',
+        sizeBytes: 0,
+        uploadedAt: null
+      }
+    }
+  });
+
+  const storage = getStorageProvider();
+  const cleanup = await cleanupResumeIfUnreferenced({
+    userId,
+    resumeMeta: currentResume,
+    storage
+  });
+
+  await auditService.recordAuditEvent({
+    actorId: userId,
+    targetEntityType: 'Resume',
+    targetEntityId: currentResume.resumeId,
+    action: 'recruitment.resume.deleted',
+    ipAddress,
+    status: 'SUCCESS',
+    metadata: {
+      fileName: currentResume.fileName || '',
+      cleanedFromStorage: cleanup.cleaned,
+      preservedForApplications: cleanup.preservedForApplications
+    }
+  });
+
+  return {
+    removed: true,
+    cleanedFromStorage: cleanup.cleaned,
+    preservedForApplications: cleanup.preservedForApplications
+  };
 };
 
 const getAuthorizedResumeFile = async ({ resumeId, actor }) => {
@@ -191,14 +291,13 @@ const getAuthorizedResumeFile = async ({ resumeId, actor }) => {
     throw createHttpError('Forbidden: you are not authorized to access this resume', 403);
   }
 
-  const ext = EXT_TO_MIME.has(path.extname(meta.fileName || '').toLowerCase())
-    ? path.extname(meta.fileName || '').toLowerCase()
-    : MIME_TO_EXT.get(meta.mimeType) || '.pdf';
-  const filePath = path.join(UPLOAD_ROOT, ownerId, `${cleanId}${ext}`);
+  const ext = resolveResumeExt(meta);
+  const storage = getStorageProvider();
+  const storageKey = resolveResumeStorageKey(ownerId, meta);
 
   let buffer;
   try {
-    buffer = await fs.promises.readFile(filePath);
+    buffer = await storage.getObject({ key: storageKey });
   } catch {
     throw createHttpError('Resume file is unavailable on storage', 404);
   }
@@ -214,6 +313,7 @@ const getAuthorizedResumeFile = async ({ resumeId, actor }) => {
 module.exports = {
   uploadResume,
   getMyResume,
+  deleteMyResume,
   getAuthorizedResumeFile,
   MAX_RESUME_BYTES
 };

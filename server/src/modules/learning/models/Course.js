@@ -41,6 +41,12 @@ const courseSchema = new mongoose.Schema(
       ref: 'Institution',
       default: null
     },
+    departmentId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Department',
+      default: null,
+      index: true
+    },
     ownerId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

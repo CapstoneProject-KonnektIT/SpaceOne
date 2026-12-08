@@ -11,19 +11,53 @@ const crypto = require('crypto');
 const Institution = require('../../identity/models/Institution');
 const OrganizationApplication = require('../../identity/models/OrganizationApplication');
 const InstitutionMembership = require('../../identity/models/InstitutionMembership');
+const Department = require('../../identity/models/Department');
 const User = require('../../identity/models/User');
 const VerificationToken = require('../../identity/models/VerificationToken');
 const emailService = require('../../identity/services/emailService');
+const departmentService = require('../../identity/services/departmentService');
 const Tenant = require('../../../models/tenantModel');
 const UserTenant = require('../../../models/userTenantModel');
 const TenantDocument = require('../../../models/tenantDocumentModel');
+const DocumentType = require('../../../models/documentTypeModel');
 const DocumentVerificationHistory = require('../../../models/documentVerificationHistoryModel');
 const CustomField = require('../../../models/customFieldModel');
-const { Course, Exam, Enrollment } = require('../../learning/models');
+const CustomFieldValue = require('../../../models/customFieldValueModel');
+const {
+  Course,
+  CourseModule,
+  Lesson,
+  Enrollment,
+  LearningProgress,
+  Assignment,
+  AssignmentSubmission,
+  CourseReview,
+  QuestionBank,
+  Question,
+  Exam,
+  ExamAttempt,
+  ExamEvaluation
+} = require('../../learning/models');
 const { Problem: CodingProblem, Submission: CodingSubmission } = require('../../coding/models');
+const CommunityPost = require('../../community/models/CommunityPost');
+const CommunityComment = require('../../community/models/CommunityComment');
+const CommunityReport = require('../../community/models/CommunityReport');
+const Hackathon = require('../../hackathons/models/Hackathon');
+const HackathonTeam = require('../../hackathons/models/HackathonTeam');
+const HackathonSubmission = require('../../hackathons/models/HackathonSubmission');
+const Notification = require('../../notifications/models/Notification');
+const NotificationDispatch = require('../../notifications/models/NotificationDispatch');
+const {
+  JobOpportunity,
+  JobApplication,
+  RecruitmentPipeline,
+  CandidateVisibility
+} = require('../../recruitment/models');
+const { getStorageProvider } = require('../../storage/storageProvider');
 const AuditLog = require('../models/AuditLog');
 const auditService = require('../auditService');
 const { invalidateUserAuthorization } = require('../sessionSecurity');
+const { syncTenantForInstitution } = require('./tenantSyncService');
 const membershipService = require('../../identity/services/membershipService');
 const {
   INSTITUTION_ROLES,
@@ -290,7 +324,7 @@ const provisionOrganizationAdmin = async ({
         joinedAt: new Date()
       }
     },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
   );
 
   await invalidateUserAuthorization(user._id, `Provisioned as INSTITUTION_ADMIN for ${institution.name}`);
@@ -329,8 +363,16 @@ const getInstitutionDetail = async (institutionId) => {
     throw createHttpError('Institution not found', 404);
   }
 
-  // Resolve matching Tenant record (if any) by matching slug for document & custom-field views
-  const linkedTenant = await Tenant.findOne({ slug: institution.slug }).lean();
+  // Resolve matching Tenant record (if any) by institutionId or slug for document & custom-field views
+  let linkedTenant = await Tenant.findOne({
+    $or: [{ institutionId: institution._id }, { slug: institution.slug }]
+  }).lean();
+  if (linkedTenant && !linkedTenant.institutionId) {
+    await Tenant.updateOne(
+      { _id: linkedTenant._id },
+      { $set: { institutionId: institution._id } }
+    ).catch(() => {});
+  }
   const tenantId = linkedTenant?._id || null;
 
   const [
@@ -340,6 +382,7 @@ const getInstitutionDetail = async (institutionId) => {
     examsCount,
     codingProblemsCount,
     codingSubmissionsCount,
+    departmentsCount,
     documents,
     customFields,
     recentAuditLogs
@@ -351,6 +394,7 @@ const getInstitutionDetail = async (institutionId) => {
     InstitutionMembership.find({ institutionId: institution._id, status: 'INVITED' })
       .populate('userId', 'name email status')
       .populate('invitedBy', 'name email')
+      .populate('departmentId', 'name code status')
       .sort({ createdAt: -1 })
       .limit(50)
       .lean(),
@@ -358,6 +402,7 @@ const getInstitutionDetail = async (institutionId) => {
     Exam.countDocuments({ institutionId: institution._id }),
     CodingProblem.countDocuments({ institutionId: institution._id }),
     CodingSubmission.countDocuments({ institutionId: institution._id }),
+    Department.countDocuments({ institutionId: institution._id, status: 'ACTIVE' }),
     tenantId
       ? TenantDocument.find({ tenantId })
           .populate('documentTypeId', 'name key')
@@ -399,6 +444,7 @@ const getInstitutionDetail = async (institutionId) => {
     students: 0,
     teachers: 0,
     moderators: 0,
+    placementHeads: 0,
     institutionAdmins: 0
   };
   for (const row of memberAgg) {
@@ -411,6 +457,7 @@ const getInstitutionDetail = async (institutionId) => {
       if (canonical === INSTITUTION_ROLES.STUDENT) counts.students += row.count;
       if (canonical === INSTITUTION_ROLES.INSTITUTION_TEACHER) counts.teachers += row.count;
       if (canonical === INSTITUTION_ROLES.INSTITUTION_MODERATOR) counts.moderators += row.count;
+      if (canonical === INSTITUTION_ROLES.PLACEMENT_HEAD) counts.placementHeads += row.count;
       if (canonical === INSTITUTION_ROLES.INSTITUTION_ADMIN) counts.institutionAdmins += row.count;
     }
   }
@@ -435,7 +482,8 @@ const getInstitutionDetail = async (institutionId) => {
       enrollments: enrollmentsCount,
       exams: examsCount,
       codingProblems: codingProblemsCount,
-      codingSubmissions: codingSubmissionsCount
+      codingSubmissions: codingSubmissionsCount,
+      departments: departmentsCount
     },
     documents,
     verificationHistory,
@@ -475,6 +523,7 @@ const updateInstitution = async ({ institutionId, updates = {}, actor, ipAddress
   }
 
   await institution.save();
+  await syncTenantForInstitution(institution);
 
   await auditService.recordAuditEvent({
     actorId: actor._id,
@@ -497,6 +546,7 @@ const approveInstitution = async ({ institutionId, reason = '', actor, ipAddress
   institution.approvedAt = new Date();
   institution.approvedBy = actor._id;
   await institution.save();
+  await syncTenantForInstitution(institution);
 
   await auditService.recordAuditEvent({
     actorId: actor._id,
@@ -517,18 +567,29 @@ const suspendInstitution = async ({ institutionId, reason, actor, ipAddress = ''
   const institution = await Institution.findById(institutionId);
   if (!institution) throw createHttpError('Institution not found', 404);
 
+  const previousStatus = institution.status;
+  const cleanReason = reason.trim().slice(0, 500);
   institution.status = 'SUSPENDED';
   institution.suspendedAt = new Date();
-  institution.suspensionReason = reason.trim();
+  institution.suspensionReason = cleanReason;
   await institution.save();
+  await syncTenantForInstitution(institution);
 
   await auditService.recordAuditEvent({
     actorId: actor._id,
+    actorRole: actor.platformRole,
     institutionId: institution._id,
+    targetEntityType: 'ORGANIZATION',
+    targetEntityId: institution._id.toString(),
     action: 'institution.suspended',
     ipAddress,
     status: 'SUCCESS',
-    metadata: { reason: reason.trim() }
+    metadata: {
+      name: institution.name,
+      slug: institution.slug,
+      previousStatus,
+      reason: cleanReason
+    }
   });
 
   return institution;
@@ -538,25 +599,35 @@ const activateInstitution = async ({ institutionId, reason = '', actor, ipAddres
   const institution = await Institution.findById(institutionId);
   if (!institution) throw createHttpError('Institution not found', 404);
 
+  const previousStatus = institution.status;
   institution.status = 'ACTIVE';
   institution.suspendedAt = null;
   institution.suspensionReason = '';
   await institution.save();
+  await syncTenantForInstitution(institution);
 
   await auditService.recordAuditEvent({
     actorId: actor._id,
+    actorRole: actor.platformRole,
     institutionId: institution._id,
-    action: 'institution.activated',
+    targetEntityType: 'ORGANIZATION',
+    targetEntityId: institution._id.toString(),
+    action: 'institution.reactivated',
     ipAddress,
     status: 'SUCCESS',
-    metadata: { reason: reason ? String(reason).trim().slice(0, 500) : '' }
+    metadata: {
+      name: institution.name,
+      slug: institution.slug,
+      previousStatus,
+      reason: reason ? String(reason).trim().slice(0, 500) : ''
+    }
   });
 
   return institution;
 };
 
 const listInstitutionMembers = async (institutionId, query = {}) => {
-  const { q, role, status } = query;
+  const { q, role, status, departmentId } = query;
   const filter = { institutionId };
 
   if (role && MEMBERSHIP_MODEL_ROLE_VALUES.includes(role)) {
@@ -564,6 +635,9 @@ const listInstitutionMembers = async (institutionId, query = {}) => {
   }
   if (status && ['INVITED', 'ACTIVE', 'SUSPENDED', 'COMPLETED', 'WITHDRAWN', 'REMOVED'].includes(status)) {
     filter.status = status;
+  }
+  if (departmentId && mongoose.isValidObjectId(departmentId)) {
+    filter.departmentId = departmentId;
   }
 
   if (q && typeof q === 'string' && q.trim()) {
@@ -581,6 +655,7 @@ const listInstitutionMembers = async (institutionId, query = {}) => {
     InstitutionMembership.find(filter)
       .populate('userId', 'name email platformRole status isEmailVerified avatarUrl')
       .populate('invitedBy', 'name email')
+      .populate('departmentId', 'name code status')
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limit),
@@ -598,6 +673,8 @@ const addInstitutionMember = async ({
   email,
   role = 'STUDENT',
   status = 'INVITED',
+  departmentId = null,
+  batch = '',
   actor,
   ipAddress = ''
 }) => {
@@ -621,7 +698,18 @@ const addInstitutionMember = async ({
       User.findOne({ email: email.trim().toLowerCase() })
     ]);
     if (!institution) throw createHttpError('Institution not found', 404);
+    if (institution.status !== 'ACTIVE') {
+      throw createHttpError(
+        'Cannot invite or activate members while the institution is suspended or inactive',
+        403
+      );
+    }
     if (!targetUser) throw createHttpError('No SpaceOne user account found with this email address', 404);
+
+    if (departmentId) {
+      await departmentService.assertDepartmentInInstitution(departmentId, institutionId);
+    }
+    const cleanBatch = typeof batch === 'string' ? batch.trim().slice(0, 100) : '';
 
     let membership = await InstitutionMembership.findOne({
       userId: targetUser._id,
@@ -635,6 +723,8 @@ const addInstitutionMember = async ({
       membership.status = 'ACTIVE';
       membership.joinedAt = new Date();
       membership.invitedBy = actor._id;
+      if (departmentId !== undefined) membership.departmentId = departmentId || null;
+      if (batch !== undefined) membership.batch = cleanBatch;
       await membership.save();
     } else {
       membership = await InstitutionMembership.create({
@@ -643,7 +733,9 @@ const addInstitutionMember = async ({
         role,
         status: 'ACTIVE',
         joinedAt: new Date(),
-        invitedBy: actor._id
+        invitedBy: actor._id,
+        departmentId: departmentId || null,
+        batch: cleanBatch
       });
     }
 
@@ -655,7 +747,7 @@ const addInstitutionMember = async ({
       action: 'rbac.membership.added',
       ipAddress,
       status: 'SUCCESS',
-      metadata: { email: targetUser.email, role, status: 'ACTIVE' }
+      metadata: { email: targetUser.email, role, status: 'ACTIVE', departmentId: departmentId || null }
     });
     return membership;
   }
@@ -664,6 +756,8 @@ const addInstitutionMember = async ({
     institutionId,
     email,
     role,
+    departmentId,
+    batch,
     invitedByUserId: actor._id
   });
 };
@@ -673,24 +767,37 @@ const updateInstitutionMember = async ({
   membershipId,
   role,
   status,
+  departmentId,
+  batch,
   confirm,
   reason = '',
   actor,
   ipAddress = ''
 }) => {
-  const membership = await InstitutionMembership.findOne({
-    _id: membershipId,
-    institutionId
-  });
+  const [institution, membership] = await Promise.all([
+    Institution.findById(institutionId).select('status').lean(),
+    InstitutionMembership.findOne({
+      _id: membershipId,
+      institutionId
+    })
+  ]);
   if (!membership) {
     throw createHttpError('Institution membership not found', 404);
+  }
+  const actorIsPlatformAdmin = isPlatformAdminRole(actor.platformRole);
+  if (!institution || institution.status !== 'ACTIVE') {
+    if (!actorIsPlatformAdmin || status === 'ACTIVE') {
+      throw createHttpError(
+        'Cannot manage or activate memberships while the institution is suspended or inactive',
+        403
+      );
+    }
   }
 
   if (String(membership.userId) === String(actor._id)) {
     throw createHttpError('Forbidden: users cannot modify their own institution membership', 403);
   }
 
-  const actorIsPlatformAdmin = isPlatformAdminRole(actor.platformRole);
   if (
     !actorIsPlatformAdmin &&
     normalizeInstitutionRole(membership.role) === INSTITUTION_ROLES.INSTITUTION_ADMIN
@@ -721,6 +828,19 @@ const updateInstitutionMember = async ({
       );
     }
     membership.role = role;
+  }
+
+  if (departmentId !== undefined) {
+    if (!departmentId) {
+      membership.departmentId = null;
+    } else {
+      await departmentService.assertDepartmentInInstitution(departmentId, institutionId);
+      membership.departmentId = departmentId;
+    }
+  }
+
+  if (batch !== undefined) {
+    membership.batch = typeof batch === 'string' ? batch.trim().slice(0, 100) : '';
   }
 
   if (status !== undefined) {
@@ -809,6 +929,7 @@ const listAllMemberships = async (query = {}) => {
     InstitutionMembership.find(filter)
       .populate('userId', 'name email platformRole status')
       .populate('institutionId', 'name slug institutionType status')
+      .populate('departmentId', 'name code status')
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limit)
@@ -834,14 +955,46 @@ const resolveAllowedTenantIdsForUser = async (userId) => {
       status: 'ACTIVE',
       role: { $in: ['INSTITUTION_ADMIN', 'INSTITUTION_MODERATOR', 'TENANT_ADMIN', 'TPO', 'MODERATOR'] }
     })
-      .populate('institutionId', 'slug')
+      .populate('institutionId', 'slug status')
       .lean()
   ]);
 
-  const ids = new Set(legacyMemberships.map((m) => String(m.tenantId)));
-  const slugs = modernMemberships.map((m) => m.institutionId?.slug).filter(Boolean);
-  if (slugs.length > 0) {
-    const linkedTenants = await Tenant.find({ slug: { $in: slugs } }).select('_id').lean();
+  const ids = new Set();
+  const legacyTenantIds = legacyMemberships.map((m) => m.tenantId).filter(Boolean);
+  if (legacyTenantIds.length > 0) {
+    const activeLegacyTenants = await Tenant.find({
+      _id: { $in: legacyTenantIds },
+      status: 'active'
+    })
+      .select('_id institutionId')
+      .lean();
+    const linkedInstIds = activeLegacyTenants.map((t) => t.institutionId).filter(Boolean);
+    let activeLinkedSet = new Set();
+    if (linkedInstIds.length > 0) {
+      const activeInsts = await Institution.find({ _id: { $in: linkedInstIds }, status: 'ACTIVE' })
+        .select('_id')
+        .lean();
+      activeLinkedSet = new Set(activeInsts.map((i) => String(i._id)));
+    }
+    for (const t of activeLegacyTenants) {
+      if (!t.institutionId || activeLinkedSet.has(String(t.institutionId))) {
+        ids.add(String(t._id));
+      }
+    }
+  }
+
+  const activeModern = modernMemberships.filter(
+    (m) => m.institutionId && m.institutionId.status === 'ACTIVE'
+  );
+  const instIds = activeModern.map((m) => m.institutionId._id).filter(Boolean);
+  const slugs = activeModern.map((m) => m.institutionId.slug).filter(Boolean);
+  if (instIds.length > 0 || slugs.length > 0) {
+    const orClauses = [];
+    if (instIds.length > 0) orClauses.push({ institutionId: { $in: instIds } });
+    if (slugs.length > 0) orClauses.push({ slug: { $in: slugs } });
+    const linkedTenants = await Tenant.find({ status: 'active', $or: orClauses })
+      .select('_id')
+      .lean();
     for (const t of linkedTenants) {
       ids.add(String(t._id));
     }
@@ -952,18 +1105,29 @@ const reviewDocument = async ({ documentId, decision, rejectionReason = '', acto
   return doc;
 };
 
-const deleteInstitution = async ({
+const hasExplicitInstitutionDeleteGrant = (actor = {}) => {
+  if (isSuperAdminRole(actor.platformRole)) return true;
+  if (!isPlatformAdminRole(actor.platformRole)) return false;
+  const granted = Array.isArray(actor.grantedPermissions) ? actor.grantedPermissions : [];
+  const revoked = Array.isArray(actor.revokedPermissions) ? actor.revokedPermissions : [];
+  return granted.includes('institutions:delete') && !revoked.includes('institutions:delete');
+};
+
+const permanentlyDeleteInstitution = async ({
   institutionId,
   reason,
-  hardDelete = false,
+  confirmInstitutionName,
   actor,
   ipAddress = ''
 }) => {
-  if (!reason || typeof reason !== 'string' || reason.trim().length < 3) {
-    throw createHttpError('A deletion reason (at least 3 characters) is required', 400);
+  if (!hasExplicitInstitutionDeleteGrant(actor)) {
+    throw createHttpError(
+      'Forbidden: only PLATFORM_SUPER_ADMIN or explicitly authorized platform administrators may permanently delete institutions',
+      403
+    );
   }
-  if (!isSuperAdminRole(actor.platformRole)) {
-    throw createHttpError('Forbidden: only PLATFORM_SUPER_ADMIN may delete institutions', 403);
+  if (!reason || typeof reason !== 'string' || reason.trim().length < 3) {
+    throw createHttpError('A permanent deletion reason (at least 3 characters) is required', 400);
   }
 
   const institution = await Institution.findById(institutionId);
@@ -971,45 +1135,208 @@ const deleteInstitution = async ({
     throw createHttpError('Institution not found', 404);
   }
 
-  const [courses, exams, problems, memberships] = await Promise.all([
-    Course.countDocuments({ institutionId: institution._id }),
-    Exam.countDocuments({ institutionId: institution._id }),
-    CodingProblem.countDocuments({ institutionId: institution._id }),
-    InstitutionMembership.countDocuments({ institutionId: institution._id })
-  ]);
-
-  let deletionMode = 'soft';
-  if (hardDelete && courses + exams + problems + memberships === 0) {
-    await Institution.deleteOne({ _id: institution._id });
-    deletionMode = 'hard';
-  } else {
-    institution.status = 'INACTIVE';
-    institution.suspensionReason = reason.trim().slice(0, 500);
-    await institution.save();
-    await InstitutionMembership.updateMany(
-      { institutionId: institution._id, status: { $in: ['ACTIVE', 'INVITED'] } },
-      { status: 'REMOVED' }
+  if (
+    typeof confirmInstitutionName !== 'string' ||
+    confirmInstitutionName.trim() !== institution.name.trim()
+  ) {
+    throw createHttpError(
+      `Institution name confirmation must match "${institution.name}" exactly`,
+      400
     );
   }
 
+  const instId = institution._id;
+  const snapshot = {
+    institutionId: String(instId),
+    name: institution.name,
+    slug: institution.slug,
+    institutionType: institution.institutionType,
+    previousStatus: institution.status
+  };
+
+  const [linkedTenant, courseIds, examIds, bankIds, assignmentIds, hackathonIds, postIds, jobOppIds] =
+    await Promise.all([
+      Tenant.findOne({ $or: [{ institutionId: instId }, { slug: institution.slug }] })
+        .select('_id')
+        .lean(),
+      Course.find({ institutionId: instId }).distinct('_id'),
+      Exam.find({ institutionId: instId }).distinct('_id'),
+      QuestionBank.find({ institutionId: instId }).distinct('_id'),
+      Assignment.find({ institutionId: instId }).distinct('_id'),
+      Hackathon.find({ institutionId: instId }).distinct('_id'),
+      CommunityPost.find({ institutionId: instId }).distinct('_id'),
+      JobOpportunity.find({ ownerInstitutionId: instId }).distinct('_id')
+    ]);
+
+  const courseAssignmentIds =
+    courseIds.length > 0
+      ? await Assignment.find({ courseId: { $in: courseIds } }).distinct('_id')
+      : [];
+  const allAssignmentIds = [
+    ...new Set([...assignmentIds.map(String), ...courseAssignmentIds.map(String)])
+  ];
+
+  let tenantDocIds = [];
+  if (linkedTenant?._id) {
+    const tenantDocs = await TenantDocument.find({ tenantId: linkedTenant._id })
+      .select('_id storageKey')
+      .lean();
+    tenantDocIds = tenantDocs.map((d) => d._id);
+    const storageKeys = tenantDocs.map((d) => d.storageKey).filter(Boolean);
+    if (storageKeys.length > 0) {
+      const storage = getStorageProvider();
+      await Promise.all(
+        storageKeys.map((key) => storage.deleteObject({ key }).catch(() => {}))
+      );
+    }
+  }
+
+  const [
+    membershipDel,
+    deptDel,
+    courseDel,
+    examDel,
+    bankDel,
+    problemDel,
+    codingSubDel,
+    oppDel
+  ] = await Promise.all([
+    InstitutionMembership.deleteMany({ institutionId: instId }),
+    Department.deleteMany({ institutionId: instId }),
+    (async () => {
+      if (allAssignmentIds.length > 0) {
+        await AssignmentSubmission.deleteMany({ assignmentId: { $in: allAssignmentIds } });
+        await Assignment.deleteMany({ _id: { $in: allAssignmentIds } });
+      }
+      if (courseIds.length > 0) {
+        await Lesson.deleteMany({ courseId: { $in: courseIds } });
+        await CourseModule.deleteMany({ courseId: { $in: courseIds } });
+        await LearningProgress.deleteMany({ courseId: { $in: courseIds } });
+        await CourseReview.deleteMany({ courseId: { $in: courseIds } });
+      }
+      await Enrollment.deleteMany({
+        $or: [
+          { institutionId: instId },
+          ...(courseIds.length > 0 ? [{ courseId: { $in: courseIds } }] : [])
+        ]
+      });
+      return Course.deleteMany({ institutionId: instId });
+    })(),
+    (async () => {
+      if (examIds.length > 0) {
+        await ExamEvaluation.deleteMany({ examId: { $in: examIds } });
+        await ExamAttempt.deleteMany({ examId: { $in: examIds } });
+      }
+      return Exam.deleteMany({ institutionId: instId });
+    })(),
+    (async () => {
+      if (bankIds.length > 0) {
+        await Question.deleteMany({ questionBankId: { $in: bankIds } });
+      }
+      return QuestionBank.deleteMany({ institutionId: instId });
+    })(),
+    CodingProblem.deleteMany({ institutionId: instId }),
+    CodingSubmission.deleteMany({ institutionId: instId }),
+    (async () => {
+      await JobApplication.deleteMany({
+        $or: [
+          { ownerInstitutionId: instId },
+          ...(jobOppIds.length > 0 ? [{ opportunityId: { $in: jobOppIds } }] : [])
+        ]
+      });
+      await RecruitmentPipeline.deleteMany({ ownerInstitutionId: instId });
+      await JobOpportunity.updateMany(
+        { allowedInstitutionIds: instId },
+        { $pull: { allowedInstitutionIds: instId } }
+      );
+      await CandidateVisibility.updateMany(
+        { allowedInstitutionIds: instId },
+        { $pull: { allowedInstitutionIds: instId } }
+      );
+      return JobOpportunity.deleteMany({ ownerInstitutionId: instId });
+    })()
+  ]);
+
+  await Promise.all([
+    postIds.length > 0 ? CommunityComment.deleteMany({ postId: { $in: postIds } }) : null,
+    CommunityReport.deleteMany({
+      $or: [
+        { institutionId: instId },
+        ...(postIds.length > 0 ? [{ postId: { $in: postIds } }] : [])
+      ]
+    }),
+    CommunityPost.deleteMany({ institutionId: instId }),
+    hackathonIds.length > 0
+      ? HackathonTeam.deleteMany({ hackathonId: { $in: hackathonIds } })
+      : null,
+    hackathonIds.length > 0
+      ? HackathonSubmission.deleteMany({ hackathonId: { $in: hackathonIds } })
+      : null,
+    Hackathon.deleteMany({ institutionId: instId }),
+    Notification.deleteMany({ institutionId: instId }),
+    NotificationDispatch.deleteMany({ institutionId: instId }),
+    OrganizationApplication.updateMany(
+      { provisionedInstitutionId: instId },
+      { $set: { provisionedInstitutionId: null } }
+    )
+  ]);
+
+  if (linkedTenant?._id) {
+    const customFieldIds = await CustomField.find({ tenantId: linkedTenant._id }).distinct('_id');
+    await Promise.all([
+      UserTenant.deleteMany({ tenantId: linkedTenant._id }),
+      tenantDocIds.length > 0
+        ? DocumentVerificationHistory.deleteMany({ tenantDocumentId: { $in: tenantDocIds } })
+        : null,
+      TenantDocument.deleteMany({ tenantId: linkedTenant._id }),
+      customFieldIds.length > 0
+        ? CustomFieldValue.deleteMany({ customFieldId: { $in: customFieldIds } })
+        : null,
+      CustomFieldValue.deleteMany({ targetType: 'tenant', targetId: linkedTenant._id }),
+      CustomField.deleteMany({ tenantId: linkedTenant._id }),
+      DocumentType.deleteMany({ tenantId: linkedTenant._id }),
+      Tenant.deleteOne({ _id: linkedTenant._id })
+    ]);
+  }
+
+  await Institution.deleteOne({ _id: instId });
+
+  const deletedCounts = {
+    memberships: membershipDel.deletedCount || 0,
+    departments: deptDel.deletedCount || 0,
+    courses: courseDel.deletedCount || 0,
+    exams: examDel.deletedCount || 0,
+    questionBanks: bankDel.deletedCount || 0,
+    codingProblems: problemDel.deletedCount || 0,
+    codingSubmissions: codingSubDel.deletedCount || 0,
+    opportunities: oppDel.deletedCount || 0
+  };
+
   await auditService.recordAuditEvent({
     actorId: actor._id,
-    institutionId: institution._id,
-    action: 'institution.deleted',
+    actorRole: actor.platformRole,
+    institutionId: instId,
+    targetEntityType: 'ORGANIZATION',
+    targetEntityId: snapshot.institutionId,
+    action: 'institution.permanently_deleted',
     ipAddress,
     status: 'SUCCESS',
     metadata: {
-      name: institution.name,
-      slug: institution.slug,
-      deletionMode,
-      reason: reason.trim().slice(0, 500)
+      name: snapshot.name,
+      slug: snapshot.slug,
+      previousStatus: snapshot.previousStatus,
+      deletionMode: 'permanent',
+      reason: reason.trim().slice(0, 500),
+      deletedCounts
     }
   });
 
   return {
-    institutionId: String(institution._id),
-    name: institution.name,
-    deletionMode
+    institutionId: snapshot.institutionId,
+    name: snapshot.name,
+    slug: snapshot.slug,
+    deletionMode: 'permanent',
+    deletedCounts
   };
 };
 
@@ -1035,7 +1362,10 @@ const listOrganizationApplications = async (query = {}) => {
       { contactEmail: regex }
     ];
   }
-  if (status && ['PENDING', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'SUSPENDED'].includes(status)) {
+  if (
+    status &&
+    ['PENDING', 'UNDER_REVIEW', 'NEEDS_INFO', 'APPROVED', 'REJECTED', 'SUSPENDED'].includes(status)
+  ) {
     filter.status = status;
   }
   if (
@@ -1084,6 +1414,7 @@ const reviewOrganizationApplication = async ({
   applicationId,
   status = null,
   internalNote = '',
+  additionalInfoRequestNote = '',
   actor,
   ipAddress = ''
 }) => {
@@ -1091,13 +1422,33 @@ const reviewOrganizationApplication = async ({
   if (!app) {
     throw createHttpError('Organization application not found', 404);
   }
+  if (app.applicationCategory === 'EMPLOYER' || app.organizationType === 'EMPLOYER') {
+    throw createHttpError(
+      'Employer onboarding applications must be reviewed through the Recruitment / Employer approval workflow',
+      400
+    );
+  }
 
   if (status) {
-    if (!['PENDING', 'UNDER_REVIEW', 'SUSPENDED'].includes(status)) {
-      throw createHttpError('Review status update must be PENDING, UNDER_REVIEW, or SUSPENDED', 400);
+    if (!['PENDING', 'UNDER_REVIEW', 'NEEDS_INFO', 'SUSPENDED'].includes(status)) {
+      throw createHttpError(
+        'Review status update must be PENDING, UNDER_REVIEW, NEEDS_INFO, or SUSPENDED',
+        400
+      );
     }
     if (app.status === 'APPROVED' && status !== 'SUSPENDED') {
       throw createHttpError('Approved applications cannot revert to PENDING or UNDER_REVIEW', 409);
+    }
+    if (status === 'NEEDS_INFO') {
+      const cleanReq = typeof additionalInfoRequestNote === 'string' ? additionalInfoRequestNote.trim() : '';
+      if (cleanReq.length < 5) {
+        throw createHttpError(
+          'An additionalInfoRequestNote (at least 5 characters) is required when requesting info',
+          400
+        );
+      }
+      app.additionalInfoRequestNote = cleanReq.slice(0, 1000);
+      app.additionalInfoRequestedAt = new Date();
     }
     app.status = status;
     app.reviewedBy = actor._id;
@@ -1137,6 +1488,12 @@ const approveOrganizationApplication = async ({
   const app = await OrganizationApplication.findById(applicationId);
   if (!app) {
     throw createHttpError('Organization application not found', 404);
+  }
+  if (app.applicationCategory === 'EMPLOYER' || app.organizationType === 'EMPLOYER') {
+    throw createHttpError(
+      'Employer onboarding applications must be reviewed through the Recruitment / Employer approval workflow',
+      400
+    );
   }
 
   // Idempotency / retry safety: prevent duplicate tenant creation if already approved
@@ -1237,6 +1594,12 @@ const rejectOrganizationApplication = async ({
   if (!app) {
     throw createHttpError('Organization application not found', 404);
   }
+  if (app.applicationCategory === 'EMPLOYER' || app.organizationType === 'EMPLOYER') {
+    throw createHttpError(
+      'Employer onboarding applications must be reviewed through the Recruitment / Employer approval workflow',
+      400
+    );
+  }
   if (app.status === 'APPROVED') {
     throw createHttpError('Cannot reject an already approved organization application', 409);
   }
@@ -1271,6 +1634,82 @@ const rejectOrganizationApplication = async ({
   return app;
 };
 
+const requestAdditionalInfoForApplication = async ({
+  applicationId,
+  requestNote,
+  internalNote = '',
+  actor,
+  ipAddress = ''
+}) => {
+  const cleanNote = typeof requestNote === 'string' ? requestNote.trim() : '';
+  if (cleanNote.length < 5) {
+    throw createHttpError('A requestNote (at least 5 characters) is required', 400);
+  }
+
+  const app = await OrganizationApplication.findById(applicationId);
+  if (!app) {
+    throw createHttpError('Organization application not found', 404);
+  }
+  if (app.applicationCategory === 'EMPLOYER' || app.organizationType === 'EMPLOYER') {
+    throw createHttpError(
+      'Employer onboarding applications must be reviewed through the Recruitment / Employer approval workflow',
+      400
+    );
+  }
+  if (app.status === 'APPROVED' || app.status === 'REJECTED') {
+    throw createHttpError(
+      'Cannot request additional info for an already approved or rejected application',
+      409
+    );
+  }
+
+  app.status = 'NEEDS_INFO';
+  app.additionalInfoRequestNote = cleanNote.slice(0, 1000);
+  app.additionalInfoRequestedAt = new Date();
+  app.reviewedBy = actor._id;
+  app.reviewedAt = new Date();
+  if (internalNote && typeof internalNote === 'string' && internalNote.trim()) {
+    app.internalNotes.push({
+      note: internalNote.trim().slice(0, 1000),
+      authorId: actor._id,
+      createdAt: new Date()
+    });
+  }
+  await app.save();
+
+  let emailDispatched = false;
+  const recipient = app.contactEmail || app.officialEmail;
+  if (recipient && (emailService.isSmtpConfigured() || emailService.hasCustomTransporter())) {
+    try {
+      await emailService.sendOrganizationAdditionalInfoRequestEmail({
+        to: recipient,
+        organizationName: app.organizationName,
+        requestNote: app.additionalInfoRequestNote,
+        applicationId: app._id.toString()
+      });
+      emailDispatched = true;
+    } catch {
+      emailDispatched = false;
+    }
+  }
+
+  await auditService.recordAuditEvent({
+    actorId: actor._id,
+    actorRole: actor.platformRole,
+    targetEntityType: 'ORGANIZATION_APPLICATION',
+    targetEntityId: app._id.toString(),
+    action: 'organization.application.info_requested',
+    ipAddress,
+    status: 'SUCCESS',
+    metadata: {
+      organizationName: app.organizationName,
+      emailDispatched
+    }
+  });
+
+  return { application: app, emailDispatched };
+};
+
 module.exports = {
   listInstitutions,
   createInstitution,
@@ -1279,12 +1718,15 @@ module.exports = {
   approveInstitution,
   suspendInstitution,
   activateInstitution,
-  deleteInstitution,
+  reactivateInstitution: activateInstitution,
+  permanentlyDeleteInstitution,
+  deleteInstitution: permanentlyDeleteInstitution,
   listOrganizationApplications,
   getOrganizationApplicationDetail,
   reviewOrganizationApplication,
   approveOrganizationApplication,
   rejectOrganizationApplication,
+  requestAdditionalInfoForApplication,
   listInstitutionMembers,
   addInstitutionMember,
   updateInstitutionMember,

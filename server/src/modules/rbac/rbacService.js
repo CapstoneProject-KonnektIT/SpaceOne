@@ -6,7 +6,9 @@
  */
 
 const mongoose = require('mongoose');
+const Institution = require('../identity/models/Institution');
 const InstitutionMembership = require('../identity/models/InstitutionMembership');
+const Tenant = require('../../models/tenantModel');
 const UserTenant = require('../../models/userTenantModel');
 const {
   PLATFORM_ROLES,
@@ -124,38 +126,86 @@ const getActiveInstitutionMembership = async (userId, institutionId) => {
   if (!userId || !institutionId || !mongoose.isValidObjectId(institutionId)) {
     return null;
   }
-  return InstitutionMembership.findOne({
+  const membership = await InstitutionMembership.findOne({
     userId,
     institutionId,
     status: 'ACTIVE'
   }).lean();
+  if (!membership) return null;
+  if (mongoose.connection.readyState === 1) {
+    const activeInst = await Institution.findOne({ _id: institutionId, status: 'ACTIVE' })
+      .select('_id')
+      .lean();
+    if (!activeInst) return null;
+  }
+  return membership;
 };
 
 const getActiveTenantMembership = async (userId, tenantId) => {
   if (!userId || !tenantId || !mongoose.isValidObjectId(tenantId)) {
     return null;
   }
-  return UserTenant.findOne({
+  const membership = await UserTenant.findOne({
     userId,
     tenantId,
     membershipStatus: 'active'
   }).lean();
+  if (!membership) return null;
+  if (mongoose.connection.readyState === 1) {
+    const tenant = await Tenant.findById(tenantId).select('status institutionId').lean();
+    if (!tenant || tenant.status !== 'active') return null;
+    if (tenant.institutionId) {
+      const activeInst = await Institution.exists({ _id: tenant.institutionId, status: 'ACTIVE' });
+      if (!activeInst) return null;
+    }
+  }
+  return membership;
 };
 
 const listActiveInstitutionMemberships = async (userId) => {
   if (!userId) return [];
-  return InstitutionMembership.find({
+  const memberships = await InstitutionMembership.find({
     userId,
     status: 'ACTIVE'
   }).lean();
+  if (memberships.length === 0) return [];
+  if (mongoose.connection.readyState !== 1) return memberships;
+  const instIds = [...new Set(memberships.map((m) => m.institutionId).filter(Boolean))];
+  if (instIds.length === 0) return [];
+  const activeInsts = await Institution.find({ _id: { $in: instIds }, status: 'ACTIVE' })
+    .select('_id')
+    .lean();
+  const activeSet = new Set(activeInsts.map((i) => String(i._id)));
+  return memberships.filter((m) => m.institutionId && activeSet.has(String(m.institutionId)));
 };
 
 const listActiveTenantMemberships = async (userId) => {
   if (!userId) return [];
-  return UserTenant.find({
+  const memberships = await UserTenant.find({
     userId,
     membershipStatus: 'active'
   }).lean();
+  if (memberships.length === 0) return [];
+  if (mongoose.connection.readyState !== 1) return memberships;
+  const tenantIds = [...new Set(memberships.map((m) => m.tenantId).filter(Boolean))];
+  if (tenantIds.length === 0) return [];
+  const activeTenants = await Tenant.find({ _id: { $in: tenantIds }, status: 'active' })
+    .select('_id institutionId')
+    .lean();
+  const linkedInstIds = activeTenants.map((t) => t.institutionId).filter(Boolean);
+  let activeInstSet = new Set();
+  if (linkedInstIds.length > 0) {
+    const activeInsts = await Institution.find({ _id: { $in: linkedInstIds }, status: 'ACTIVE' })
+      .select('_id')
+      .lean();
+    activeInstSet = new Set(activeInsts.map((i) => String(i._id)));
+  }
+  const activeTenantSet = new Set(
+    activeTenants
+      .filter((t) => !t.institutionId || activeInstSet.has(String(t.institutionId)))
+      .map((t) => String(t._id))
+  );
+  return memberships.filter((m) => m.tenantId && activeTenantSet.has(String(m.tenantId)));
 };
 
 const getInstitutionPermissions = async (user, institutionId) => {

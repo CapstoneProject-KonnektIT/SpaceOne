@@ -16,6 +16,7 @@ import {
 import { recruiterAPI } from '../../services/api';
 import LoadingState from '../../components/ui/LoadingState';
 import StatusBadge from '../../components/ui/StatusBadge';
+import UserAvatar from '../../components/ui/UserAvatar';
 import { isSafeExternalUrl, formatDisplayUrl } from '../../utils/codingProfileLinks';
 import { formatStatusLabel } from '../../utils/formatters';
 
@@ -175,13 +176,7 @@ const RecruiterCandidateProfilePage = () => {
       <section className="card" style={{ padding: '1.35rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-            <div className="rec-avatar" style={{ width: 56, height: 56, fontSize: '1.15rem' }}>
-              {candidate.avatarUrl ? (
-                <img src={candidate.avatarUrl} alt={candidate.name} />
-              ) : (
-                candidate.name.slice(0, 2).toUpperCase()
-              )}
-            </div>
+            <UserAvatar user={candidate} size={56} className="rec-avatar" />
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <h1 style={{ margin: 0, fontSize: '1.3rem' }}>{candidate.name}</h1>

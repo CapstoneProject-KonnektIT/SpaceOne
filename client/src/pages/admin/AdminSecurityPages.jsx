@@ -9,14 +9,8 @@ import {
   formatStatusLabel,
   formatUserAgent
 } from '../../utils/formatters';
-import {
-  AdminConfirmModal,
-  AdminSkeleton,
-  AdminStatCard,
-  AdminToast,
-  formatDateTime,
-  statusBadgeClass
-} from '../../components/admin/AdminUI';
+import { AdminConfirmModal, AdminSkeleton, AdminStatCard, AdminToast } from '../../components/admin/AdminUI';
+import { formatDateTime, statusBadgeClass } from '../../utils/adminFormatters';
 
 export const AdminSecurityPage = () => {
   const [data, setData] = useState(null);

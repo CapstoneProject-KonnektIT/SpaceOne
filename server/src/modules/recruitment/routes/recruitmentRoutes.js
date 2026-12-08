@@ -38,7 +38,7 @@ const requireAuthorizedRecruiterOnboarding = async (req, res, next) => {
     }
     const userId = req.user._id;
     const [instMemberships, recMemberships] = await Promise.all([
-      InstitutionMembership.find({ userId, status: 'ACTIVE' }).select('role').lean(),
+      rbacService.listActiveInstitutionMemberships(userId),
       RecruiterMembership.find({ userId, status: 'ACTIVE' }).select('role').lean()
     ]);
     const hasPlacementHead = instMemberships.some(
@@ -184,6 +184,13 @@ router.post(
 
 router.get('/resumes/me', authenticate, studentController.getMyResume);
 
+router.delete(
+  '/resumes/me',
+  authenticate,
+  requirePermission(PERMISSIONS.RECRUITMENT_APPLICATIONS_CREATE),
+  studentController.deleteMyResume
+);
+
 router.get('/resumes/:resumeId', authenticate, studentController.downloadResume);
 
 router.get(
@@ -297,6 +304,8 @@ router.get(
   '/recruiter/organization',
   authenticate,
   requireRecruiterAccess({
+    allowPlatformAdmin: true,
+    requireOrgContext: true,
     permissions: [PERMISSIONS.RECRUITER_ORGANIZATION_READ, PERMISSIONS.EMPLOYER_ORGANIZATION_VIEW]
   }),
   recruiterController.getOrganizationDetail
@@ -306,6 +315,8 @@ router.patch(
   '/recruiter/organization',
   authenticate,
   requireRecruiterAccess({
+    allowPlatformAdmin: true,
+    requireOrgContext: true,
     roles: [RECRUITER_ROLES.RECRUITER_ADMIN, RECRUITER_ROLES.EMPLOYER_ADMIN],
     permissions: [PERMISSIONS.RECRUITER_ORGANIZATION_UPDATE, PERMISSIONS.EMPLOYER_ORGANIZATION_UPDATE]
   }),
@@ -316,6 +327,8 @@ router.get(
   '/recruiter/verification',
   authenticate,
   requireRecruiterAccess({
+    allowPlatformAdmin: true,
+    requireOrgContext: true,
     permissions: [PERMISSIONS.RECRUITER_ORGANIZATION_READ, PERMISSIONS.EMPLOYER_ORGANIZATION_VIEW]
   }),
   recruiterController.getVerificationStatus
@@ -325,6 +338,8 @@ router.post(
   '/recruiter/verification',
   authenticate,
   requireRecruiterAccess({
+    allowPlatformAdmin: true,
+    requireOrgContext: true,
     roles: [RECRUITER_ROLES.RECRUITER_ADMIN, RECRUITER_ROLES.EMPLOYER_ADMIN],
     permissions: [PERMISSIONS.RECRUITER_ORGANIZATION_UPDATE, PERMISSIONS.EMPLOYER_ORGANIZATION_UPDATE]
   }),
@@ -335,6 +350,8 @@ router.get(
   '/recruiter/members',
   authenticate,
   requireRecruiterAccess({
+    allowPlatformAdmin: true,
+    requireOrgContext: true,
     permissions: [PERMISSIONS.RECRUITER_MEMBERS_READ, PERMISSIONS.EMPLOYER_TEAM_VIEW]
   }),
   recruiterController.listMembers
@@ -344,6 +361,8 @@ router.post(
   '/recruiter/members',
   authenticate,
   requireRecruiterAccess({
+    allowPlatformAdmin: true,
+    requireOrgContext: true,
     roles: [RECRUITER_ROLES.RECRUITER_ADMIN, RECRUITER_ROLES.EMPLOYER_ADMIN],
     permissions: [PERMISSIONS.RECRUITER_MEMBERS_MANAGE, PERMISSIONS.EMPLOYER_TEAM_MANAGE]
   }),
@@ -355,6 +374,8 @@ router.patch(
   authenticate,
   validateObjectId('memberId'),
   requireRecruiterAccess({
+    allowPlatformAdmin: true,
+    requireOrgContext: true,
     roles: [RECRUITER_ROLES.RECRUITER_ADMIN, RECRUITER_ROLES.EMPLOYER_ADMIN],
     permissions: [
       PERMISSIONS.RECRUITER_MEMBERS_MANAGE,
@@ -370,6 +391,8 @@ router.delete(
   authenticate,
   validateObjectId('memberId'),
   requireRecruiterAccess({
+    allowPlatformAdmin: true,
+    requireOrgContext: true,
     roles: [RECRUITER_ROLES.RECRUITER_ADMIN, RECRUITER_ROLES.EMPLOYER_ADMIN],
     permissions: [
       PERMISSIONS.RECRUITER_MEMBERS_MANAGE,
@@ -384,6 +407,8 @@ router.post(
   '/recruiter/invitations/team',
   authenticate,
   requireRecruiterAccess({
+    allowPlatformAdmin: true,
+    requireOrgContext: true,
     roles: [RECRUITER_ROLES.RECRUITER_ADMIN, RECRUITER_ROLES.EMPLOYER_ADMIN],
     permissions: [PERMISSIONS.EMPLOYER_TEAM_INVITE, PERMISSIONS.RECRUITER_MEMBERS_MANAGE]
   }),
@@ -394,6 +419,8 @@ router.get(
   '/recruiter/invitations/team',
   authenticate,
   requireRecruiterAccess({
+    allowPlatformAdmin: true,
+    requireOrgContext: true,
     permissions: [
       PERMISSIONS.EMPLOYER_TEAM_VIEW,
       PERMISSIONS.EMPLOYER_TEAM_INVITE,
@@ -408,6 +435,8 @@ router.delete(
   authenticate,
   validateObjectId('invitationId'),
   requireRecruiterAccess({
+    allowPlatformAdmin: true,
+    requireOrgContext: true,
     roles: [RECRUITER_ROLES.RECRUITER_ADMIN, RECRUITER_ROLES.EMPLOYER_ADMIN],
     permissions: [PERMISSIONS.EMPLOYER_TEAM_MANAGE, PERMISSIONS.RECRUITER_MEMBERS_MANAGE]
   }),
@@ -422,9 +451,9 @@ router.get(
   '/recruiter/candidates',
   authenticate,
   searchLimiter,
-  requireRecruiterAccess({
-    permissions: [PERMISSIONS.RECRUITER_CANDIDATES_SEARCH],
-    requireVerifiedOrg: true
+  requireRecruitmentAccess({
+    permissions: [PERMISSIONS.RECRUITER_CANDIDATES_SEARCH, PERMISSIONS.CAREER_VIEW_TALENT_POOL],
+    requireVerifiedRecruiterOrg: true
   }),
   recruiterController.searchCandidates
 );
@@ -433,9 +462,9 @@ router.get(
   '/recruiter/candidates/:candidateId',
   authenticate,
   validateObjectId('candidateId'),
-  requireRecruiterAccess({
-    permissions: [PERMISSIONS.RECRUITER_CANDIDATES_VIEW],
-    requireVerifiedOrg: true
+  requireRecruitmentAccess({
+    permissions: [PERMISSIONS.RECRUITER_CANDIDATES_VIEW, PERMISSIONS.CAREER_VIEW_TALENT_POOL],
+    requireVerifiedRecruiterOrg: true
   }),
   recruiterController.getCandidateProfile
 );
@@ -446,6 +475,8 @@ router.post(
   invitationLimiter,
   validateObjectId('candidateId'),
   requireRecruiterAccess({
+    allowPlatformAdmin: true,
+    requireOrgContext: true,
     permissions: [PERMISSIONS.RECRUITER_CANDIDATES_CONTACT],
     requireVerifiedOrg: true
   }),
@@ -459,7 +490,10 @@ router.post(
 router.get(
   '/recruiter/shortlists',
   authenticate,
-  requireRecruiterAccess({ permissions: [PERMISSIONS.RECRUITER_CANDIDATES_SAVE] }),
+  requireRecruiterAccess({
+    allowPlatformAdmin: true,
+    permissions: [PERMISSIONS.RECRUITER_CANDIDATES_SAVE]
+  }),
   recruiterController.listShortlists
 );
 
@@ -467,6 +501,8 @@ router.post(
   '/recruiter/shortlists',
   authenticate,
   requireRecruiterAccess({
+    allowPlatformAdmin: true,
+    requireOrgContext: true,
     permissions: [PERMISSIONS.RECRUITER_CANDIDATES_SAVE],
     requireVerifiedOrg: true
   }),
@@ -477,14 +513,21 @@ router.delete(
   '/recruiter/shortlists/:candidateId',
   authenticate,
   validateObjectId('candidateId'),
-  requireRecruiterAccess({ permissions: [PERMISSIONS.RECRUITER_CANDIDATES_SAVE] }),
+  requireRecruiterAccess({
+    allowPlatformAdmin: true,
+    requireOrgContext: true,
+    permissions: [PERMISSIONS.RECRUITER_CANDIDATES_SAVE]
+  }),
   recruiterController.removeShortlist
 );
 
 router.get(
   '/recruiter/invitations',
   authenticate,
-  requireRecruiterAccess({ permissions: [PERMISSIONS.RECRUITER_INVITATIONS_CREATE] }),
+  requireRecruiterAccess({
+    allowPlatformAdmin: true,
+    permissions: [PERMISSIONS.RECRUITER_INVITATIONS_CREATE]
+  }),
   recruiterController.listOrgInvitations
 );
 
@@ -493,6 +536,8 @@ router.post(
   authenticate,
   invitationLimiter,
   requireRecruiterAccess({
+    allowPlatformAdmin: true,
+    requireOrgContext: true,
     permissions: [PERMISSIONS.RECRUITER_INVITATIONS_CREATE],
     requireVerifiedOrg: true
   }),
@@ -502,16 +547,18 @@ router.post(
 router.get(
   '/recruiter/pipeline',
   authenticate,
-  requireRecruiterAccess({ permissions: [PERMISSIONS.RECRUITER_PIPELINE_MANAGE] }),
+  requireRecruitmentAccess({
+    permissions: [PERMISSIONS.RECRUITER_PIPELINE_MANAGE, PERMISSIONS.RECRUITMENT_MANAGE_APPLICATIONS]
+  }),
   recruiterController.listPipeline
 );
 
 router.post(
   '/recruiter/pipeline',
   authenticate,
-  requireRecruiterAccess({
-    permissions: [PERMISSIONS.RECRUITER_PIPELINE_MANAGE],
-    requireVerifiedOrg: true
+  requireRecruitmentAccess({
+    permissions: [PERMISSIONS.RECRUITER_PIPELINE_MANAGE, PERMISSIONS.RECRUITMENT_MANAGE_APPLICATIONS],
+    requireVerifiedRecruiterOrg: true
   }),
   recruiterController.addCandidateToPipeline
 );
@@ -520,7 +567,9 @@ router.patch(
   '/recruiter/pipeline/:entryId',
   authenticate,
   validateObjectId('entryId'),
-  requireRecruiterAccess({ permissions: [PERMISSIONS.RECRUITER_PIPELINE_MANAGE] }),
+  requireRecruitmentAccess({
+    permissions: [PERMISSIONS.RECRUITER_PIPELINE_MANAGE, PERMISSIONS.RECRUITMENT_MANAGE_APPLICATIONS]
+  }),
   recruiterController.updatePipelineEntry
 );
 
@@ -528,7 +577,9 @@ router.post(
   '/recruiter/pipeline/:entryId/notes',
   authenticate,
   validateObjectId('entryId'),
-  requireRecruiterAccess({ permissions: [PERMISSIONS.RECRUITER_PIPELINE_MANAGE] }),
+  requireRecruitmentAccess({
+    permissions: [PERMISSIONS.RECRUITER_PIPELINE_MANAGE, PERMISSIONS.RECRUITMENT_MANAGE_APPLICATIONS]
+  }),
   recruiterController.addPipelineNote
 );
 
@@ -536,6 +587,8 @@ router.get(
   '/recruiter/activity',
   authenticate,
   requireRecruiterAccess({
+    allowPlatformAdmin: true,
+    requireOrgContext: true,
     permissions: [PERMISSIONS.RECRUITER_ORGANIZATION_READ, PERMISSIONS.EMPLOYER_ORGANIZATION_VIEW]
   }),
   recruiterController.listOrgActivity
@@ -545,9 +598,9 @@ router.post(
   '/recruiter/ai/search',
   authenticate,
   searchLimiter,
-  requireRecruiterAccess({
-    permissions: [PERMISSIONS.RECRUITER_AI_SEARCH],
-    requireVerifiedOrg: true
+  requireRecruitmentAccess({
+    permissions: [PERMISSIONS.RECRUITER_AI_SEARCH, PERMISSIONS.AI_RECRUITER_INTELLIGENCE],
+    requireVerifiedRecruiterOrg: true
   }),
   recruiterController.aiSearchTalent
 );
@@ -660,6 +713,116 @@ router.post(
   validateObjectId('applicationId'),
   requireRecruitmentAccess({ permissions: [PERMISSIONS.RECRUITMENT_MANAGE_APPLICATIONS] }),
   recruiterController.addApplicationNote
+);
+
+router.get(
+  '/recruiter/placement/students',
+  authenticate,
+  requireRecruitmentAccess({
+    permissions: [
+      PERMISSIONS.RECRUITMENT_VIEW_APPLICANTS,
+      PERMISSIONS.RECRUITER_CANDIDATES_SEARCH,
+      PERMISSIONS.RECRUITMENT_MANAGE_ALL
+    ]
+  }),
+  recruiterController.getCampusStudentDirectory
+);
+
+router.get(
+  '/recruiter/placement/analytics',
+  authenticate,
+  requireRecruitmentAccess({
+    permissions: [
+      PERMISSIONS.RECRUITMENT_VIEW,
+      PERMISSIONS.RECRUITMENT_VIEW_APPLICANTS,
+      PERMISSIONS.RECRUITMENT_MANAGE_ALL
+    ]
+  }),
+  recruiterController.getPlacementAnalytics
+);
+
+router.get(
+  '/recruiter/assessments/catalog',
+  authenticate,
+  requireRecruitmentAccess({
+    permissions: [
+      PERMISSIONS.RECRUITMENT_CREATE,
+      PERMISSIONS.RECRUITMENT_EDIT,
+      PERMISSIONS.RECRUITMENT_VIEW,
+      PERMISSIONS.RECRUITMENT_MANAGE_ALL
+    ]
+  }),
+  recruiterController.getAssessmentCatalog
+);
+
+router.get(
+  '/recruiter/applications/:applicationId/assessments',
+  authenticate,
+  validateObjectId('applicationId'),
+  requireRecruitmentAccess({
+    permissions: [
+      PERMISSIONS.RECRUITMENT_VIEW_APPLICANTS,
+      PERMISSIONS.RECRUITMENT_MANAGE_APPLICATIONS,
+      PERMISSIONS.RECRUITMENT_MANAGE_ALL
+    ]
+  }),
+  recruiterController.getApplicationAssessments
+);
+
+router.post(
+  '/recruiter/applications/:applicationId/interviews',
+  authenticate,
+  validateObjectId('applicationId'),
+  requireRecruitmentAccess({
+    permissions: [
+      PERMISSIONS.RECRUITMENT_MANAGE_APPLICATIONS,
+      PERMISSIONS.RECRUITER_PIPELINE_MANAGE,
+      PERMISSIONS.RECRUITMENT_MANAGE_ALL
+    ]
+  }),
+  recruiterController.scheduleInterview
+);
+
+router.patch(
+  '/recruiter/applications/:applicationId/interviews/:interviewId',
+  authenticate,
+  validateObjectId('applicationId', 'interviewId'),
+  requireRecruitmentAccess({
+    permissions: [
+      PERMISSIONS.RECRUITMENT_MANAGE_APPLICATIONS,
+      PERMISSIONS.RECRUITER_PIPELINE_MANAGE,
+      PERMISSIONS.RECRUITMENT_MANAGE_ALL
+    ]
+  }),
+  recruiterController.rescheduleInterview
+);
+
+router.post(
+  '/recruiter/applications/:applicationId/interviews/:interviewId/cancel',
+  authenticate,
+  validateObjectId('applicationId', 'interviewId'),
+  requireRecruitmentAccess({
+    permissions: [
+      PERMISSIONS.RECRUITMENT_MANAGE_APPLICATIONS,
+      PERMISSIONS.RECRUITER_PIPELINE_MANAGE,
+      PERMISSIONS.RECRUITMENT_MANAGE_ALL
+    ]
+  }),
+  recruiterController.cancelInterview
+);
+
+router.post(
+  '/recruiter/applications/:applicationId/interviews/:interviewId/complete',
+  authenticate,
+  validateObjectId('applicationId', 'interviewId'),
+  requireRecruitmentAccess({
+    permissions: [
+      PERMISSIONS.RECRUITMENT_MANAGE_APPLICATIONS,
+      PERMISSIONS.RECRUITER_PIPELINE_MANAGE,
+      PERMISSIONS.RECRUITMENT_MANAGE_ALL
+    ]
+  }),
+  recruiterController.completeInterview
 );
 
 module.exports = router;

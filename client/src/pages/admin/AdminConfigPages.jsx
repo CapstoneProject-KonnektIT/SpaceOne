@@ -6,13 +6,8 @@ import {
   formatFeatureFlagLabel,
   formatStatusLabel
 } from '../../utils/formatters';
-import {
-  AdminConfirmModal,
-  AdminSkeleton,
-  AdminToast,
-  formatDateTime,
-  statusBadgeClass
-} from '../../components/admin/AdminUI';
+import { AdminConfirmModal, AdminSkeleton, AdminToast } from '../../components/admin/AdminUI';
+import { formatDateTime, statusBadgeClass } from '../../utils/adminFormatters';
 
 export const AdminIntegrationsPage = () => {
   const [data, setData] = useState(null);

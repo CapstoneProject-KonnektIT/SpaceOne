@@ -321,6 +321,7 @@ const postRecruiterSearch = async (req, res, next) => {
       organizationId: req.recruiterOrganizationId,
       handler: ({ trackProviderResult }) =>
         recruiterAiService.searchTalentWithAi({
+          recruitmentScope: req.recruitmentScope,
           organizationId: req.recruiterOrganizationId,
           prompt: req.body?.prompt || '',
           previousCriteria: req.body?.previousCriteria || null,
@@ -345,6 +346,7 @@ const postRecruiterMatch = async (req, res, next) => {
       organizationId: req.recruiterOrganizationId,
       handler: ({ trackProviderResult }) =>
         recruiterAiService.matchCandidatesForOpportunity({
+          recruitmentScope: req.recruitmentScope,
           organizationId: req.recruiterOrganizationId,
           opportunityId: req.body?.opportunityId,
           limit: req.body?.limit || 12,
@@ -367,6 +369,7 @@ const postRecruiterCompare = async (req, res, next) => {
       organizationId: req.recruiterOrganizationId,
       handler: ({ trackProviderResult }) =>
         recruiterAiService.compareCandidatesForRecruiter({
+          recruitmentScope: req.recruitmentScope,
           organizationId: req.recruiterOrganizationId,
           candidateIds: req.body?.candidateIds || [],
           opportunityId: validateOptionalObjectId(req.body?.opportunityId, 'opportunityId'),

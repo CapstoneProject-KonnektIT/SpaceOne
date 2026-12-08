@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Briefcase, FileText, Bookmark, Mail, Sparkles, ArrowRight } from 'lucide-react';
+import { Briefcase, FileText, Bookmark, Mail, Sparkles, ArrowRight, GraduationCap } from 'lucide-react';
 import { recruiterAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { usePermission } from '../../hooks/usePermission';
+import { useRole } from '../../hooks/useRole';
+import { PERMISSIONS } from '../../constants/rbac';
 import StatCard from '../../components/ui/StatCard';
 import StatusBadge from '../../components/ui/StatusBadge';
 import LoadingState from '../../components/ui/LoadingState';
@@ -11,7 +14,20 @@ import { formatDate, formatStatusLabel } from '../../utils/formatters';
 
 const RecruiterOverviewPage = () => {
   const { activeInstitutionId, activeRecruiterOrgId } = useAuth();
+  const { hasPermission } = usePermission();
+  const { isPlacementHead } = useRole();
+  const showPlacementAnalytics = isPlacementHead(activeInstitutionId);
+  const canManageOpps = hasPermission(PERMISSIONS.RECRUITMENT_VIEW, activeInstitutionId, activeRecruiterOrgId);
+  const canAiSearch = hasPermission(PERMISSIONS.RECRUITER_AI_SEARCH, activeInstitutionId, activeRecruiterOrgId);
+  const canPipeline =
+    hasPermission(PERMISSIONS.RECRUITER_PIPELINE_MANAGE, activeInstitutionId, activeRecruiterOrgId) ||
+    hasPermission(PERMISSIONS.RECRUITMENT_MANAGE_APPLICATIONS, activeInstitutionId, activeRecruiterOrgId);
+  const canViewApps = hasPermission(PERMISSIONS.RECRUITMENT_VIEW_APPLICANTS, activeInstitutionId, activeRecruiterOrgId);
+  const canFindTalent =
+    hasPermission(PERMISSIONS.RECRUITER_CANDIDATES_SEARCH, activeInstitutionId, activeRecruiterOrgId) ||
+    hasPermission(PERMISSIONS.CAREER_VIEW_TALENT_POOL, activeInstitutionId, activeRecruiterOrgId);
   const [data, setData] = useState(null);
+  const [placementAnalytics, setPlacementAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -19,10 +35,25 @@ const RecruiterOverviewPage = () => {
     let active = true;
     (async () => {
       try {
-        const res = await recruiterAPI.getOverview();
-        if (active && res.success) {
+        const [res, placementRes] = await Promise.all([
+          recruiterAPI.getOverview(),
+          showPlacementAnalytics
+            ? recruiterAPI
+                .getPlacementAnalytics(
+                  activeInstitutionId ? { institutionId: activeInstitutionId } : {}
+                )
+                .catch(() => null)
+            : Promise.resolve(null)
+        ]);
+        if (!active) return;
+        if (res.success) {
           setData(res.data);
           setError('');
+        }
+        if (placementRes?.success) {
+          setPlacementAnalytics(placementRes.data || null);
+        } else {
+          setPlacementAnalytics(null);
         }
       } catch (err) {
         if (active) setError(err.message || 'Unable to load recruiter overview.');
@@ -33,7 +64,7 @@ const RecruiterOverviewPage = () => {
     return () => {
       active = false;
     };
-  }, [activeInstitutionId, activeRecruiterOrgId]);
+  }, [activeInstitutionId, activeRecruiterOrgId, showPlacementAnalytics]);
 
   if (loading) return <LoadingState message="Loading organization recruitment overview..." />;
 
@@ -61,13 +92,17 @@ const RecruiterOverviewPage = () => {
           </p>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-          <Link to="/recruiter/opportunities" className="btn btn-secondary btn-sm">
-            Manage Opportunities
-          </Link>
-          <Link to="/recruiter/ai-search" className="btn btn-primary btn-sm">
-            <Sparkles size={14} />
-            <span>AI Talent Search</span>
-          </Link>
+          {canManageOpps && (
+            <Link to="/recruiter/opportunities" className="btn btn-secondary btn-sm">
+              Manage Opportunities
+            </Link>
+          )}
+          {canAiSearch && (
+            <Link to="/recruiter/ai-search" className="btn btn-primary btn-sm">
+              <Sparkles size={14} />
+              <span>AI Talent Search</span>
+            </Link>
+          )}
         </div>
       </div>
 
@@ -102,9 +137,11 @@ const RecruiterOverviewPage = () => {
         <div className="card" style={{ padding: '1rem 1.25rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
             <h2 style={{ margin: 0, fontSize: '0.96rem' }}>Talent Pipeline Distribution</h2>
-            <Link to="/recruiter/pipeline" className="btn btn-secondary btn-sm">
-              Open Pipeline
-            </Link>
+            {canPipeline && (
+              <Link to="/recruiter/pipeline" className="btn btn-secondary btn-sm">
+                Open Pipeline
+              </Link>
+            )}
           </div>
           <div className="rec-chip-row">
             {pipelineStages.map(([stage, count]) => (
@@ -120,9 +157,11 @@ const RecruiterOverviewPage = () => {
         <section className="card" style={{ padding: '1.15rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem' }}>
             <h2 style={{ margin: 0, fontSize: '1rem' }}>Recent Applications</h2>
-            <Link to="/recruiter/applications" className="btn btn-secondary btn-sm">
-              View All
-            </Link>
+            {canViewApps && (
+              <Link to="/recruiter/applications" className="btn btn-secondary btn-sm">
+                View All
+              </Link>
+            )}
           </div>
           {(data?.recentApplications || []).length === 0 ? (
             <EmptyState
@@ -189,9 +228,11 @@ const RecruiterOverviewPage = () => {
       <section className="card" style={{ padding: '1.15rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem' }}>
           <h2 style={{ margin: 0, fontSize: '1rem' }}>Discoverable Candidate Recommendations</h2>
-          <Link to="/recruiter/talent" className="btn btn-secondary btn-sm">
-            Find Talent <ArrowRight size={14} />
-          </Link>
+          {canFindTalent && (
+            <Link to="/recruiter/talent" className="btn btn-secondary btn-sm">
+              Find Talent <ArrowRight size={14} />
+            </Link>
+          )}
         </div>
         {(data?.candidateRecommendations || []).length === 0 ? (
           <EmptyState
@@ -223,6 +264,135 @@ const RecruiterOverviewPage = () => {
           </div>
         )}
       </section>
+
+      {placementAnalytics && !placementAnalytics.requiresInstitutionSelection && (
+        <section className="card" style={{ padding: '1.15rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <h2 style={{ margin: 0, fontSize: '1.02rem', display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+              <GraduationCap size={17} /> Campus Placement Analytics
+            </h2>
+            <Link to="/recruiter/talent" className="btn btn-secondary btn-sm">
+              Open Campus Directory <ArrowRight size={14} />
+            </Link>
+          </div>
+
+          <div className="adm-stat-grid">
+            <StatCard
+              label="Total Campus Students"
+              value={placementAnalytics.summary?.totalStudents ?? 0}
+              subtitle={`${placementAnalytics.summary?.inProcessStudents ?? 0} in active process`}
+            />
+            <StatCard
+              label="Placed Students"
+              value={placementAnalytics.summary?.placedStudents ?? 0}
+              subtitle={`${placementAnalytics.summary?.totalOffers ?? 0} total offers`}
+            />
+            <StatCard
+              label="Placement Rate"
+              value={`${placementAnalytics.summary?.placementRatePercent ?? 0}%`}
+              subtitle={`${placementAnalytics.summary?.participatingCompanies ?? 0} companies with applicants`}
+            />
+            <StatCard
+              label="Unplaced Students"
+              value={placementAnalytics.summary?.unplacedStudents ?? 0}
+              subtitle={`${placementAnalytics.summary?.totalApplications ?? 0} total applications`}
+            />
+          </div>
+
+          <div className="rec-grid-2">
+            <div>
+              <h3 style={{ margin: '0 0 0.5rem', fontSize: '0.92rem' }}>Department Placement Breakdown</h3>
+              {(placementAnalytics.byDepartment || []).length === 0 ? (
+                <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--color-text-muted)' }}>No student department data yet.</p>
+              ) : (
+                <div className="adm-table-wrap">
+                  <table className="adm-table">
+                    <thead>
+                      <tr>
+                        <th>Department</th>
+                        <th>Placed / Total</th>
+                        <th>Rate</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {placementAnalytics.byDepartment.map((dept) => (
+                        <tr key={dept.code || dept.name}>
+                          <td>{dept.name} ({dept.code})</td>
+                          <td>{dept.placedStudents} / {dept.totalStudents}</td>
+                          <td>{dept.placementRatePercent}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <h3 style={{ margin: '0 0 0.5rem', fontSize: '0.92rem' }}>Company Offers &amp; Hiring Activity</h3>
+              {(placementAnalytics.companyOffers || []).length === 0 ? (
+                <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--color-text-muted)' }}>No campus employer offers recorded yet.</p>
+              ) : (
+                <div className="adm-table-wrap">
+                  <table className="adm-table">
+                    <thead>
+                      <tr>
+                        <th>Company</th>
+                        <th>Applications</th>
+                        <th>Offers (Selected)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {placementAnalytics.companyOffers.map((co) => (
+                        <tr key={co.companyName}>
+                          <td>{co.companyName}</td>
+                          <td>{co.totalApplications}</td>
+                          <td>{co.selectedCount}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {(placementAnalytics.unplacedStudents || []).length > 0 && (
+            <div>
+              <h3 style={{ margin: '0 0 0.5rem', fontSize: '0.92rem' }}>
+                Unplaced Students Follow-up ({placementAnalytics.unplacedStudents.length})
+              </h3>
+              <div className="adm-table-wrap">
+                <table className="adm-table">
+                  <thead>
+                    <tr>
+                      <th>Student</th>
+                      <th>Department</th>
+                      <th>Batch</th>
+                      <th>Coding Solved</th>
+                      <th>Applications</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {placementAnalytics.unplacedStudents.slice(0, 10).map((st) => (
+                      <tr key={st.id}>
+                        <td>
+                          <Link to={`/recruiter/talent/${st.id}`}>{st.name}</Link>
+                          <div style={{ fontSize: '0.74rem', color: 'var(--color-text-muted)' }}>{st.email}</div>
+                        </td>
+                        <td>{st.department ? `${st.department.name} (${st.department.code})` : '—'}</td>
+                        <td>{st.batch || st.graduationYear || '—'}</td>
+                        <td>{st.codingSolved ?? 0}</td>
+                        <td>{st.applicationsCount ?? 0}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 };

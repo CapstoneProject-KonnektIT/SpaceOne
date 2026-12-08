@@ -1,4 +1,5 @@
 const User = require('./models/User');
+const Institution = require('./models/Institution');
 const InstitutionMembership = require('./models/InstitutionMembership');
 const authRoutes = require('./routes/authRoutes');
 const userRoutes = require('./routes/userRoutes');
@@ -46,15 +47,18 @@ const getUserSummaries = async (userIds = []) => {
   return users.map(toSafeUserSummary);
 };
 
-// Check if a user has an active membership in an institution
+// Check if a user has an active membership in an active institution
 const getActiveMembership = async (userId, institutionId) => {
-  const membership = await InstitutionMembership.findOne({
-    userId,
-    institutionId,
-    status: 'ACTIVE'
-  });
+  const [membership, activeInst] = await Promise.all([
+    InstitutionMembership.findOne({
+      userId,
+      institutionId,
+      status: 'ACTIVE'
+    }),
+    Institution.exists({ _id: institutionId, status: 'ACTIVE' })
+  ]);
 
-  if (!membership) return null;
+  if (!membership || !activeInst) return null;
 
   return {
     id: membership._id.toString(),
@@ -127,7 +131,7 @@ const setUserStatus = async (userId, status, options = {}) => {
   const user = await User.findByIdAndUpdate(
     userId,
     { status },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (status !== 'ACTIVE' && user) {

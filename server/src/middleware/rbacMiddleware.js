@@ -466,23 +466,94 @@ const requireRecruiterAccess = (options = {}) => {
     permissions = [],
     requireAllPermissions = false,
     requireVerifiedOrg = false,
-    allowPlatformAdmin = false
+    allowPlatformAdmin = false,
+    requireOrgContext = false
   } = options;
 
   return async (req, res, next) => {
     try {
       const userId = ensureUser(req);
+      const platformRole = normalizePlatformRole(req.user.platformRole);
 
-      if (allowPlatformAdmin && isPlatformAdminRole(req.user.platformRole)) {
+      if (platformRole === PLATFORM_ROLES.PLATFORM_SUPPORT) {
+        throw createHttpError('Forbidden: Platform Support does not have recruitment portal access', 403);
+      }
+
+      if (allowPlatformAdmin && isPlatformAdminRole(platformRole)) {
+        const RecruiterOrganization = require('../modules/recruitment/models/RecruiterOrganization');
         const requestedOrgId = resolveRecruiterOrgIdFromRequest(req);
-        if (requestedOrgId && mongoose.isValidObjectId(requestedOrgId)) {
-          const RecruiterOrganization = require('../modules/recruitment/models/RecruiterOrganization');
-          const org = await RecruiterOrganization.findById(requestedOrgId).lean();
-          if (org) {
-            req.recruiterOrganization = org;
-            req.recruiterOrganizationId = org._id.toString();
+        if (requestedOrgId) {
+          if (!mongoose.isValidObjectId(requestedOrgId)) {
+            throw createHttpError('Invalid recruiter organization ID', 400);
           }
+          const org = await RecruiterOrganization.findById(requestedOrgId).lean();
+          if (!org) {
+            throw createHttpError('Recruiter organization not found', 404);
+          }
+          req.recruiterOrganization = org;
+          req.recruiterOrganizationId = org._id.toString();
         }
+
+        if (isSuperAdminRole(platformRole)) {
+          if (requireOrgContext && !req.recruiterOrganizationId) {
+            const err = createHttpError(
+              'Please select an employer organization context to perform this action',
+              400
+            );
+            err.code = 'ORG_CONTEXT_REQUIRED';
+            throw err;
+          }
+          req.recruiterPermissions = [...ALL_PERMISSIONS];
+          req.recruitmentScope = {
+            mode: 'PLATFORM_ALL',
+            role: PLATFORM_ROLES.PLATFORM_SUPER_ADMIN,
+            isPlatformWide: true,
+            authorizedInstitutionIds: [],
+            activeInstitutionId: null,
+            organizationId: req.recruiterOrganizationId || null,
+            permissions: [...ALL_PERMISSIONS]
+          };
+          return next();
+        }
+
+        const effectivePlatformPerms = rbacService.getPlatformPermissions(req.user);
+        const permSet = new Set(effectivePlatformPerms);
+        const hasRecruitPortalAccess =
+          permSet.has(PERMISSIONS.RECRUITMENT_ACCESS) ||
+          permSet.has(PERMISSIONS.RECRUITMENT_MANAGE_ALL);
+        const passed =
+          permSet.has(PERMISSIONS.RECRUITMENT_MANAGE_ALL) ||
+          permissions.length === 0 ||
+          (requireAllPermissions
+            ? permissions.every((p) => permSet.has(p))
+            : permissions.some((p) => permSet.has(p)));
+
+        if (!hasRecruitPortalAccess || !passed) {
+          throw createHttpError(
+            'Forbidden: Platform Admin requires explicitly assigned recruitment permissions for this action',
+            403
+          );
+        }
+
+        if (requireOrgContext && !req.recruiterOrganizationId) {
+          const err = createHttpError(
+            'Please select an employer organization context to perform this action',
+            400
+          );
+          err.code = 'ORG_CONTEXT_REQUIRED';
+          throw err;
+        }
+
+        req.recruiterPermissions = [...permSet];
+        req.recruitmentScope = {
+          mode: 'PLATFORM_SCOPED',
+          role: PLATFORM_ROLES.PLATFORM_ADMIN,
+          isPlatformWide: permSet.has(PERMISSIONS.RECRUITMENT_MANAGE_ALL),
+          authorizedInstitutionIds: [],
+          activeInstitutionId: null,
+          organizationId: req.recruiterOrganizationId || null,
+          permissions: [...permSet]
+        };
         return next();
       }
 
@@ -529,6 +600,18 @@ const requireRecruiterAccess = (options = {}) => {
       }
 
       if (!membership) {
+        const InstitutionMembership = require('../modules/identity/models/InstitutionMembership');
+        const hasPlacementMembership = await InstitutionMembership.exists({
+          userId,
+          role: INSTITUTION_ROLES.PLACEMENT_HEAD,
+          status: 'ACTIVE'
+        });
+        if (hasPlacementMembership) {
+          throw createHttpError(
+            'Forbidden: employer organization management is not available for institutional placement accounts',
+            403
+          );
+        }
         throw createHttpError('Forbidden: active recruiter organization membership required', 403);
       }
 
@@ -629,13 +712,17 @@ const requireRecruitmentAccess = (options = {}) => {
       if (isSuperAdminRole(platformRole)) {
         const requestedOrgId = resolveRecruiterOrgIdFromRequest(req);
         const requestedInstId = resolveInstitutionIdFromRequest(req);
-        if (requestedOrgId && mongoose.isValidObjectId(requestedOrgId)) {
+        if (requestedOrgId) {
+          if (!mongoose.isValidObjectId(requestedOrgId)) {
+            throw createHttpError('Invalid recruiter organization ID', 400);
+          }
           const RecruiterOrganization = require('../modules/recruitment/models/RecruiterOrganization');
           const org = await RecruiterOrganization.findById(requestedOrgId).lean();
-          if (org) {
-            req.recruiterOrganization = org;
-            req.recruiterOrganizationId = org._id.toString();
+          if (!org) {
+            throw createHttpError('Recruiter organization not found', 404);
           }
+          req.recruiterOrganization = org;
+          req.recruiterOrganizationId = org._id.toString();
         }
         req.recruitmentScope = {
           mode: 'PLATFORM_ALL',
@@ -675,13 +762,17 @@ const requireRecruitmentAccess = (options = {}) => {
 
         const requestedOrgId = resolveRecruiterOrgIdFromRequest(req);
         const requestedInstId = resolveInstitutionIdFromRequest(req);
-        if (requestedOrgId && mongoose.isValidObjectId(requestedOrgId)) {
+        if (requestedOrgId) {
+          if (!mongoose.isValidObjectId(requestedOrgId)) {
+            throw createHttpError('Invalid recruiter organization ID', 400);
+          }
           const RecruiterOrganization = require('../modules/recruitment/models/RecruiterOrganization');
           const org = await RecruiterOrganization.findById(requestedOrgId).lean();
-          if (org) {
-            req.recruiterOrganization = org;
-            req.recruiterOrganizationId = org._id.toString();
+          if (!org) {
+            throw createHttpError('Recruiter organization not found', 404);
           }
+          req.recruiterOrganization = org;
+          req.recruiterOrganizationId = org._id.toString();
         }
 
         req.recruitmentScope = {
@@ -703,11 +794,23 @@ const requireRecruitmentAccess = (options = {}) => {
       }
 
       // 4. Institutional Placement Head (or Institution Admin with explicit recruitment.access grant)
+      const Institution = require('../modules/identity/models/Institution');
       const InstitutionMembership = require('../modules/identity/models/InstitutionMembership');
-      const instMemberships = await InstitutionMembership.find({
+      const rawInstMemberships = await InstitutionMembership.find({
         userId,
         status: 'ACTIVE'
       }).lean();
+      const candidateInstIds = [...new Set(rawInstMemberships.map((m) => m.institutionId).filter(Boolean))];
+      let instMemberships = rawInstMemberships;
+      if (candidateInstIds.length > 0 && mongoose.connection.readyState === 1) {
+        const activeInsts = await Institution.find({ _id: { $in: candidateInstIds }, status: 'ACTIVE' })
+          .select('_id')
+          .lean();
+        const activeInstSet = new Set(activeInsts.map((i) => String(i._id)));
+        instMemberships = rawInstMemberships.filter(
+          (m) => m.institutionId && activeInstSet.has(String(m.institutionId))
+        );
+      }
 
       const hasExplicitInstAdminGrant =
         explicitUserGranted.has(PERMISSIONS.RECRUITMENT_ACCESS) &&

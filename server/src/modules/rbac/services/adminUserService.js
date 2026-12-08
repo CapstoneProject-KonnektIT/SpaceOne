@@ -323,8 +323,8 @@ const suspendUser = async ({ targetUserId, reason, actor, ipAddress = '' }) => {
   if (!target) {
     throw createHttpError('User not found', 404);
   }
-  await identityFacade.assertNotLastActiveSuperAdmin(target);
   assertCanManageTargetUser(actor, target, 'suspend');
+  await identityFacade.assertNotLastActiveSuperAdmin(target);
 
   return identityFacade.setUserStatus(target._id, 'SUSPENDED', {
     actorId: actor._id,
@@ -433,6 +433,12 @@ const assignInstitutionRoleToUser = async ({
   ]);
   if (!target) throw createHttpError('User not found', 404);
   if (!institution) throw createHttpError('Institution not found', 404);
+  if (institution.status !== 'ACTIVE') {
+    throw createHttpError(
+      'Cannot invite or activate members while the institution is suspended or inactive',
+      403
+    );
+  }
 
   let membership = await InstitutionMembership.findOne({
     userId: target._id,

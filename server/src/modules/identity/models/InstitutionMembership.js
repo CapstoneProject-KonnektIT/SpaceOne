@@ -46,6 +46,20 @@ const institutionMembershipSchema = new mongoose.Schema(
       ref: 'User',
       default: null
     },
+    invitedAt: {
+      type: Date,
+      default: null
+    },
+    invitationExpiresAt: {
+      type: Date,
+      default: null
+    },
+    departmentId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Department',
+      default: null,
+      index: true
+    },
     batch: {
       type: String,
       trim: true,
@@ -75,6 +89,7 @@ institutionMembershipSchema.index({ userId: 1, institutionId: 1 }, { unique: tru
 
 // Compound index for fast queries by institution and status
 institutionMembershipSchema.index({ institutionId: 1, status: 1 });
+institutionMembershipSchema.index({ institutionId: 1, departmentId: 1, status: 1 });
 
 const InstitutionMembership = mongoose.model('InstitutionMembership', institutionMembershipSchema);
 

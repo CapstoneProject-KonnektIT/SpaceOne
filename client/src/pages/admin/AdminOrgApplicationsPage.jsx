@@ -5,13 +5,8 @@ import { usePermission } from '../../hooks/usePermission';
 import { PERMISSIONS } from '../../constants/rbac';
 import { formatStatusLabel } from '../../utils/formatters';
 import PaginationBar from '../../components/ui/PaginationBar';
-import {
-  AdminConfirmModal,
-  AdminSkeleton,
-  AdminToast,
-  formatDateTime,
-  statusBadgeClass
-} from '../../components/admin/AdminUI';
+import { AdminConfirmModal, AdminSkeleton, AdminToast } from '../../components/admin/AdminUI';
+import { formatDateTime, statusBadgeClass } from '../../utils/adminFormatters';
 
 const AdminOrgApplicationsPage = () => {
   const { hasPermission } = usePermission();
@@ -61,7 +56,10 @@ const AdminOrgApplicationsPage = () => {
 
   const handleStartReview = async (app) => {
     try {
-      await adminAPI.reviewOrganizationApplication(app._id, { notes: 'Review started in Governance Center' });
+      await adminAPI.reviewOrganizationApplication(app._id, {
+        status: 'UNDER_REVIEW',
+        internalNote: 'Review started in Governance Center'
+      });
       setToast({ type: 'success', text: `Marked "${app.organizationName}" as Under Review.` });
       triggerReload();
     } catch (err) {
@@ -118,6 +116,7 @@ const AdminOrgApplicationsPage = () => {
             <option value="">All Statuses</option>
             <option value="PENDING">Pending</option>
             <option value="UNDER_REVIEW">Under Review</option>
+            <option value="NEEDS_INFO">Needs Info</option>
             <option value="APPROVED">Approved</option>
             <option value="REJECTED">Rejected</option>
             <option value="SUSPENDED">Suspended</option>
@@ -144,7 +143,7 @@ const AdminOrgApplicationsPage = () => {
                 </thead>
                 <tbody>
                   {applications.map((app) => {
-                    const isActionable = ['PENDING', 'UNDER_REVIEW'].includes(app.status);
+                    const isActionable = ['PENDING', 'UNDER_REVIEW', 'NEEDS_INFO'].includes(app.status);
                     return (
                       <tr key={app._id}>
                         <td>
@@ -204,20 +203,50 @@ const AdminOrgApplicationsPage = () => {
                                       requireReason: false,
                                       onExecute: async (notes) => {
                                         const res = await adminAPI.approveOrganizationApplication(app._id, {
-                                          notes
+                                          internalNote: notes
                                         });
-                                        const setupToken = res.data?.adminProvisioning?.setupToken;
+                                        const prov = res.data?.provisionedAdmin;
+                                        const adminEmail = prov?.user?.email || app.contactEmail;
+                                        const inviteNote = res.data?.alreadyProvisioned
+                                          ? 'Already provisioned.'
+                                          : prov?.isNewUser
+                                          ? prov.setupInviteSent
+                                            ? ` Admin setup invitation sent to ${adminEmail}.`
+                                            : ` Provisioned admin ${adminEmail}.`
+                                          : ` Assigned INSTITUTION_ADMIN to ${adminEmail}.`;
                                         setToast({
                                           type: 'success',
-                                          text: `Approved "${app.organizationName}".${
-                                            setupToken ? ` Setup token: ${setupToken}` : ''
-                                          }`
+                                          text: `Approved "${app.organizationName}".${inviteNote}`
                                         });
                                       }
                                     })
                                   }
                                 >
                                   Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  className="adm-btn adm-btn-sm"
+                                  onClick={() =>
+                                    setModalState({
+                                      open: true,
+                                      title: 'Request Additional Information',
+                                      message: `Move "${app.organizationName}" to Needs Info and notify ${app.contactEmail || app.officialEmail}?`,
+                                      confirmLabel: 'Send Info Request',
+                                      requireReason: true,
+                                      onExecute: async (requestNote) => {
+                                        await adminAPI.requestOrgApplicationInfo(app._id, {
+                                          requestNote
+                                        });
+                                        setToast({
+                                          type: 'success',
+                                          text: `Requested additional information from "${app.organizationName}".`
+                                        });
+                                      }
+                                    })
+                                  }
+                                >
+                                  Request Info
                                 </button>
                                 <button
                                   type="button"
@@ -232,8 +261,8 @@ const AdminOrgApplicationsPage = () => {
                                       requireReason: true,
                                       onExecute: async (reason) => {
                                         await adminAPI.rejectOrganizationApplication(app._id, {
-                                          rejectionReason: reason,
-                                          reason
+                                          reason,
+                                          rejectionReason: reason
                                         });
                                         setToast({
                                           type: 'success',
@@ -288,13 +317,24 @@ const AdminOrgApplicationsPage = () => {
                   </tr>
                   <tr>
                     <td style={{ fontWeight: 600 }}>Official Email / Domain</td>
-                    <td>{selectedApp.officialEmail} • {selectedApp.officialDomain || '—'}</td>
+                    <td>
+                      {selectedApp.officialEmail} • {selectedApp.officialDomain || '—'}{' '}
+                      <span
+                        className={`adm-badge ${
+                          selectedApp.officialEmailVerified ? 'adm-badge-success' : 'adm-badge-warn'
+                        }`}
+                      >
+                        {selectedApp.officialEmailVerified ? 'OTP Verified' : 'Unverified'}
+                      </span>
+                    </td>
                   </tr>
                   <tr>
                     <td style={{ fontWeight: 600 }}>Contact Person</td>
                     <td>
                       {selectedApp.contactPersonName} ({selectedApp.contactEmail}
-                      {selectedApp.contactPhone ? ` • ${selectedApp.contactPhone}` : ''})
+                      {selectedApp.contactNumber || selectedApp.contactPhone
+                        ? ` • ${selectedApp.contactNumber || selectedApp.contactPhone}`
+                        : ''})
                     </td>
                   </tr>
                   <tr>
@@ -307,10 +347,22 @@ const AdminOrgApplicationsPage = () => {
                     <td style={{ fontWeight: 600 }}>Description</td>
                     <td>{selectedApp.description || '—'}</td>
                   </tr>
-                  {selectedApp.rejectionReason && (
+                  {selectedApp.additionalInfoRequestNote && (
+                    <tr>
+                      <td style={{ fontWeight: 600 }}>Info Requested</td>
+                      <td>{selectedApp.additionalInfoRequestNote}</td>
+                    </tr>
+                  )}
+                  {selectedApp.additionalInfoResponse && (
+                    <tr>
+                      <td style={{ fontWeight: 600 }}>Applicant Response</td>
+                      <td>{selectedApp.additionalInfoResponse}</td>
+                    </tr>
+                  )}
+                  {(selectedApp.reviewDecisionReason || selectedApp.rejectionReason) && (
                     <tr>
                       <td style={{ fontWeight: 600 }}>Rejection Reason</td>
-                      <td>{selectedApp.rejectionReason}</td>
+                      <td>{selectedApp.reviewDecisionReason || selectedApp.rejectionReason}</td>
                     </tr>
                   )}
                 </tbody>

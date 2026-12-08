@@ -34,6 +34,82 @@ const privateNoteSchema = new mongoose.Schema(
   { _id: true }
 );
 
+const interviewRoundSchema = new mongoose.Schema(
+  {
+    roundNumber: {
+      type: Number,
+      min: 1,
+      default: 1
+    },
+    roundName: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 120
+    },
+    scheduledAt: {
+      type: Date,
+      required: true
+    },
+    durationMinutes: {
+      type: Number,
+      min: 15,
+      max: 480,
+      default: 45
+    },
+    mode: {
+      type: String,
+      enum: ['VIDEO', 'PHONE', 'IN_PERSON', 'OTHER'],
+      default: 'VIDEO'
+    },
+    meetingLink: {
+      type: String,
+      trim: true,
+      maxlength: 400,
+      default: ''
+    },
+    location: {
+      type: String,
+      trim: true,
+      maxlength: 200,
+      default: ''
+    },
+    interviewers: {
+      type: [
+        {
+          name: { type: String, trim: true, maxlength: 100, default: '' },
+          email: { type: String, trim: true, lowercase: true, maxlength: 160, default: '' },
+          role: { type: String, trim: true, maxlength: 100, default: '' }
+        }
+      ],
+      default: []
+    },
+    notes: {
+      type: String,
+      trim: true,
+      maxlength: 800,
+      default: ''
+    },
+    status: {
+      type: String,
+      enum: ['SCHEDULED', 'RESCHEDULED', 'COMPLETED', 'CANCELLED'],
+      default: 'SCHEDULED'
+    },
+    cancelReason: {
+      type: String,
+      trim: true,
+      maxlength: 400,
+      default: ''
+    },
+    scheduledBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null
+    }
+  },
+  { timestamps: true }
+);
+
 const statusHistorySchema = new mongoose.Schema(
   {
     status: {
@@ -136,6 +212,10 @@ const jobApplicationSchema = new mongoose.Schema(
       meetingLink: { type: String, trim: true, maxlength: 400, default: '' },
       location: { type: String, trim: true, maxlength: 200, default: '' },
       notes: { type: String, trim: true, maxlength: 800, default: '' }
+    },
+    interviews: {
+      type: [interviewRoundSchema],
+      default: []
     },
     privateNotes: {
       type: [privateNoteSchema],

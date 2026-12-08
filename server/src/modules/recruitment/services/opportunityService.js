@@ -21,7 +21,10 @@ const User = require('../../identity/models/User');
 const Institution = require('../../identity/models/Institution');
 const InstitutionMembership = require('../../identity/models/InstitutionMembership');
 const ProfessionalProfile = require('../../integrations/models/ProfessionalProfile');
+const Exam = require('../../learning/models/Exam');
+const CodingProblem = require('../../coding/models/Problem');
 const adminSettingsService = require('../../rbac/services/adminSettingsService');
+const rbacService = require('../../rbac/rbacService');
 const auditService = require('../../rbac/auditService');
 const notificationService = require('../../notifications/services/notificationService');
 const { RECRUITER_ROLES } = require('../../rbac/roles');
@@ -326,6 +329,131 @@ const parseOpportunityFields = (payload = {}, { isUpdate = false } = {}) => {
   return fields;
 };
 
+const validateAndNormalizeLinkedAssessments = async ({
+  linkedAssessments,
+  recruitmentScope = null,
+  ownerInstitutionId = null
+}) => {
+  if (!linkedAssessments || typeof linkedAssessments !== 'object') {
+    return { examIds: [], codingProblemIds: [], instructions: '' };
+  }
+
+  const rawExamIds = Array.isArray(linkedAssessments.examIds)
+    ? linkedAssessments.examIds.map(String).filter(Boolean)
+    : [];
+  const rawProblemIds = Array.isArray(linkedAssessments.codingProblemIds)
+    ? linkedAssessments.codingProblemIds.map(String).filter(Boolean)
+    : [];
+
+  for (const id of [...rawExamIds, ...rawProblemIds]) {
+    if (!mongoose.isValidObjectId(id)) {
+      throw createHttpError('Invalid assessment resource ID', 400);
+    }
+  }
+
+  const examIds = [...new Set(rawExamIds)].slice(0, 5);
+  const codingProblemIds = [...new Set(rawProblemIds)].slice(0, 10);
+  const instructions = String(linkedAssessments.instructions || '').trim().slice(0, 1000);
+
+  if (examIds.length > 0) {
+    const exams = await Exam.find({ _id: { $in: examIds } })
+      .select('_id title status scope institutionId')
+      .lean();
+    if (exams.length !== examIds.length) {
+      throw createHttpError('One or more linked exams were not found', 404);
+    }
+    const allowedInstIds = new Set(
+      [
+        ownerInstitutionId,
+        ...(recruitmentScope?.authorizedInstitutionIds || []),
+        recruitmentScope?.activeInstitutionId
+      ]
+        .filter(Boolean)
+        .map(String)
+    );
+    const isPlatformGlobal =
+      recruitmentScope?.mode === 'PLATFORM_ALL' || recruitmentScope?.mode === 'PLATFORM_SCOPED';
+
+    for (const exam of exams) {
+      if (exam.status !== 'published') {
+        throw createHttpError(`Linked exam "${exam.title}" must be published first`, 400);
+      }
+      if (exam.scope === 'institution') {
+        const examInst = exam.institutionId ? String(exam.institutionId) : '';
+        if (!isPlatformGlobal && (!examInst || !allowedInstIds.has(examInst))) {
+          throw createHttpError(
+            `Forbidden: exam "${exam.title}" belongs to another institution`,
+            403
+          );
+        }
+      }
+    }
+  }
+
+  if (codingProblemIds.length > 0) {
+    const problems = await CodingProblem.find({ _id: { $in: codingProblemIds } })
+      .select('_id title status')
+      .lean();
+    if (problems.length !== codingProblemIds.length) {
+      throw createHttpError('One or more linked coding challenges were not found', 404);
+    }
+    for (const prob of problems) {
+      if (prob.status !== 'PUBLISHED') {
+        throw createHttpError(
+          `Linked coding challenge "${prob.title}" must be published first`,
+          400
+        );
+      }
+    }
+  }
+
+  return { examIds, codingProblemIds, instructions };
+};
+
+const listLinkableAssessments = async ({ recruitmentScope = null }) => {
+  const scope = normalizeScopeInput(recruitmentScope);
+  const examFilter = { status: 'published' };
+
+  if (scope.mode === 'INSTITUTION_SCOPED') {
+    const instIds = (scope.authorizedInstitutionIds || []).filter((id) =>
+      mongoose.isValidObjectId(id)
+    );
+    examFilter.$or = [{ scope: 'global' }, { scope: 'institution', institutionId: { $in: instIds } }];
+  } else if (scope.mode === 'RECRUITER_ORG_SCOPED') {
+    examFilter.scope = 'global';
+  }
+
+  const [exams, codingProblems] = await Promise.all([
+    Exam.find(examFilter)
+      .select('_id title durationMinutes passingPercentage scope institutionId')
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .lean(),
+    CodingProblem.find({ status: 'PUBLISHED' })
+      .select('_id slug title difficulty tags')
+      .sort({ difficulty: 1, title: 1 })
+      .limit(50)
+      .lean()
+  ]);
+
+  return {
+    exams: exams.map((e) => ({
+      id: String(e._id),
+      title: e.title,
+      durationMinutes: e.durationMinutes,
+      passingPercentage: e.passingPercentage,
+      scope: e.scope
+    })),
+    codingProblems: codingProblems.map((p) => ({
+      id: String(p._id),
+      slug: p.slug,
+      title: p.title,
+      difficulty: p.difficulty,
+      tags: Array.isArray(p.tags) ? p.tags : []
+    }))
+  };
+};
+
 const hasPermissionInScope = (scope, perm) => {
   if (!scope) return false;
   if (scope.mode === 'PLATFORM_ALL') return true;
@@ -597,9 +725,7 @@ const loadCandidateEligibilityContext = async (userId, candidateDoc = null) => {
     !candidateDoc && mongoose.connection.readyState === 1;
 
   const [memberships, profile, invitations, userRow] = await Promise.all([
-    InstitutionMembership.find({ userId, status: 'ACTIVE' })
-      .select('institutionId role')
-      .lean(),
+    rbacService.listActiveInstitutionMemberships(userId),
     ProfessionalProfile.findOne({ userId })
       .select('graduationYear education')
       .lean(),
@@ -738,6 +864,14 @@ const createOpportunity = async ({
     }
   }
 
+  if (payload.linkedAssessments !== undefined) {
+    fields.linkedAssessments = await validateAndNormalizeLinkedAssessments({
+      linkedAssessments: payload.linkedAssessments,
+      recruitmentScope: scope,
+      ownerInstitutionId
+    });
+  }
+
   const opp = await JobOpportunity.create({
     ...fields,
     organizationId: resolvedOrgId || null,
@@ -861,6 +995,8 @@ const getOrgOpportunityDetail = async ({
     .populate('ownerInstitutionId', 'name slug')
     .populate('eligibleOrganizations', 'name slug')
     .populate('assignedRecruiters', 'name email')
+    .populate('linkedAssessments.examIds', 'title durationMinutes passingPercentage scope')
+    .populate('linkedAssessments.codingProblemIds', 'slug title difficulty tags')
     .lean();
 
   assertOpportunityScopeAccess({ opp, recruitmentScope: scope, actor, requireManage: false });
@@ -918,6 +1054,14 @@ const updateOpportunity = async ({
     }
   }
 
+  if (payload.linkedAssessments !== undefined) {
+    fields.linkedAssessments = await validateAndNormalizeLinkedAssessments({
+      linkedAssessments: payload.linkedAssessments,
+      recruitmentScope: scope,
+      ownerInstitutionId: opp.ownerInstitutionId ? String(opp.ownerInstitutionId) : null
+    });
+  }
+
   Object.assign(opp, fields);
   await opp.save();
 
@@ -947,19 +1091,106 @@ const updateOpportunity = async ({
 };
 
 const notifyMatchingOptedInStudents = async ({ opp, org, actorId }) => {
-  const candidates = await CandidateVisibility.find({
+  if (!opp || opp.status !== 'PUBLISHED') {
+    return;
+  }
+
+  const visibility = resolveOpportunityVisibility(opp);
+  const visQuery = {
     opportunityNotificationsEnabled: true,
-    discoverability: { $in: ['RECRUITER_DISCOVERABLE', 'INSTITUTION_ONLY'] },
     ...(opp.organizationId ? { revokedOrganizationIds: { $ne: opp.organizationId } } : {})
-  })
+  };
+
+  let scopedInstitutionId = opp.ownerInstitutionId || null;
+
+  if (visibility === 'INVITATION_ONLY') {
+    const invitations = await CandidateInvitation.find({
+      opportunityId: opp._id,
+      status: { $in: ['PENDING', 'ACCEPTED'] }
+    })
+      .select('candidateId')
+      .lean();
+    const invitedIds = [
+      ...new Set(
+        [
+          ...invitations.map((inv) => inv.candidateId),
+          ...(Array.isArray(opp.invitedCandidateIds) ? opp.invitedCandidateIds : [])
+        ]
+          .filter(Boolean)
+          .map(String)
+      )
+    ];
+    if (invitedIds.length === 0) return;
+    visQuery.userId = { $in: invitedIds };
+    visQuery.discoverability = { $in: ['RECRUITER_DISCOVERABLE', 'INSTITUTION_ONLY', 'PRIVATE', 'HIDDEN'] };
+  } else {
+    const restrictedOrgs = Array.isArray(opp.eligibleOrganizations)
+      ? opp.eligibleOrganizations.map(String).filter(Boolean)
+      : [];
+    const hasOrgRestriction =
+      visibility === 'SELECTED_INSTITUTIONS' ||
+      opp.audienceScope === 'INSTITUTION_ONLY' ||
+      opp.audienceScope === 'SELECTED_INSTITUTIONS' ||
+      restrictedOrgs.length > 0;
+
+    if (hasOrgRestriction) {
+      const allowedOrgIds =
+        restrictedOrgs.length > 0
+          ? restrictedOrgs
+          : opp.ownerInstitutionId
+            ? [String(opp.ownerInstitutionId)]
+            : [];
+      if (allowedOrgIds.length === 0) return;
+
+      if (allowedOrgIds.length === 1) {
+        scopedInstitutionId = allowedOrgIds[0];
+      }
+
+      const instStudents = await InstitutionMembership.find({
+        institutionId: { $in: allowedOrgIds },
+        status: 'ACTIVE',
+        role: 'STUDENT'
+      })
+        .select('userId')
+        .lean();
+
+      const allowedUserIds = [...new Set(instStudents.map((m) => String(m.userId)))];
+      if (allowedUserIds.length === 0) return;
+
+      visQuery.userId = { $in: allowedUserIds };
+      visQuery.discoverability = { $in: ['RECRUITER_DISCOVERABLE', 'INSTITUTION_ONLY'] };
+    } else {
+      // PUBLIC: opted-in discoverable users platform-wide, plus INSTITUTION_ONLY users only if belonging to ownerInstitutionId
+      if (opp.ownerInstitutionId) {
+        const ownerStudents = await InstitutionMembership.find({
+          institutionId: opp.ownerInstitutionId,
+          status: 'ACTIVE'
+        })
+          .select('userId')
+          .lean();
+        const ownerUserIds = ownerStudents.map((m) => m.userId);
+        visQuery.$or = [
+          { discoverability: 'RECRUITER_DISCOVERABLE' },
+          ...(ownerUserIds.length > 0
+            ? [{ discoverability: 'INSTITUTION_ONLY', userId: { $in: ownerUserIds } }]
+            : [])
+        ];
+      } else {
+        visQuery.discoverability = 'RECRUITER_DISCOVERABLE';
+      }
+    }
+  }
+
+  const candidates = await CandidateVisibility.find(visQuery)
     .select('userId preferredOpportunityTypes preferredSkills')
     .lean();
 
   if (candidates.length === 0) return;
 
   const oppSkillsLower = new Set((opp.requiredSkills || []).map((s) => s.toLowerCase()));
-  const recipientIds = candidates
+  const matchedUserIds = candidates
     .filter((vis) => {
+      if (visibility === 'INVITATION_ONLY') return true;
       const typeMatch =
         !Array.isArray(vis.preferredOpportunityTypes) ||
         vis.preferredOpportunityTypes.length === 0 ||
@@ -972,11 +1203,49 @@ const notifyMatchingOptedInStudents = async ({ opp, org, actorId }) => {
     })
     .map((vis) => vis.userId);
 
+  if (matchedUserIds.length === 0) return;
+
+  // Exclude suspended, inactive, deleted, or otherwise ineligible accounts
+  const activeUsers = await User.find({
+    _id: { $in: matchedUserIds },
+    status: 'ACTIVE'
+  })
+    .select('_id platformRole')
+    .lean();
+
+  const allowedTypes = Array.isArray(opp.allowedAccountTypes)
+    ? opp.allowedAccountTypes.filter((t) => ALLOWED_ACCOUNT_TYPES.includes(t))
+    : [];
+
+  let eligibleUsers = activeUsers;
+  if (allowedTypes.length > 0 && allowedTypes.length < ALLOWED_ACCOUNT_TYPES.length) {
+    const activeIds = activeUsers.map((u) => u._id);
+    const activeStudentMems =
+      activeIds.length > 0
+        ? await InstitutionMembership.find({
+            userId: { $in: activeIds },
+            status: 'ACTIVE'
+          })
+            .select('userId')
+            .lean()
+        : [];
+    const memberSet = new Set(activeStudentMems.map((m) => String(m.userId)));
+
+    eligibleUsers = activeUsers.filter((u) => {
+      const hasStudentScope = memberSet.has(String(u._id)) || String(u.platformRole).toUpperCase() === 'STUDENT';
+      return hasStudentScope
+        ? allowedTypes.includes('STUDENT')
+        : allowedTypes.includes('INDIVIDUAL_USER');
+    });
+  }
+
+  const recipientIds = eligibleUsers.map((u) => u._id);
   if (recipientIds.length === 0) return;
 
   await notificationService.createBulkNotifications({
     recipientIds,
     senderId: actorId,
+    institutionId: scopedInstitutionId,
     type: 'RECRUITMENT_OPPORTUNITY_PUBLISHED',
     title: `New Opportunity: ${opp.title}`,
     message: `${org?.companyName || opp.companyName || 'A verified partner'} posted "${opp.title}" matching your career preferences.`,
@@ -1527,6 +1796,8 @@ module.exports = {
   evaluateCandidateEligibility,
   loadCandidateEligibilityContext,
   checkOpportunityEligibility,
+  validateAndNormalizeLinkedAssessments,
+  listLinkableAssessments,
   assertOpportunityScopeAccess,
   buildScopeFilter,
   withComputedStatus,

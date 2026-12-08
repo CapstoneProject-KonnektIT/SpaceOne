@@ -2,12 +2,8 @@ import { useEffect, useState } from 'react';
 import { adminAPI } from '../../services/api';
 import { formatAuditAction, formatDetailKey, formatStatusLabel } from '../../utils/formatters';
 import PaginationBar from '../../components/ui/PaginationBar';
-import {
-  AdminSkeleton,
-  AdminToast,
-  formatDateTime,
-  statusBadgeClass
-} from '../../components/admin/AdminUI';
+import { AdminSkeleton, AdminToast } from '../../components/admin/AdminUI';
+import { formatDateTime, statusBadgeClass } from '../../utils/adminFormatters';
 
 const computeRangeFrom = (rangeKey) => {
   const now = Date.now();

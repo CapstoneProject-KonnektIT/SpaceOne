@@ -196,7 +196,7 @@ const assertCanReadLearningResource = async (resource, user, resourceLabel = 're
     }
   }
 
-  if (resource.scope === 'institution' && resource.institutionId && !isOwnerOrInst) {
+  if (resource.scope === 'institution' && resource.institutionId) {
     if (!user || !user._id) {
       throw createHttpError(`Authentication required to view institution ${resourceLabel}`, 401);
     }

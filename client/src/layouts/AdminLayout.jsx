@@ -10,7 +10,6 @@ import {
   Lock,
   Settings,
   FileCheck2,
-  Sliders,
   ArrowLeft,
   PanelLeftClose,
   PanelLeftOpen,
@@ -28,6 +27,7 @@ import { userAPI } from '../services/api';
 import { formatRoleLabel, isObjectIdLike, resolveDisplayRole } from '../utils/formatters';
 import NotificationBell from '../components/ui/NotificationBell';
 import BrandMark from '../components/ui/BrandMark';
+import UserAvatar from '../components/ui/UserAvatar';
 import '../styles/admin.css';
 
 const NavIcon = ({ name }) => {
@@ -51,8 +51,6 @@ const NavIcon = ({ name }) => {
       return <Settings {...props} />;
     case 'documents':
       return <FileCheck2 {...props} />;
-    case 'fields':
-      return <Sliders {...props} />;
     case 'back':
       return <ArrowLeft {...props} />;
     default:
@@ -110,7 +108,7 @@ const PLATFORM_NAV_GROUPS = [
         icon: 'learning',
         platformOnly: true,
         anyPermission: [PERMISSIONS.LEARNING_READ, PERMISSIONS.ASSESSMENTS_READ],
-        matchPrefixes: ['/admin/learning', '/admin/assessments']
+        matchPrefixes: ['/admin/learning', '/admin/assessments', '/admin/community', '/admin/hackathons']
       },
       {
         to: '/admin/coding',
@@ -178,10 +176,16 @@ const PLATFORM_HUB_TABS = [
   },
   {
     id: 'learning',
-    match: (path) => path.startsWith('/admin/learning') || path.startsWith('/admin/assessments'),
+    match: (path) =>
+      path.startsWith('/admin/learning') ||
+      path.startsWith('/admin/assessments') ||
+      path.startsWith('/admin/community') ||
+      path.startsWith('/admin/hackathons'),
     tabs: [
       { to: '/admin/learning', label: 'Courses', permission: PERMISSIONS.LEARNING_READ, platformOnly: true },
-      { to: '/admin/assessments', label: 'Assessments', permission: PERMISSIONS.ASSESSMENTS_READ, platformOnly: true }
+      { to: '/admin/assessments', label: 'Assessments', permission: PERMISSIONS.ASSESSMENTS_READ, platformOnly: true },
+      { to: '/admin/community', label: 'Community', permission: PERMISSIONS.COMMUNITY_MODERATE, platformOnly: true },
+      { to: '/admin/hackathons', label: 'Hackathons', permission: PERMISSIONS.HACKATHONS_MANAGE, platformOnly: true }
     ]
   },
   {
@@ -220,7 +224,7 @@ const PLATFORM_HUB_TABS = [
   }
 ];
 
-// Simplified Institution Portal Navigation: 5 logical entries
+// Simplified Institution Portal Navigation: 3 logical entries
 const INSTITUTION_NAV_ITEMS = [
   {
     to: '/institution-admin',
@@ -233,17 +237,7 @@ const INSTITUTION_NAV_ITEMS = [
     to: '/institution-admin/members',
     label: 'Members',
     icon: 'users',
-    matchPaths: ['/institution-admin/members', '/institution-admin/invitations']
-  },
-  {
-    to: '/institution-admin/documents',
-    label: 'Documents',
-    icon: 'documents'
-  },
-  {
-    to: '/institution-admin/custom-fields',
-    label: 'Custom Fields',
-    icon: 'fields'
+    matchPaths: ['/institution-admin/members', '/institution-admin/invitations', '/institution-admin/departments']
   },
   {
     to: '/institution-admin/settings',
@@ -258,7 +252,6 @@ const BREADCRUMB_LABELS = Object.freeze({
   'organization-applications': 'Org Applications',
   data: 'Global Data',
   'audit-logs': 'Audit Logs',
-  'custom-fields': 'Custom Fields',
   quota: 'Execution Quota',
   recruitment: 'Recruitment',
   'ai-usage': 'AI Monitoring'
@@ -572,8 +565,9 @@ const AdminLayout = ({ mode = 'platform' }) => {
             )}
 
             <span className="adm-badge adm-badge-accent">{displayRole}</span>
-            <span className="adm-topbar-email" title={user?.email || ''}>
-              {user?.email}
+            <UserAvatar user={user} size={28} singleInitial />
+            <span className="adm-topbar-email adm-topbar-name" title={user?.name || 'Administrator'}>
+              {user?.name || 'Administrator'}
             </span>
             <NotificationBell compact />
             <button

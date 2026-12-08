@@ -303,6 +303,22 @@ const jobOpportunitySchema = new mongoose.Schema(
       default: 0,
       min: 0,
       index: true
+    },
+    linkedAssessments: {
+      examIds: {
+        type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Exam' }],
+        default: []
+      },
+      codingProblemIds: {
+        type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'CodingProblem' }],
+        default: []
+      },
+      instructions: {
+        type: String,
+        trim: true,
+        maxlength: 1000,
+        default: ''
+      }
     }
   },
   {

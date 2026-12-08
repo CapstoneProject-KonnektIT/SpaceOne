@@ -31,7 +31,13 @@ const AdminPermissionsPage = () => {
   }, []);
 
   useEffect(() => {
-    loadPermissions(filters);
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadPermissions(filters);
+    });
+    return () => {
+      active = false;
+    };
   }, [filters, loadPermissions]);
 
   const roleKeys = matrix ? Object.keys(matrix.rolePermissions || {}) : [];

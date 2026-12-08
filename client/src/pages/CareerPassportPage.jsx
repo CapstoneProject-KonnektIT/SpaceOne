@@ -20,6 +20,7 @@ import { formatDisplayUrl, isSafeExternalUrl } from '../utils/codingProfileLinks
 import { formatRoleLabel, resolveDisplayRole } from '../utils/formatters';
 import StatCard from '../components/ui/StatCard';
 import StatusBadge from '../components/ui/StatusBadge';
+import UserAvatar from '../components/ui/UserAvatar';
 import EmptyState from '../components/ui/EmptyState';
 import LoadingState from '../components/ui/LoadingState';
 import ConnectedProfilesPanel from '../components/passport/ConnectedProfilesPanel';
@@ -41,15 +42,6 @@ const PASSPORT_TABS = [
 const OAUTH_PROVIDER_LABELS = {
   github: 'GitHub',
   linkedin: 'LinkedIn'
-};
-
-const getInitials = (name = '', email = '') => {
-  const source = (name || email || 'U').trim();
-  const parts = source.split(/\s+/);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  }
-  return source.slice(0, 2).toUpperCase();
 };
 
 const CareerPassportPage = () => {
@@ -359,17 +351,7 @@ const CareerPassportPage = () => {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1.15rem', minWidth: 0 }}>
-            <div className="profile-avatar-large" style={{ width: 68, height: 68, fontSize: '1.25rem' }}>
-              {user.avatarUrl ? (
-                <img
-                  src={user.avatarUrl}
-                  alt={user.name}
-                  style={{ width: '100%', height: '100%', borderRadius: 'inherit', objectFit: 'cover' }}
-                />
-              ) : (
-                getInitials(user.name, user.email)
-              )}
-            </div>
+            <UserAvatar user={user} size={68} className="profile-avatar-large" />
             <div style={{ minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
                 <h1 style={{ margin: 0, fontSize: '1.45rem', fontWeight: 700, color: 'var(--color-text-primary)' }}>

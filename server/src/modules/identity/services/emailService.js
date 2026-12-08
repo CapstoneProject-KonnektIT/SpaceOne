@@ -8,6 +8,7 @@
 
 const nodemailer = require('nodemailer');
 const {
+  renderBaseEmailLayout,
   buildEmailVerificationTemplate,
   buildPasswordResetTemplate,
   buildPasswordChangedTemplate,
@@ -517,6 +518,162 @@ const sendEmployerTeamInviteEmail = async ({
   });
 };
 
+/**
+ * Sends a 6-digit verification OTP to verify official institution email ownership.
+ */
+const sendInstitutionEmailOtp = async ({
+  to,
+  organizationName = 'Your Institution',
+  otp,
+  expiryMinutes = 10,
+  brandName = 'SpaceOne',
+  rawEnv = process.env
+}) => {
+  const cleanRecipient = sanitizeHeaderValue(to).toLowerCase();
+  const cleanOtp = sanitizeHeaderValue(otp);
+  if (!cleanRecipient || !SIMPLE_EMAIL_REGEX.test(cleanRecipient) || !cleanOtp) {
+    throw createEmailError('Valid institution email and OTP are required', 400, 'INVALID_OTP_EMAIL');
+  }
+
+  const template = buildVerificationOtpEmail({
+    userName: `${organizationName} Onboarding`,
+    otp: cleanOtp,
+    expiryMinutes,
+    brandName
+  });
+  template.subject = `Verify official email for ${sanitizeHeaderValue(organizationName)} on ${brandName}`;
+
+  return sendTemplateEmail({
+    to: cleanRecipient,
+    template,
+    redactValues: [cleanOtp],
+    errorMessage: 'Failed to send institution verification email through SMTP provider',
+    rawEnv
+  });
+};
+
+/**
+ * Notifies an organization onboarding applicant when platform admins request additional information.
+ */
+const sendOrganizationAdditionalInfoRequestEmail = async ({
+  to,
+  organizationName = 'Your Organization',
+  requestNote = '',
+  applicationId = '',
+  brandName = 'SpaceOne',
+  rawEnv = process.env
+}) => {
+  const cleanRecipient = sanitizeHeaderValue(to).toLowerCase();
+  if (!cleanRecipient || !SIMPLE_EMAIL_REGEX.test(cleanRecipient)) {
+    throw createEmailError('Valid recipient email is required', 400, 'INVALID_RECIPIENT_EMAIL');
+  }
+
+  const frontendBase = (rawEnv.FRONTEND_URL || rawEnv.CLIENT_URL || 'http://localhost:5173')
+    .split(',')[0]
+    .trim()
+    .replace(/\/+$/, '');
+  const statusUrl = `${frontendBase}/organizations/apply`;
+  const safeOrg = escapeHtml(sanitizeHeaderValue(organizationName));
+  const safeNote = escapeHtml(String(requestNote || '').trim());
+  const safeAppId = escapeHtml(String(applicationId || '').trim());
+  const subject = `Action required: additional details requested for ${sanitizeHeaderValue(organizationName)}`;
+
+  const bodyHtml = `
+    <p style="margin:0 0 12px 0;font-size:15px;line-height:1.6;color:#202124;">
+      Hello <strong style="color:#202124;">${safeOrg}</strong> team,
+    </p>
+    <p style="margin:0 0 16px 0;font-size:15px;line-height:1.65;color:#3C4043;">
+      Our platform governance team reviewed your onboarding application${safeAppId ? ` (ID: <code>${safeAppId}</code>)` : ''} and requested additional details before approval:
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 20px 0;">
+      <tr>
+        <td style="padding:14px 16px;background-color:#F8F9FA;border-left:3px solid #1A73E8;border-radius:6px;">
+          <p style="margin:0;font-size:14px;line-height:1.6;color:#202124;">${safeNote}</p>
+        </td>
+      </tr>
+    </table>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 20px 0;">
+      <tr>
+        <td align="center">
+          <a href="${escapeHtml(statusUrl)}" style="display:inline-block;padding:12px 26px;background-color:#1A73E8;color:#FFFFFF;text-decoration:none;border-radius:8px;font-size:14px;font-weight:600;">
+            Check Status &amp; Respond
+          </a>
+        </td>
+      </tr>
+    </table>
+  `;
+
+  const html = renderBaseEmailLayout({
+    brandName,
+    eyebrow: 'Onboarding Review',
+    heading: 'Additional Information Requested',
+    preheader: `Additional information is requested for ${organizationName}.`,
+    bodyHtml
+  });
+
+  const text = [
+    `${brandName} — Additional Information Requested`,
+    '',
+    `Application for ${organizationName}${applicationId ? ` (${applicationId})` : ''}:`,
+    String(requestNote || '').trim(),
+    '',
+    `Submit your response at: ${statusUrl}`
+  ].join('\n');
+
+  return sendTemplateEmail({
+    to: cleanRecipient,
+    template: { subject, html, text },
+    errorMessage: 'Failed to send additional information request email through SMTP provider',
+    rawEnv
+  });
+};
+
+/**
+ * Sends a branded institution membership invitation email using the shared invitation template.
+ */
+const sendInstitutionInvitationEmail = async ({
+  to,
+  userName = 'SpaceOne Member',
+  institutionName = 'an institution',
+  roleLabel = 'Student',
+  inviterName = '',
+  expiresAt = null,
+  brandName = 'SpaceOne',
+  rawEnv = process.env
+}) => {
+  const cleanRecipient = sanitizeHeaderValue(to).toLowerCase();
+  if (!cleanRecipient || !SIMPLE_EMAIL_REGEX.test(cleanRecipient)) {
+    throw createEmailError('Valid recipient email is required', 400, 'INVALID_INVITE_EMAIL');
+  }
+
+  const frontendBase = (rawEnv.FRONTEND_URL || rawEnv.CLIENT_URL || 'http://localhost:5173')
+    .split(',')[0]
+    .trim()
+    .replace(/\/+$/, '');
+  const inviteUrl = `${frontendBase}/profile?tab=institutions`;
+
+  const template = buildInstitutionInvitationTemplate({
+    userName,
+    institutionName,
+    role: roleLabel,
+    inviterName,
+    inviteUrl,
+    brandName
+  });
+
+  if (expiresAt) {
+    const expiryStr = new Date(expiresAt).toUTCString();
+    template.text += `\n\nThis invitation expires on ${expiryStr}.`;
+  }
+
+  return sendTemplateEmail({
+    to: cleanRecipient,
+    template,
+    errorMessage: 'Failed to send institution invitation email through SMTP provider',
+    rawEnv
+  });
+};
+
 module.exports = {
   escapeHtml,
   sanitizeErrorReason,
@@ -540,5 +697,8 @@ module.exports = {
   sendPasswordResetEmail,
   sendAccountSetupEmail,
   sendEmployerEmailOtp,
-  sendEmployerTeamInviteEmail
+  sendEmployerTeamInviteEmail,
+  sendInstitutionEmailOtp,
+  sendOrganizationAdditionalInfoRequestEmail,
+  sendInstitutionInvitationEmail
 };

@@ -3,12 +3,8 @@ import { Briefcase, Building2, Shield, Settings, ClipboardCheck, PlusCircle } fr
 import { adminRecruitmentAPI } from '../../services/api';
 import { usePermission } from '../../hooks/usePermission';
 import { PERMISSIONS } from '../../constants/rbac';
-import {
-  AdminStatCard,
-  AdminToast,
-  AdminSkeleton,
-  statusBadgeClass
-} from '../../components/admin/AdminUI';
+import { AdminStatCard, AdminToast, AdminSkeleton } from '../../components/admin/AdminUI';
+import { statusBadgeClass } from '../../utils/adminFormatters';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { formatDate, formatStatusLabel } from '../../utils/formatters';
 

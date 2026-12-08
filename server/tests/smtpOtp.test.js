@@ -48,7 +48,7 @@ describe('SMTP Email Delivery & Hashed 6-Digit OTP Verification Suite', () => {
     await VerificationToken.deleteMany({});
     await RefreshSession.deleteMany({});
     if (AuditLog) {
-      await AuditLog.deleteMany({});
+      await AuditLog.collection.deleteMany({});
     }
   });
 

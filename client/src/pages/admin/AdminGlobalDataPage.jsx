@@ -3,13 +3,8 @@ import { Lock, Database } from 'lucide-react';
 import { adminAPI } from '../../services/api';
 import { formatStatusLabel } from '../../utils/formatters';
 import PaginationBar from '../../components/ui/PaginationBar';
-import {
-  AdminConfirmModal,
-  AdminSkeleton,
-  AdminToast,
-  formatDateTime,
-  statusBadgeClass
-} from '../../components/admin/AdminUI';
+import { AdminConfirmModal, AdminSkeleton, AdminToast } from '../../components/admin/AdminUI';
+import { formatDateTime, statusBadgeClass } from '../../utils/adminFormatters';
 
 const AdminGlobalDataPage = () => {
   const [domains, setDomains] = useState([]);

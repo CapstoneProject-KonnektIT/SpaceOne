@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Briefcase, Edit3, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react';
 import StatusBadge from '../ui/StatusBadge';
 import { formatProvenanceLabel } from '../../utils/profileIntegrations';
@@ -10,44 +10,35 @@ const EMPTY_CERT = { title: '', issuer: '', issueDate: '', credentialUrl: '' };
 const EMPTY_PROJ = { title: '', description: '', techStackText: '', repoUrl: '' };
 const EMPTY_ACH = { title: '', issuer: '', date: '' };
 
+const buildProfileForm = (profile) => ({
+  headline: profile?.headline || '',
+  location: profile?.location || '',
+  careerGoals: profile?.careerGoals || '',
+  graduationYear: profile?.graduationYear ?? '',
+  experienceYears: profile?.experienceYears ?? 0,
+  skillsText: Array.isArray(profile?.skills) ? profile.skills.join(', ') : '',
+  education: Array.isArray(profile?.education) ? profile.education : [],
+  experience: Array.isArray(profile?.experience) ? profile.experience : [],
+  certifications: Array.isArray(profile?.certifications) ? profile.certifications : [],
+  projects: (Array.isArray(profile?.projects) ? profile.projects : []).map((p) => ({
+    ...p,
+    techStackText: Array.isArray(p.techStack) ? p.techStack.join(', ') : ''
+  })),
+  achievements: Array.isArray(profile?.achievements) ? profile.achievements : []
+});
+
 const ProfessionalProfilePanel = ({ profile, onSave }) => {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [form, setForm] = useState({
-    headline: '',
-    location: '',
-    careerGoals: '',
-    graduationYear: '',
-    experienceYears: 0,
-    skillsText: '',
-    education: [],
-    experience: [],
-    certifications: [],
-    projects: [],
-    achievements: []
-  });
+  const [prevProfile, setPrevProfile] = useState(profile);
+  const [form, setForm] = useState(() => buildProfileForm(profile));
 
-  useEffect(() => {
-    if (!profile) return;
-    setForm({
-      headline: profile.headline || '',
-      location: profile.location || '',
-      careerGoals: profile.careerGoals || '',
-      graduationYear: profile.graduationYear ?? '',
-      experienceYears: profile.experienceYears ?? 0,
-      skillsText: Array.isArray(profile.skills) ? profile.skills.join(', ') : '',
-      education: Array.isArray(profile.education) ? profile.education : [],
-      experience: Array.isArray(profile.experience) ? profile.experience : [],
-      certifications: Array.isArray(profile.certifications) ? profile.certifications : [],
-      projects: (Array.isArray(profile.projects) ? profile.projects : []).map((p) => ({
-        ...p,
-        techStackText: Array.isArray(p.techStack) ? p.techStack.join(', ') : ''
-      })),
-      achievements: Array.isArray(profile.achievements) ? profile.achievements : []
-    });
-  }, [profile]);
+  if (profile && profile !== prevProfile) {
+    setPrevProfile(profile);
+    setForm(buildProfileForm(profile));
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault();

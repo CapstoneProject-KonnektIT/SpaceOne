@@ -4,6 +4,13 @@ const mongoose = require('mongoose');
 const tenantSchema = new mongoose.Schema(
     {
         // Basic identity
+        institutionId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'Institution',
+            default: null,
+            index: true,
+        },
+
         name: {
             type: String,
             required: true,

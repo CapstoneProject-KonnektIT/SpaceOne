@@ -210,14 +210,41 @@ const projectCandidateCard = ({
   };
 };
 
-const searchCandidates = async ({ organizationId, query = {} }) => {
+const searchCandidates = async ({ recruitmentScope = null, organizationId = null, query = {} }) => {
   const page = Math.max(parseInt(query.page, 10) || 1, 1);
   const limit = Math.min(Math.max(parseInt(query.limit, 10) || 12, 1), 50);
+  const effectiveOrgId = recruitmentScope?.organizationId || organizationId || null;
 
-  const visibilities = await CandidateVisibility.find({
-    discoverability: 'RECRUITER_DISCOVERABLE',
-    revokedOrganizationIds: { $ne: organizationId }
-  }).lean();
+  let institutionStudentIds = null;
+  const visQuery = {
+    discoverability: 'RECRUITER_DISCOVERABLE'
+  };
+
+  if (recruitmentScope?.mode === 'INSTITUTION_SCOPED') {
+    const authInstIds = (recruitmentScope.authorizedInstitutionIds || []).filter((id) =>
+      mongoose.isValidObjectId(id)
+    );
+    if (authInstIds.length === 0) {
+      return { candidates: [], meta: { page, limit, total: 0, pages: 1 } };
+    }
+    const instStudents = await InstitutionMembership.find({
+      institutionId: { $in: authInstIds },
+      role: 'STUDENT',
+      status: 'ACTIVE'
+    })
+      .select('userId')
+      .lean();
+    institutionStudentIds = [...new Set(instStudents.map((s) => s.userId))];
+    if (institutionStudentIds.length === 0) {
+      return { candidates: [], meta: { page, limit, total: 0, pages: 1 } };
+    }
+    visQuery.userId = { $in: institutionStudentIds };
+    visQuery.discoverability = { $in: ['RECRUITER_DISCOVERABLE', 'INSTITUTION_ONLY'] };
+  } else if (effectiveOrgId) {
+    visQuery.revokedOrganizationIds = { $ne: effectiveOrgId };
+  }
+
+  const visibilities = await CandidateVisibility.find(visQuery).lean();
 
   if (visibilities.length === 0) {
     return { candidates: [], meta: { page, limit, total: 0, pages: 1 } };
@@ -230,9 +257,11 @@ const searchCandidates = async ({ organizationId, query = {} }) => {
     User.find({ _id: { $in: candidateIds }, status: 'ACTIVE' })
       .select('name avatarUrl bio careerProfile createdAt')
       .lean(),
-    CandidateShortlist.find({ organizationId, candidateId: { $in: candidateIds } })
-      .select('candidateId')
-      .lean(),
+    effectiveOrgId
+      ? CandidateShortlist.find({ organizationId: effectiveOrgId, candidateId: { $in: candidateIds } })
+          .select('candidateId')
+          .lean()
+      : Promise.resolve([]),
     buildCandidateStatsMaps(candidateIds)
   ]);
 
@@ -474,7 +503,8 @@ const buildAuthorizedProfilePayload = ({
 };
 
 const getAuthorizedCandidateProfile = async ({
-  organizationId,
+  recruitmentScope = null,
+  organizationId = null,
   candidateId,
   actor,
   ipAddress = ''
@@ -490,33 +520,74 @@ const getAuthorizedCandidateProfile = async ({
     throw createHttpError('Candidate not found', 404);
   }
 
+  const effectiveOrgId = recruitmentScope?.organizationId || organizationId || null;
+  const isInstitutionScoped = recruitmentScope?.mode === 'INSTITUTION_SCOPED';
+  const authInstIds = isInstitutionScoped ? recruitmentScope.authorizedInstitutionIds || [] : [];
+
+  let isInstStudent = false;
+  if (isInstitutionScoped) {
+    if (authInstIds.length === 0) {
+      throw createHttpError('Forbidden: no authorized placement institution scope', 403);
+    }
+    const instMembership = await InstitutionMembership.exists({
+      userId: candidateId,
+      institutionId: { $in: authInstIds },
+      status: 'ACTIVE'
+    });
+    const appliedToInst = await JobApplication.exists({
+      ownerInstitutionId: { $in: authInstIds },
+      candidateId,
+      status: { $ne: 'WITHDRAWN' }
+    });
+    if (!instMembership && !appliedToInst) {
+      throw createHttpError('Forbidden: candidate does not belong to your authorized institution', 403);
+    }
+    isInstStudent = Boolean(instMembership);
+  }
+
   const [visibility, hasAppliedToOrg, contactRequest, shortlistEntry, statsMaps, org] =
     await Promise.all([
       CandidateVisibility.findOne({ userId: candidateId }).lean(),
-      JobApplication.exists({
-        organizationId,
-        candidateId,
-        status: { $ne: 'WITHDRAWN' }
-      }),
-      CandidateContactRequest.findOne({ organizationId, candidateId })
-        .sort({ createdAt: -1 })
-        .lean(),
-      CandidateShortlist.exists({ organizationId, candidateId }),
+      effectiveOrgId
+        ? JobApplication.exists({
+            organizationId: effectiveOrgId,
+            candidateId,
+            status: { $ne: 'WITHDRAWN' }
+          })
+        : Promise.resolve(false),
+      effectiveOrgId
+        ? CandidateContactRequest.findOne({ organizationId: effectiveOrgId, candidateId })
+            .sort({ createdAt: -1 })
+            .lean()
+        : Promise.resolve(null),
+      effectiveOrgId
+        ? CandidateShortlist.exists({ organizationId: effectiveOrgId, candidateId })
+        : Promise.resolve(false),
       buildCandidateStatsMaps([candidateId]),
-      RecruiterOrganization.findById(organizationId).select('companyName').lean()
+      effectiveOrgId
+        ? RecruiterOrganization.findById(effectiveOrgId).select('companyName').lean()
+        : Promise.resolve(null)
     ]);
 
   const isRevoked =
+    effectiveOrgId &&
     visibility &&
     Array.isArray(visibility.revokedOrganizationIds) &&
-    visibility.revokedOrganizationIds.some((id) => id.toString() === String(organizationId));
+    visibility.revokedOrganizationIds.some((id) => id.toString() === String(effectiveOrgId));
 
   if (isRevoked) {
     throw createHttpError('This candidate has revoked access for your organization', 403);
   }
 
   const isPubliclyDiscoverable = visibility?.discoverability === 'RECRUITER_DISCOVERABLE';
-  if (!isPubliclyDiscoverable && !hasAppliedToOrg) {
+  const isInstitutionDiscoverable =
+    isInstitutionScoped &&
+    isInstStudent &&
+    visibility?.discoverability === 'INSTITUTION_ONLY';
+  const isPlatformAdminReader =
+    recruitmentScope?.mode === 'PLATFORM_ALL' || recruitmentScope?.mode === 'PLATFORM_SCOPED';
+
+  if (!isPubliclyDiscoverable && !isInstitutionDiscoverable && !hasAppliedToOrg && !isPlatformAdminReader) {
     throw createHttpError('Candidate profile is not discoverable', 403);
   }
 
@@ -558,19 +629,22 @@ const getAuthorizedCandidateProfile = async ({
       ipAddress,
       status: 'SUCCESS',
       metadata: {
-        organizationId: String(organizationId),
+        organizationId: effectiveOrgId ? String(effectiveOrgId) : null,
+        scopeMode: recruitmentScope?.mode || 'RECRUITER_ORG_SCOPED',
         companyName: org?.companyName || '',
         contactAuthorized: Boolean(profile.contact?.authorized)
       }
     }),
-    RecruitmentActivity.create({
-      organizationId,
-      actorId: actor._id,
-      candidateId: user._id,
-      action: 'candidate_profile.viewed',
-      visibilityScope: 'CANDIDATE_AUDIT',
-      summary: `${org?.companyName || 'Recruiter'} viewed your Career Passport profile`
-    })
+    effectiveOrgId
+      ? RecruitmentActivity.create({
+          organizationId: effectiveOrgId,
+          actorId: actor._id,
+          candidateId: user._id,
+          action: 'candidate_profile.viewed',
+          visibilityScope: 'CANDIDATE_AUDIT',
+          summary: `${org?.companyName || 'Recruiter'} viewed your Career Passport profile`
+        })
+      : Promise.resolve()
   ]);
 
   return profile;

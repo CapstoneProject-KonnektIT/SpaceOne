@@ -302,6 +302,16 @@ router.post(
 );
 
 router.post(
+  '/organization-applications/:applicationId/request-info',
+  authenticate,
+  adminMutationLimiter,
+  validateObjectId('applicationId'),
+  requirePlatformRole(...PLATFORM_ADMINS),
+  requirePermission('institutions:review_applications'),
+  adminController.requestOrgApplicationInfo
+);
+
+router.post(
   '/institutions',
   authenticate,
   adminMutationLimiter,
@@ -358,12 +368,22 @@ router.post(
   adminController.activateInstitution
 );
 
+router.post(
+  '/institutions/:institutionId/reactivate',
+  authenticate,
+  adminMutationLimiter,
+  validateObjectId('institutionId'),
+  requirePlatformRole(...PLATFORM_ADMINS),
+  requirePermission('institutions:suspend'),
+  adminController.activateInstitution
+);
+
 router.delete(
   '/institutions/:institutionId',
   authenticate,
   adminMutationLimiter,
   validateObjectId('institutionId'),
-  requirePlatformRole('PLATFORM_SUPER_ADMIN'),
+  requirePlatformRole(...PLATFORM_ADMINS),
   requirePermission('institutions:delete'),
   adminController.deleteInstitution
 );
@@ -413,6 +433,71 @@ router.delete(
   requireInstitutionRole('INSTITUTION_ADMIN'),
   requirePermission('institutions:manage_members'),
   adminController.removeInstitutionMember
+);
+
+router.post(
+  '/institutions/:institutionId/members/:membershipId/resend-invite',
+  authenticate,
+  adminMutationLimiter,
+  validateObjectId('institutionId', 'membershipId'),
+  requireInstitutionRole('INSTITUTION_ADMIN'),
+  requirePermission('institutions:manage_members'),
+  adminController.resendInstitutionInvitation
+);
+
+router.post(
+  '/institutions/:institutionId/members/:membershipId/revoke-invite',
+  authenticate,
+  adminMutationLimiter,
+  validateObjectId('institutionId', 'membershipId'),
+  requireInstitutionRole('INSTITUTION_ADMIN'),
+  requirePermission('institutions:manage_members'),
+  adminController.revokeInstitutionInvitation
+);
+
+router.get(
+  '/institutions/:institutionId/departments',
+  authenticate,
+  validateObjectId('institutionId'),
+  requireRole(
+    ...PLATFORM_STAFF,
+    'INSTITUTION_ADMIN',
+    'INSTITUTION_TEACHER',
+    'INSTITUTION_MODERATOR',
+    'PLACEMENT_HEAD',
+    { requireExplicitScope: true }
+  ),
+  adminController.listInstitutionDepartments
+);
+
+router.post(
+  '/institutions/:institutionId/departments',
+  authenticate,
+  adminMutationLimiter,
+  validateObjectId('institutionId'),
+  requireInstitutionRole('INSTITUTION_ADMIN'),
+  requirePermission('institutions:update'),
+  adminController.createInstitutionDepartment
+);
+
+router.patch(
+  '/institutions/:institutionId/departments/:departmentId',
+  authenticate,
+  adminMutationLimiter,
+  validateObjectId('institutionId', 'departmentId'),
+  requireInstitutionRole('INSTITUTION_ADMIN'),
+  requirePermission('institutions:update'),
+  adminController.updateInstitutionDepartment
+);
+
+router.delete(
+  '/institutions/:institutionId/departments/:departmentId',
+  authenticate,
+  adminMutationLimiter,
+  validateObjectId('institutionId', 'departmentId'),
+  requireInstitutionRole('INSTITUTION_ADMIN'),
+  requirePermission('institutions:update'),
+  adminController.archiveInstitutionDepartment
 );
 
 router.get(
