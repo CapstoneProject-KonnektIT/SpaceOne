@@ -170,9 +170,9 @@ const RegisterPage = () => {
                   padding: '0.6rem 0.45rem',
                   borderRadius: '10px',
                   border: active
-                    ? '1.5px solid var(--accent-primary, #6366f1)'
-                    : '1px solid var(--border-color, rgba(255,255,255,0.12))',
-                  background: active ? 'rgba(99, 102, 241, 0.12)' : 'transparent',
+                    ? '1.5px solid var(--color-primary)'
+                    : '1px solid var(--color-border)',
+                  background: active ? 'var(--color-primary-subtle)' : 'transparent',
                   color: 'inherit',
                   fontSize: '0.78rem',
                   fontWeight: active ? 600 : 500,

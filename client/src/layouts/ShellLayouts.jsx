@@ -16,7 +16,7 @@ const ThemeToggleButton = () => {
       title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
       data-testid="global-theme-toggle"
     >
-      {isDark ? <Sun size={18} strokeWidth={1.9} /> : <Moon size={18} strokeWidth={1.9} />}
+      {isDark ? <Sun size={17} strokeWidth={1.5} /> : <Moon size={17} strokeWidth={1.5} />}
     </button>
   );
 };
@@ -78,7 +78,7 @@ export const PublicLayout = () => {
             aria-expanded={mobileMenuOpen}
             onClick={() => setMobileMenuOpen((v) => !v)}
           >
-            {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
+            {mobileMenuOpen ? <X size={18} strokeWidth={1.5} /> : <Menu size={18} strokeWidth={1.5} />}
           </button>
         </div>
       </header>

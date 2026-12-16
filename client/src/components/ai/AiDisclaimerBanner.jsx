@@ -1,4 +1,4 @@
-import { ShieldCheck, Sparkles, AlertCircle } from 'lucide-react';
+import { ShieldCheck, Compass, AlertCircle } from 'lucide-react';
 
 const AiDisclaimerBanner = ({ aiMeta, compact = false, showTechnical = false }) => {
   const source = aiMeta?.source || 'DETERMINISTIC_ONLY';
@@ -29,7 +29,7 @@ const AiDisclaimerBanner = ({ aiMeta, compact = false, showTechnical = false }) 
           <span>Verified SpaceOne Facts</span>
         </span>
         <span className={isGeminiOk ? 'ai-badge-guidance' : 'ai-badge-muted'}>
-          {isGeminiOk ? <Sparkles size={12} /> : <AlertCircle size={12} />}
+          {isGeminiOk ? <Compass size={13} strokeWidth={1.5} /> : <AlertCircle size={13} strokeWidth={1.5} />}
           <span>
             {isGeminiOk
               ? `Gemini Reasoning (${aiMeta?.model || 'gemini'})`

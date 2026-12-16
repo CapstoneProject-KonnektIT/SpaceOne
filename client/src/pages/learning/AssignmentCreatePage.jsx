@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { X } from 'lucide-react';
 import { learningAPI } from '../../services/api';
 import { usePermission } from '../../hooks/usePermission';
 import { PERMISSIONS } from '../../constants/rbac';
@@ -477,7 +478,7 @@ const AssignmentCreatePage = () => {
                       type="search"
                       className="input-field"
                       style={{ maxWidth: '240px', padding: '0.35rem 0.65rem', fontSize: '0.82rem' }}
-                      placeholder="Filter students..."
+                      placeholder="Filter students"
                       value={studentSearch}
                       onChange={(e) => setStudentSearch(e.target.value)}
                       aria-label="Filter enrolled students"
@@ -575,7 +576,7 @@ const AssignmentCreatePage = () => {
                     onClick={() => handleRemoveAttachment(idx)}
                     aria-label="Remove attachment"
                   >
-                    ✕
+                    <X size={16} strokeWidth={1.5} />
                   </button>
                 </div>
               ))}

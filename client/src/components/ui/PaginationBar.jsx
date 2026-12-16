@@ -30,6 +30,7 @@ const PaginationBar = ({
       <span
         style={{
           fontSize: '0.8rem',
+          fontVariantNumeric: 'tabular-nums',
           color: isAdmin ? 'var(--adm-text-muted)' : 'var(--color-text-muted)'
         }}
       >

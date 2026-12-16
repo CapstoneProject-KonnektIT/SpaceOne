@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
+import { X } from 'lucide-react';
 import { aiAPI, learningAPI } from '../../services/api';
 import { useRole } from '../../hooks/useRole';
 import { isSafeExternalUrl } from '../../utils/codingProfileLinks';
@@ -615,7 +616,7 @@ const AssignmentDetailPage = () => {
                 disabled={grading}
                 aria-label="Close modal"
               >
-                ✕
+                <X size={16} strokeWidth={1.5} />
               </button>
             </div>
 

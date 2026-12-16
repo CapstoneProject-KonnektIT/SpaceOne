@@ -3,13 +3,13 @@ import { HighlightStyle, syntaxHighlighting, indentUnit } from '@codemirror/lang
 import { tags as t } from '@lezer/highlight';
 
 const sharedFontFamily =
-  "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
+  "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
 
 const lightEditorUiTheme = EditorView.theme(
   {
     '&': {
       backgroundColor: '#ffffff',
-      color: '#0f172a',
+      color: '#171717',
       height: '100%'
     },
     '.cm-scroller': {
@@ -19,56 +19,56 @@ const lightEditorUiTheme = EditorView.theme(
     },
     '.cm-content': {
       padding: '12px 0',
-      caretColor: '#4f46e5'
+      caretColor: '#2563eb'
     },
     '.cm-cursor, .cm-dropCursor': {
-      borderLeftColor: '#4f46e5',
+      borderLeftColor: '#2563eb',
       borderLeftWidth: '2px'
     },
     '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection':
       {
-        backgroundColor: 'rgba(79, 70, 229, 0.16)'
+        backgroundColor: 'rgba(37, 99, 235, 0.16)'
       },
     '.cm-panels': {
-      backgroundColor: '#f8fafc',
-      color: '#0f172a',
-      borderTop: '1px solid #e2e8f0'
+      backgroundColor: '#f4f4f5',
+      color: '#171717',
+      borderTop: '1px solid rgba(23, 23, 23, 0.09)'
     },
     '.cm-activeLine': {
-      backgroundColor: 'rgba(79, 70, 229, 0.055)'
+      backgroundColor: 'rgba(37, 99, 235, 0.05)'
     },
     '.cm-selectionMatch': {
-      backgroundColor: 'rgba(79, 70, 229, 0.14)'
+      backgroundColor: 'rgba(37, 99, 235, 0.14)'
     },
     '.cm-matchingBracket, &.cm-focused .cm-matchingBracket': {
-      backgroundColor: 'rgba(79, 70, 229, 0.16)',
-      outline: '1px solid rgba(79, 70, 229, 0.35)'
+      backgroundColor: 'rgba(37, 99, 235, 0.16)',
+      outline: '1px solid rgba(37, 99, 235, 0.35)'
     },
     '.cm-gutters': {
-      backgroundColor: '#f8fafc',
-      color: '#94a3b8',
-      borderRight: '1px solid #e2e8f0',
+      backgroundColor: '#fafafa',
+      color: '#737373',
+      borderRight: '1px solid rgba(23, 23, 23, 0.08)',
       minWidth: '46px'
     },
     '.cm-lineNumbers .cm-gutterElement': {
       padding: '0 10px 0 8px'
     },
     '.cm-activeLineGutter': {
-      backgroundColor: 'rgba(79, 70, 229, 0.08)',
-      color: '#4f46e5',
+      backgroundColor: 'rgba(37, 99, 235, 0.08)',
+      color: '#2563eb',
       fontWeight: '600'
     },
     '.cm-foldPlaceholder': {
-      backgroundColor: '#eef2ff',
-      border: '1px solid #c7d2fe',
-      color: '#4338ca'
+      backgroundColor: '#eff6ff',
+      border: '1px solid rgba(37, 99, 235, 0.28)',
+      color: '#1d4ed8'
     }
   },
   { dark: false }
 );
 
 const lightHighlightStyle = HighlightStyle.define([
-  { tag: [t.keyword, t.modifier, t.operatorKeyword, t.controlKeyword], color: '#4338ca', fontWeight: '600' },
+  { tag: [t.keyword, t.modifier, t.operatorKeyword, t.controlKeyword], color: '#1d4ed8', fontWeight: '600' },
   { tag: [t.name, t.deleted, t.character, t.macroName], color: '#0f172a' },
   { tag: [t.function(t.variableName), t.function(t.propertyName)], color: '#1d4ed8' },
   { tag: [t.propertyName], color: '#0369a1' },
@@ -85,8 +85,8 @@ const lightHighlightStyle = HighlightStyle.define([
 const darkEditorUiTheme = EditorView.theme(
   {
     '&': {
-      backgroundColor: '#0f141c',
-      color: '#e6edf3',
+      backgroundColor: '#141415',
+      color: '#ededed',
       height: '100%'
     },
     '.cm-scroller': {
@@ -96,56 +96,56 @@ const darkEditorUiTheme = EditorView.theme(
     },
     '.cm-content': {
       padding: '12px 0',
-      caretColor: '#818cf8'
+      caretColor: '#3b82f6'
     },
     '.cm-cursor, .cm-dropCursor': {
-      borderLeftColor: '#818cf8',
+      borderLeftColor: '#3b82f6',
       borderLeftWidth: '2px'
     },
     '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection':
       {
-        backgroundColor: 'rgba(99, 102, 241, 0.28)'
+        backgroundColor: 'rgba(59, 130, 246, 0.28)'
       },
     '.cm-panels': {
-      backgroundColor: '#161b22',
-      color: '#e6edf3',
-      borderTop: '1px solid #30363d'
+      backgroundColor: '#19191b',
+      color: '#ededed',
+      borderTop: '1px solid rgba(237, 237, 237, 0.08)'
     },
     '.cm-activeLine': {
-      backgroundColor: 'rgba(99, 102, 241, 0.09)'
+      backgroundColor: 'rgba(59, 130, 246, 0.09)'
     },
     '.cm-selectionMatch': {
-      backgroundColor: 'rgba(99, 102, 241, 0.22)'
+      backgroundColor: 'rgba(59, 130, 246, 0.22)'
     },
     '.cm-matchingBracket, &.cm-focused .cm-matchingBracket': {
-      backgroundColor: 'rgba(99, 102, 241, 0.26)',
-      outline: '1px solid rgba(129, 140, 248, 0.5)'
+      backgroundColor: 'rgba(59, 130, 246, 0.24)',
+      outline: '1px solid rgba(96, 165, 250, 0.45)'
     },
     '.cm-gutters': {
-      backgroundColor: '#0d1117',
-      color: '#6e7681',
-      borderRight: '1px solid #262c36',
+      backgroundColor: '#0f0f10',
+      color: '#85858b',
+      borderRight: '1px solid rgba(237, 237, 237, 0.08)',
       minWidth: '46px'
     },
     '.cm-lineNumbers .cm-gutterElement': {
       padding: '0 10px 0 8px'
     },
     '.cm-activeLineGutter': {
-      backgroundColor: 'rgba(99, 102, 241, 0.14)',
-      color: '#a5b4fc',
+      backgroundColor: 'rgba(59, 130, 246, 0.14)',
+      color: '#60a5fa',
       fontWeight: '600'
     },
     '.cm-foldPlaceholder': {
-      backgroundColor: '#1e2433',
-      border: '1px solid #394158',
-      color: '#a5b4fc'
+      backgroundColor: '#232325',
+      border: '1px solid rgba(237, 237, 237, 0.14)',
+      color: '#93c5fd'
     }
   },
   { dark: true }
 );
 
 const darkHighlightStyle = HighlightStyle.define([
-  { tag: [t.keyword, t.modifier, t.operatorKeyword, t.controlKeyword], color: '#a5b4fc', fontWeight: '600' },
+  { tag: [t.keyword, t.modifier, t.operatorKeyword, t.controlKeyword], color: '#93c5fd', fontWeight: '600' },
   { tag: [t.name, t.deleted, t.character, t.macroName], color: '#e6edf3' },
   { tag: [t.function(t.variableName), t.function(t.propertyName)], color: '#79c0ff' },
   { tag: [t.propertyName], color: '#93c5fd' },

@@ -114,7 +114,7 @@ export const AdminLearningPage = () => {
           <input
             className="adm-input"
             style={{ minWidth: '220px', flex: '1 1 220px' }}
-            placeholder="Search courses by title..."
+            placeholder="Search courses"
             value={filters.q}
             onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value, page: 1 }))}
           />
@@ -328,7 +328,7 @@ export const AdminAssessmentsPage = () => {
           <input
             className="adm-input"
             style={{ minWidth: '220px', flex: '1 1 220px' }}
-            placeholder="Search exams by title..."
+            placeholder="Search exams"
             value={filters.q}
             onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value, page: 1 }))}
           />
@@ -546,7 +546,7 @@ export const AdminCodingPage = () => {
           <input
             className="adm-input"
             style={{ minWidth: '220px', flex: '1 1 220px' }}
-            placeholder="Search problem title, slug, or tag..."
+            placeholder="Search problems"
             value={filters.q}
             onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value, page: 1 }))}
           />

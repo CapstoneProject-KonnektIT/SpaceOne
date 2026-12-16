@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Briefcase, FileText, Bookmark, Mail, Sparkles, ArrowRight, GraduationCap } from 'lucide-react';
+import { Briefcase, FileText, Bookmark, Mail, Compass, ArrowRight, GraduationCap } from 'lucide-react';
 import { recruiterAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { usePermission } from '../../hooks/usePermission';
@@ -99,7 +99,7 @@ const RecruiterOverviewPage = () => {
           )}
           {canAiSearch && (
             <Link to="/recruiter/ai-search" className="btn btn-primary btn-sm">
-              <Sparkles size={14} />
+              <Compass size={15} strokeWidth={1.5} />
               <span>AI Talent Search</span>
             </Link>
           )}

@@ -50,7 +50,7 @@ const ConfirmDialog = ({
             disabled={loading}
             aria-label="Close dialog"
           >
-            <X size={16} />
+            <X size={16} strokeWidth={1.5} />
           </button>
         </div>
 

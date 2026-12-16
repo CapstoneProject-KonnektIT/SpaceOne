@@ -94,7 +94,7 @@ const SetupAccountPage = () => {
           <div className="alert-banner alert-success" style={{ marginBottom: '1rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <CheckCircle2 size={16} />
-              <span>Account activated! Redirecting to your workspace...</span>
+              <span>Account activated. Redirecting to workspace.</span>
             </div>
           </div>
         ) : (

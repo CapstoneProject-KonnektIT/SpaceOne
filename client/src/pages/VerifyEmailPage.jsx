@@ -56,7 +56,7 @@ const VerifyEmailPage = () => {
       try {
         await verifyEmail({ token: urlToken });
         setVerifiedSuccess(true);
-        setStatusMessage('Email verified successfully! Redirecting...');
+        setStatusMessage('Email verified. Redirecting.');
         setTimeout(() => {
           navigate(user ? '/dashboard' : '/login', { replace: true });
         }, 1200);
@@ -145,7 +145,7 @@ const VerifyEmailPage = () => {
       try {
         await verifyEmail({ email: targetEmail, otp: otpString });
         setVerifiedSuccess(true);
-        setStatusMessage('Email verified! Redirecting...');
+        setStatusMessage('Email verified. Redirecting.');
         setTimeout(() => {
           navigate(user ? '/dashboard' : '/login', { replace: true });
         }, 1200);

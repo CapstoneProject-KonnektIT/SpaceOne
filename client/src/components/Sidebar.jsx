@@ -13,7 +13,7 @@ import {
   FileText,
   Send,
   Eye,
-  Sparkles,
+  Compass,
   PanelLeftClose,
   PanelLeftOpen
 } from 'lucide-react';
@@ -67,7 +67,7 @@ const NAV_ITEMS = [
     label: 'SpaceOne Intelligence',
     to: '/intelligence',
     matchPrefixes: ['/intelligence'],
-    icon: Sparkles,
+    icon: Compass,
     authOnly: true
   }
 ];
@@ -176,7 +176,7 @@ const Sidebar = ({
                 title={collapsed ? item.label : undefined}
               >
                 <span className="sidebar-nav-icon">
-                  <Icon size={18} strokeWidth={1.9} />
+                  <Icon size={16} strokeWidth={1.5} />
                 </span>
                 {!collapsed && <span className="sidebar-nav-label">{item.label}</span>}
               </Link>
@@ -216,7 +216,7 @@ const Sidebar = ({
                         title={collapsed ? cItem.label : undefined}
                       >
                         <span className="sidebar-nav-icon">
-                          <CIcon size={18} strokeWidth={1.9} />
+                          <CIcon size={16} strokeWidth={1.5} />
                         </span>
                         {!collapsed && <span className="sidebar-nav-label">{cItem.label}</span>}
                       </Link>
@@ -242,7 +242,7 @@ const Sidebar = ({
                       title={collapsed ? 'For Recruiters' : undefined}
                     >
                       <span className="sidebar-nav-icon">
-                        <Briefcase size={18} strokeWidth={1.9} />
+                        <Briefcase size={16} strokeWidth={1.5} />
                       </span>
                       {!collapsed && <span className="sidebar-nav-label">For Recruiters</span>}
                     </Link>
@@ -257,7 +257,7 @@ const Sidebar = ({
                       title={collapsed ? 'Institution Portal' : undefined}
                     >
                       <span className="sidebar-nav-icon">
-                        <Building2 size={18} strokeWidth={1.9} />
+                        <Building2 size={16} strokeWidth={1.5} />
                       </span>
                       {!collapsed && <span className="sidebar-nav-label">Institution Portal</span>}
                     </Link>
@@ -272,7 +272,7 @@ const Sidebar = ({
                       title={collapsed ? 'Admin Center' : undefined}
                     >
                       <span className="sidebar-nav-icon">
-                        <Shield size={18} strokeWidth={1.9} />
+                        <Shield size={16} strokeWidth={1.5} />
                       </span>
                       {!collapsed && <span className="sidebar-nav-label">Admin Center</span>}
                     </Link>
@@ -287,7 +287,7 @@ const Sidebar = ({
                       title={collapsed ? 'Document Queue' : undefined}
                     >
                       <span className="sidebar-nav-icon">
-                        <FileCheck2 size={18} strokeWidth={1.9} />
+                        <FileCheck2 size={16} strokeWidth={1.5} />
                       </span>
                       {!collapsed && <span className="sidebar-nav-label">Document Queue</span>}
                     </Link>
@@ -304,7 +304,7 @@ const Sidebar = ({
                   title={collapsed ? 'Account & Settings' : undefined}
                 >
                   <span className="sidebar-nav-icon">
-                    <Settings size={18} strokeWidth={1.9} />
+                    <Settings size={16} strokeWidth={1.5} />
                   </span>
                   {!collapsed && <span className="sidebar-nav-label">Settings</span>}
                 </Link>

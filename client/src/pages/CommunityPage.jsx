@@ -313,7 +313,7 @@ const CommunityPage = () => {
           <input
             type="search"
             className="form-input"
-            placeholder="Search discussions..."
+            placeholder="Search discussions"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />

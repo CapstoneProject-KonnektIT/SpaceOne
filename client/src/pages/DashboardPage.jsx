@@ -224,8 +224,6 @@ const DashboardPage = () => {
     activeInstitutionId
   });
 
-  const firstName = (user?.name || 'Developer').split(' ')[0];
-
   return (
     <div className="dash-container">
       {/* Admin / Institution Portal Quick-Access Banner */}
@@ -233,29 +231,29 @@ const DashboardPage = () => {
         <div
           className="card"
           style={{
-            padding: '0.9rem 1.15rem',
-            marginBottom: '1.15rem',
+            padding: '12px 16px',
+            marginBottom: '16px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '0.85rem',
+            gap: '12px',
             flexWrap: 'wrap',
-            background: 'var(--color-primary-light)',
-            borderColor: 'var(--color-primary)'
+            background: 'var(--color-card)',
+            borderColor: 'var(--color-border)'
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             {isPlatformPrivileged ? (
-              <ShieldCheck size={18} style={{ color: 'var(--color-primary)' }} />
+              <ShieldCheck size={16} strokeWidth={1.5} style={{ color: 'var(--color-text-secondary)' }} />
             ) : (
-              <Building2 size={18} style={{ color: 'var(--color-primary)' }} />
+              <Building2 size={16} strokeWidth={1.5} style={{ color: 'var(--color-text-secondary)' }} />
             )}
-            <span style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--color-text-primary)' }}>
+            <span style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--color-text-primary)' }}>
               {isPlatformPrivileged
-                ? 'Platform governance access enabled — open the Administration Center for platform analytics and moderation.'
+                ? 'Administration Center access enabled.'
                 : isInstAdmin
-                  ? 'Institution management access enabled — open the Institution Portal to manage members, departments, and settings.'
-                  : 'Document moderation access enabled — open the Document Verification Queue to review submissions.'}
+                  ? 'Institution Portal access enabled.'
+                  : 'Document Verification Queue access enabled.'}
             </span>
           </div>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -286,7 +284,7 @@ const DashboardPage = () => {
         <div className="dash-welcome-meta">
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
             <h1 className="dash-welcome-title" style={{ margin: 0 }}>
-              Welcome back, {firstName}
+              {viewMode === 'teacher' ? 'Teaching studio' : 'Workspace'}
             </h1>
             <span className="status-badge status-primary">{displayRole}</span>
             {institutionName && <StatusBadge status="ACTIVE" label={institutionName} />}
@@ -296,11 +294,6 @@ const DashboardPage = () => {
               </Link>
             )}
           </div>
-          <p className="dash-welcome-subtitle" style={{ marginTop: '0.3rem' }}>
-            {viewMode === 'teacher'
-              ? 'Manage your authored courses, published assignments, and student evaluation queues.'
-              : 'Track active courses, assignments, assessments, and coding problem solutions.'}
-          </p>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
@@ -592,7 +585,7 @@ const DashboardPage = () => {
                       <div
                         style={{
                           height: 6,
-                          borderRadius: 999,
+                          borderRadius: 4,
                           background: 'var(--color-border)',
                           overflow: 'hidden'
                         }}

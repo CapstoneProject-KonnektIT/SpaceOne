@@ -103,7 +103,7 @@ const AdminOrgApplicationsPage = () => {
           <input
             className="adm-input"
             style={{ minWidth: '220px', flex: '1 1 220px' }}
-            placeholder="Search organization name, domain, or contact email..."
+            placeholder="Search applications"
             value={filters.q}
             onChange={(e) => updateFilter('q', e.target.value)}
           />

@@ -1,17 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Menu, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import BrandMark from '../../../components/ui/BrandMark';
 import { smoothScrollToId } from './scrollHelpers';
 
-/**
- * Scene 1 & Global Cinematic Navigation:
- * - Uses shared .lp-shell-container so logo left edge aligns with Hero text column
- *   and CTA right edge aligns with Hero laptop column.
- * - Includes an intentional 2px SpaceOne Indigo scroll-progress line pinned at top: 0.
- * - Transparent at top, dark blurred scrim after 80px.
- */
 const LandingNav = ({ scrolled = false, reducedMotion = false }) => {
   const { user } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -45,7 +38,6 @@ const LandingNav = ({ scrolled = false, reducedMotion = false }) => {
     };
   }, [drawerOpen]);
 
-  // Focus trap inside mobile sheet when open
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!drawerOpen || !dialog) return undefined;
@@ -93,24 +85,40 @@ const LandingNav = ({ scrolled = false, reducedMotion = false }) => {
         </a>
       </div>
 
-      {/* Intentional 2px SpaceOne Indigo scroll-progress line */}
-      <div className="lp-top-scroll-track" aria-hidden="true">
-        <div className="lp-top-scroll-bar" />
-      </div>
-
       <header className={`lp-nav-header ${scrolled ? 'is-scrolled' : ''}`}>
         <div className="lp-nav-inner lp-shell-container">
-          <Link to="/" className="lp-nav-brand" aria-label="SpaceOne Home">
-            <BrandMark size={26} />
+          <Link to="/" className="lp-nav-brand" aria-label="SpaceOne home">
+            <BrandMark size={24} />
           </Link>
 
           <nav className="lp-nav-links" aria-label="Landing Navigation">
             <a
-              href="#universe"
+              href="#hero"
               className="lp-nav-link"
-              onClick={(e) => handleAnchorClick(e, 'universe')}
+              onClick={(e) => handleAnchorClick(e, 'hero')}
             >
-              Platform
+              Overview
+            </a>
+            <a
+              href="#arena"
+              className="lp-nav-link"
+              onClick={(e) => handleAnchorClick(e, 'arena')}
+            >
+              Coding Arena
+            </a>
+            <a
+              href="#learning"
+              className="lp-nav-link"
+              onClick={(e) => handleAnchorClick(e, 'learning')}
+            >
+              Learning
+            </a>
+            <a
+              href="#passport"
+              className="lp-nav-link"
+              onClick={(e) => handleAnchorClick(e, 'passport')}
+            >
+              Career Passport
             </a>
           </nav>
 
@@ -119,16 +127,14 @@ const LandingNav = ({ scrolled = false, reducedMotion = false }) => {
               {user ? (
                 <Link to="/dashboard" className="lp-btn lp-btn-primary lp-btn-sm">
                   Dashboard
-                  <ArrowRight size={15} className="lp-arrow" />
                 </Link>
               ) : (
                 <>
-                  <Link to="/login" className="lp-btn lp-btn-ghost lp-btn-sm">
+                  <Link to="/login" className="lp-nav-link">
                     Sign in
                   </Link>
                   <Link to="/register" className="lp-btn lp-btn-primary lp-btn-sm">
-                    Get Started
-                    <ArrowRight size={15} className="lp-arrow" />
+                    Get started
                   </Link>
                 </>
               )}
@@ -143,7 +149,7 @@ const LandingNav = ({ scrolled = false, reducedMotion = false }) => {
               aria-controls="lp-mobile-drawer"
               onClick={() => setDrawerOpen(true)}
             >
-              <Menu size={20} />
+              <Menu size={18} strokeWidth={1.5} />
             </button>
           </div>
         </div>
@@ -164,7 +170,7 @@ const LandingNav = ({ scrolled = false, reducedMotion = false }) => {
       >
         <div className="lp-mobile-drawer-sheet">
           <div className="lp-mobile-drawer-top">
-            <BrandMark size={26} />
+            <BrandMark size={24} />
             <button
               type="button"
               className="lp-icon-btn"
@@ -172,24 +178,17 @@ const LandingNav = ({ scrolled = false, reducedMotion = false }) => {
               onClick={closeDrawer}
               autoFocus
             >
-              <X size={20} />
+              <X size={18} strokeWidth={1.5} />
             </button>
           </div>
 
           <nav className="lp-mobile-drawer-links" aria-label="Mobile Sections">
             <a
-              href="#universe"
+              href="#hero"
               className="lp-mobile-drawer-link"
-              onClick={(e) => handleAnchorClick(e, 'universe')}
+              onClick={(e) => handleAnchorClick(e, 'hero')}
             >
-              Platform
-            </a>
-            <a
-              href="#learning"
-              className="lp-mobile-drawer-link"
-              onClick={(e) => handleAnchorClick(e, 'learning')}
-            >
-              Learning
+              Overview
             </a>
             <a
               href="#arena"
@@ -199,11 +198,11 @@ const LandingNav = ({ scrolled = false, reducedMotion = false }) => {
               Coding Arena
             </a>
             <a
-              href="#intelligence"
+              href="#learning"
               className="lp-mobile-drawer-link"
-              onClick={(e) => handleAnchorClick(e, 'intelligence')}
+              onClick={(e) => handleAnchorClick(e, 'learning')}
             >
-              AI Intelligence
+              Learning
             </a>
             <a
               href="#passport"
@@ -211,13 +210,6 @@ const LandingNav = ({ scrolled = false, reducedMotion = false }) => {
               onClick={(e) => handleAnchorClick(e, 'passport')}
             >
               Career Passport
-            </a>
-            <a
-              href="#recruitment"
-              className="lp-mobile-drawer-link"
-              onClick={(e) => handleAnchorClick(e, 'recruitment')}
-            >
-              Recruitment
             </a>
           </nav>
 
@@ -229,7 +221,6 @@ const LandingNav = ({ scrolled = false, reducedMotion = false }) => {
                 onClick={() => setDrawerOpen(false)}
               >
                 Dashboard
-                <ArrowRight size={16} />
               </Link>
             ) : (
               <>
@@ -245,8 +236,7 @@ const LandingNav = ({ scrolled = false, reducedMotion = false }) => {
                   className="lp-btn lp-btn-primary lp-btn-full"
                   onClick={() => setDrawerOpen(false)}
                 >
-                  Get Started
-                  <ArrowRight size={16} />
+                  Get started
                 </Link>
               </>
             )}

@@ -146,19 +146,7 @@ const ProblemsPage = () => {
       {/* 1. Header Section */}
       <header className="prob-cat-header">
         <div className="prob-cat-title-group">
-          <div className="prob-cat-icon-badge">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="16 18 22 12 16 6" />
-              <polyline points="8 6 2 12 8 18" />
-              <line x1="14" y1="4" x2="10" y2="20" />
-            </svg>
-          </div>
-          <div>
-            <h1 className="prob-cat-title">Coding Arena</h1>
-            <p className="prob-cat-subtitle">
-              Solve algorithmic problems, run test cases, and track your mastery.
-            </p>
-          </div>
+          <h1 className="prob-cat-title">Coding Arena</h1>
         </div>
 
         <div className="prob-cat-header-actions">
@@ -291,7 +279,7 @@ const ProblemsPage = () => {
               setSearchInput(e.target.value);
               setPage(1);
             }}
-            placeholder="Search problems..."
+            placeholder="Search problems"
             className="prob-search-input"
             aria-label="Search problems"
           />

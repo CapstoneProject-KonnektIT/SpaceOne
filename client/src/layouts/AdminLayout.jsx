@@ -31,7 +31,7 @@ import UserAvatar from '../components/ui/UserAvatar';
 import '../styles/admin.css';
 
 const NavIcon = ({ name }) => {
-  const props = { size: 17, strokeWidth: 1.9, 'aria-hidden': true };
+  const props = { size: 16, strokeWidth: 1.5, 'aria-hidden': true };
   switch (name) {
     case 'dashboard':
       return <LayoutDashboard {...props} />;

@@ -1,251 +1,262 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowDown, ArrowRight } from 'lucide-react';
+import { CheckCircle2, Lock, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
-import { useLaptopTimeline } from '../hooks/useLandingMotion';
-import { smoothScrollToId } from './scrollHelpers';
-import SpaceOneLaptop from './SpaceOneLaptop';
+import {
+  HERO_CHAPTERS,
+  HERO_PASSPORT_WEEKS,
+  LEARNING_BENTO_DATA
+} from '../landingData';
 import CodeTypewriter from './CodeTypewriter';
-import ParticleCanvas from './ParticleCanvas';
+import { smoothScrollToId } from './scrollHelpers';
 
-/**
- * Scene 1: Gateway (Hero)
- * - Shared .lp-shell-container (max-width 1280px) aligned with LandingNav.
- * - Desktop >=1100px: 2-column grid (46% left-aligned copy, 54% uniformly scaled 3D laptop).
- * - Dynamically measures slot & viewport to guarantee:
- *    * Rendered lid width ~630-720px at 1440px, never cropped at 1920/1440/1366/1280
- *    * Scroll centering translates laptop cleanly from right column to exact viewport center.
- */
-const HeroSection = ({
-  reducedMotion = false,
-  tier = 'desktop',
-  qualityTier = 'FULL',
-  inView = true,
-  forcedProgress = null
-}) => {
+const HeroSection = ({ reducedMotion = false }) => {
   const { user } = useAuth();
-  const frameRef = useRef(null);
-  const stageShellRef = useRef(null);
-  const slotRef = useRef(null);
-  const laptopStageRef = useRef(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const sentinelRefs = useRef([]);
 
-  const isMobile = tier === 'mobile';
-  const isTablet = tier === 'tablet';
-  const isDesktopSticky = tier === 'desktop' && !reducedMotion;
-  const isTabletSticky = isTablet && !reducedMotion;
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('IntersectionObserver' in window)) {
+      return undefined;
+    }
 
-  const debugLines = useMemo(() => {
-    if (typeof window === 'undefined') return false;
-    return new URLSearchParams(window.location.search).get('lpDebugLines') === '1';
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            const idx = Number(entry.target.getAttribute('data-chapter-index'));
+            if (!Number.isNaN(idx)) {
+              setActiveIndex(idx);
+            }
+          }
+        });
+      },
+      {
+        rootMargin: '-38% 0px -42% 0px',
+        threshold: 0
+      }
+    );
+
+    sentinelRefs.current.forEach((el) => {
+      if (el) observer.observe(el);
+    });
+
+    return () => observer.disconnect();
   }, []);
 
-  const timeline = useLaptopTimeline({
-    stageRef: laptopStageRef,
-    reducedMotion,
-    isMobile,
-    inView,
-    forcedProgress
-  });
+  const activeChapter = HERO_CHAPTERS[activeIndex] || HERO_CHAPTERS[0];
 
-  // Dynamically compute uniform --lap-scale + measured scroll-to-center (dx, dy)
-  useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    const shell = stageShellRef.current;
-    const slot = slotRef.current;
-    if (!shell || !slot) return undefined;
+  const handleSelectChapter = (idx) => {
+    setActiveIndex(idx);
+  };
 
-    const updateLayoutMetrics = () => {
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const shellWidth = shell.clientWidth || vw;
-
-      const canonicalW = 680;
-      const canonicalH = 520;
-
-      let scale = 1;
-      if (vw >= 1100) {
-        // Rendered lid width ~630-700px at 1440px; height <= 62% vh; >= 24px bottom margin
-        const maxWidthTarget = Math.min(700, shellWidth * 0.99);
-        const maxHeightTarget = Math.min(vh * 0.61, Math.max(300, vh - 144));
-        scale = Math.min(maxWidthTarget / canonicalW, maxHeightTarget / canonicalH, 1.06);
-        // Guarantee minimum reasonable desktop size if viewport allows
-        scale = Math.max(0.55, scale);
-      } else if (vw >= 700) {
-        const maxWidthTarget = Math.min(640, vw * 0.84, shellWidth);
-        const maxHeightTarget = Math.min(vh * 0.44, Math.max(240, vh - 390));
-        scale = Math.min(maxWidthTarget / canonicalW, maxHeightTarget / canonicalH);
-        scale = Math.max(0.45, scale);
-      } else {
-        const maxWidthTarget = Math.min(vw * 0.92, vw - 36);
-        scale = Math.min(maxWidthTarget / canonicalW, 0.56);
-        scale = Math.max(0.42, scale);
-      }
-
-      shell.style.setProperty('--lap-scale', scale.toFixed(4));
-
-      // Compute exact delta from invariant un-translated resting center to viewport center
-      const shellRect = shell.getBoundingClientRect();
-      const restCenterX =
-        vw >= 1100 ? shellRect.right - (canonicalW * scale) / 2 : shellRect.left + shellRect.width / 2;
-      const restCenterY = shellRect.top + shellRect.height / 2;
-
-      const dx = vw / 2 - restCenterX;
-      const dy = vh / 2 - restCenterY;
-
-      shell.style.setProperty('--lap-center-dx', `${dx.toFixed(1)}px`);
-      shell.style.setProperty('--lap-center-dy', `${dy.toFixed(1)}px`);
-      slot.style.setProperty('--lap-center-dx', `${dx.toFixed(1)}px`);
-      slot.style.setProperty('--lap-center-dy', `${dy.toFixed(1)}px`);
-    };
-
-    updateLayoutMetrics();
-    const rafId = requestAnimationFrame(updateLayoutMetrics);
-
-    let ro;
-    if (typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(updateLayoutMetrics);
-      ro.observe(shell);
+  const renderWorkbenchStage = () => {
+    if (activeChapter.id === 'learning') {
+      return (
+        <div className="lp-hero-stage-panel" aria-live="polite">
+          <div className="lp-hero-stage-bar">
+            <span>{LEARNING_BENTO_DATA.courseTitle}</span>
+            <span className="lp-workbench-mono">3 modules</span>
+          </div>
+          <div className="lp-hero-stage-list">
+            {LEARNING_BENTO_DATA.modules.map((mod) => (
+              <div key={mod.id} className="lp-hero-stage-row">
+                <div>
+                  <strong>{mod.title}</strong>
+                  <span>{mod.lessons}</span>
+                </div>
+                <span className={`lp-status-pill is-${mod.id}`}>{mod.status}</span>
+              </div>
+            ))}
+          </div>
+          <div className="lp-workbench-footer">
+            <div className="lp-workbench-verdict">
+              <CheckCircle2 size={15} strokeWidth={1.5} className="lp-verdict-icon" aria-hidden="true" />
+              <span>{LEARNING_BENTO_DATA.checkpoint.assignment}</span>
+            </div>
+            <span className="lp-workbench-mono">{LEARNING_BENTO_DATA.checkpoint.examStatus}</span>
+          </div>
+        </div>
+      );
     }
-    window.addEventListener('resize', updateLayoutMetrics, { passive: true });
-    return () => {
-      cancelAnimationFrame(rafId);
-      ro?.disconnect();
-      window.removeEventListener('resize', updateLayoutMetrics);
-    };
-  }, [tier]);
 
-  // Skip opening sequence cleanly on first user scroll, click, or non-modifier key
-  const { skipToEnd, isComplete } = timeline;
-  useEffect(() => {
-    if (reducedMotion || Number.isFinite(forcedProgress) || isComplete) return undefined;
+    if (activeChapter.id === 'passport') {
+      return (
+        <div className="lp-hero-stage-panel" aria-live="polite">
+          <div className="lp-hero-stage-bar">
+            <span>Career Passport · Activity Record</span>
+            <span className="lp-workbench-mono">SpaceOne · GitHub · Codeforces</span>
+          </div>
+          <div className="lp-hero-passport-body">
+            <div className="lp-hero-passport-head">
+              <div>
+                <strong>Aanya Patel</strong>
+                <span>B.Tech Computer Science · Private by default</span>
+              </div>
+              <span className="lp-status-pill is-m1">Verified</span>
+            </div>
+            <div className="lp-hero-cal-grid" role="img" aria-label="Sample 12-week SpaceOne coding activity intensity grid">
+              {HERO_PASSPORT_WEEKS.map((week, wIdx) => (
+                <div key={wIdx} className="lp-hero-cal-col">
+                  {week.map((lvl, dIdx) => (
+                    <span key={dIdx} className={`lp-cal-cell lvl-${lvl}`} />
+                  ))}
+                </div>
+              ))}
+            </div>
+            <p className="lp-hero-stage-note">
+              Platform activity records remain separated by source — never merged into an inflated score.
+            </p>
+          </div>
+          <div className="lp-workbench-footer">
+            <div className="lp-workbench-stamp">
+              <ShieldCheck size={14} strokeWidth={1.5} aria-hidden="true" />
+              <span>Timestamped problem &amp; course ledger</span>
+            </div>
+          </div>
+        </div>
+      );
+    }
 
-    const handleScrollSkip = () => {
-      if (window.scrollY > 4) skipToEnd();
-    };
-    const handlePointerSkip = () => skipToEnd();
-    const handleKeySkip = (e) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.key === 'Shift') return;
-      skipToEnd();
-    };
+    if (activeChapter.id === 'recruitment') {
+      return (
+        <div className="lp-hero-stage-panel" aria-live="polite">
+          <div className="lp-hero-stage-bar">
+            <span>Opt-In Candidate Discovery</span>
+            <span className="lp-workbench-mono">Consent enforced server-side</span>
+          </div>
+          <div className="lp-hero-stage-list">
+            <div className="lp-hero-stage-row">
+              <div>
+                <strong>Demonstrated Skills &amp; Projects</strong>
+                <span>Shared when discoverability is enabled</span>
+              </div>
+              <span className="lp-status-pill is-m1">Visible</span>
+            </div>
+            <div className="lp-hero-stage-row">
+              <div>
+                <strong>Direct Contact Email</strong>
+                <span>Withheld until invitation is accepted</span>
+              </div>
+              <span className="lp-status-pill is-m3">
+                <Lock size={11} strokeWidth={1.5} /> Private
+              </span>
+            </div>
+          </div>
+          <div className="lp-workbench-footer">
+            <div className="lp-workbench-stamp">
+              <ShieldCheck size={14} strokeWidth={1.5} aria-hidden="true" />
+              <span>Public roles open to students and individual learners</span>
+            </div>
+          </div>
+        </div>
+      );
+    }
 
-    window.addEventListener('scroll', handleScrollSkip, { passive: true });
-    window.addEventListener('pointerdown', handlePointerSkip, { passive: true });
-    window.addEventListener('keydown', handleKeySkip, { passive: true });
-
-    return () => {
-      window.removeEventListener('scroll', handleScrollSkip);
-      window.removeEventListener('pointerdown', handlePointerSkip);
-      window.removeEventListener('keydown', handleKeySkip);
-    };
-  }, [reducedMotion, forcedProgress, isComplete, skipToEnd]);
-
-  const levitating =
-    qualityTier !== 'STATIC' &&
-    inView &&
-    timeline.tabVisible &&
-    !Number.isFinite(forcedProgress);
-
-  const showBurst =
-    qualityTier === 'FULL' &&
-    timeline.screenOn &&
-    !timeline.skipped &&
-    !Number.isFinite(forcedProgress);
+    return (
+      <div className="lp-hero-stage-panel" aria-live="polite">
+        <CodeTypewriter visible />
+        <div className="lp-workbench-footer">
+          <div className="lp-workbench-verdict">
+            <CheckCircle2 size={15} strokeWidth={1.5} className="lp-verdict-icon" aria-hidden="true" />
+            <span>3/3 sample checks passed</span>
+            <span className="lp-workbench-mono">18 ms · JS</span>
+          </div>
+          <div className="lp-workbench-stamp">
+            <ShieldCheck size={14} strokeWidth={1.5} aria-hidden="true" />
+            <span>Career Passport · Private by default</span>
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <section
       id="hero"
       tabIndex={-1}
-      className={`lp-hero-runway ${isDesktopSticky ? 'is-desktop-sticky' : ''} ${
-        isTabletSticky ? 'is-tablet-sticky' : ''
-      } ${reducedMotion ? 'is-reduced' : ''}`}
+      className="lp-scroll-hero"
       aria-labelledby="lp-hero-title"
     >
-      <div className="lp-hero-sticky-stage">
-        <div ref={frameRef} className="lp-hero-frame lp-shell-container">
-          <div className="lp-hero-grid">
-            {/* Left Column (46%): Two Non-Wrapping H1 Lines + Support Copy + CTAs */}
-            <div className="lp-hero-copy">
-              <h1 id="lp-hero-title" className="lp-hero-title">
-                <span className="lp-hero-line">One Space.</span>
-                <span className="lp-hero-line lp-hero-gradient-word">Every Possibility.</span>
-              </h1>
+      <div className="lp-scroll-hero-stage">
+        <div className="lp-shell-container lp-hero-grid">
+          <div className="lp-hero-copy">
+            <h1 id="lp-hero-title" className="lp-hero-title">
+              Coursework, code, and verified careers in one workspace
+            </h1>
 
-              <p className="lp-hero-sub">
-                Learn. Build. Innovate. Grow. Everything you need to move forward, connected in one place.
-              </p>
+            <p className="lp-hero-sub">
+              Structured courses, a multi-language coding judge, skill roadmaps, and a consent-based Career Passport for learners, institutions, and employers.
+            </p>
 
-              <div className="lp-hero-ctas">
-                <Link
-                  to={user ? '/dashboard' : '/register'}
-                  className="lp-btn lp-btn-primary lp-hero-cta-btn"
-                >
-                  {user ? 'Open Dashboard' : 'Get Started'}
-                  <ArrowRight size={16} className="lp-arrow" />
-                </Link>
+            <div className="lp-hero-ctas">
+              <Link
+                to={user ? '/dashboard' : '/register'}
+                className="lp-btn lp-btn-primary lp-hero-cta-btn"
+              >
+                {user ? 'Open dashboard' : 'Get started'}
+              </Link>
 
-                <a
-                  href="#universe"
-                  className="lp-btn lp-btn-hero-secondary lp-hero-cta-btn"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    skipToEnd();
-                    smoothScrollToId('universe', reducedMotion);
-                  }}
-                >
-                  Explore Platform
-                  <ArrowDown size={15} />
-                </a>
-              </div>
+              <a
+                href="#arena"
+                className="lp-btn lp-btn-hero-secondary lp-hero-cta-btn"
+                onClick={(e) => {
+                  e.preventDefault();
+                  smoothScrollToId('arena', reducedMotion);
+                }}
+              >
+                Explore platform
+              </a>
             </div>
 
-            {/* Right Column (54%): Camera-Aligned Orbit Rings + SpaceOne 3D Laptop */}
-            <div ref={stageShellRef} className="lp-hero-stage-shell">
+            <div className="lp-hero-chapters" role="tablist" aria-label="Workspace chapters">
+              {HERO_CHAPTERS.map((chap, idx) => {
+                const selected = idx === activeIndex;
+                return (
+                  <button
+                    key={chap.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    className={`lp-chapter-btn ${selected ? 'is-active' : ''}`}
+                    onClick={() => handleSelectChapter(idx)}
+                  >
+                    <span className="lp-chapter-num">{chap.num}</span>
+                    <span className="lp-chapter-meta">
+                      <strong>{chap.label}</strong>
+                      {selected && <span className="lp-chapter-desc">{chap.summary}</span>}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="lp-hero-workbench" aria-label="SpaceOne interactive workbench preview">
+            <div className="lp-workbench-frame">
+              {renderWorkbenchStage()}
+            </div>
+            <div className="lp-hero-progress-track" aria-hidden="true">
               <div
-                className={`lp-hero-ambient-bloom ${timeline.screenOn ? 'is-lit' : ''}`}
-                aria-hidden="true"
+                className="lp-hero-progress-fill"
+                style={{ '--hero-fallback-scale': (activeIndex + 1) / HERO_CHAPTERS.length }}
               />
-
-              <ParticleCanvas
-                mode="burst"
-                active={showBurst}
-                qualityTier={qualityTier}
-                tabVisible={timeline.tabVisible}
-                className="lp-hero-burst-canvas"
-              />
-
-              <div ref={slotRef} className="lp-hero-laptop-slot">
-                {/* Two thin 3D-tilted rings concentric with laptop center */}
-                <div
-                  className={`lp-hero-rings-3d ${timeline.ringsDrawn ? 'is-drawn' : ''}`}
-                  aria-hidden="true"
-                >
-                  <span className="lp-orbit-ring-3d is-inner" />
-                  <span className="lp-orbit-ring-3d is-outer" />
-                </div>
-
-                <SpaceOneLaptop
-                  stageRef={laptopStageRef}
-                  mode="hero"
-                  levitate={levitating}
-                  initialFrame={timeline.initialFrame}
-                  debugLines={debugLines}
-                >
-                  <div className="lp-screen-layer lp-hero-code-screen">
-                    <CodeTypewriter
-                      visible={timeline.editorVisible}
-                      typingActive={timeline.typingStarted}
-                      instant={timeline.instantCode}
-                    />
-                  </div>
-                  <div className="lp-screen-navy-portal" aria-hidden="true" />
-                </SpaceOneLaptop>
-              </div>
             </div>
           </div>
         </div>
+      </div>
 
-        {/* Seamless luminous-navy dissolve crossfade as laptop scales through viewport (<=1.75x) */}
-        <div className="lp-runway-dissolve-veil lp-hero-navy-veil" aria-hidden="true" />
+      <div className="lp-scroll-sentinels" aria-hidden="true">
+        {HERO_CHAPTERS.map((chap, idx) => (
+          <div
+            key={chap.id}
+            ref={(el) => {
+              sentinelRefs.current[idx] = el;
+            }}
+            data-chapter-index={idx}
+            className="lp-scroll-sentinel"
+          />
+        ))}
       </div>
     </section>
   );

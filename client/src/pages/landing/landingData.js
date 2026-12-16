@@ -1,9 +1,9 @@
-// Pre-tokenized code lines, keyboard geometry, and unified neutral placeholder data
+// Pre-tokenized code lines and sample product preview data
 // for every stage of the SpaceOne landing experience.
 
 const t = (type, text) => ({ type, text });
 
-// Clean 13-line RoadmapCard component filling >=70% of 680x425 display at legible 13.2px code size
+// Clean RoadmapCard component rendered inside the Hero workbench preview
 export const ROADMAP_CODE_LINES = [
   [t('kw', 'import'), t('plain', ' { '), t('fn', 'useMemo'), t('plain', ' } '), t('kw', 'from'), t('plain', ' '), t('str', "'react'"), t('plain', ';')],
   [],
@@ -21,254 +21,52 @@ export const ROADMAP_CODE_LINES = [
   [t('plain', '}')]
 ];
 
-export const UNIVERSE_WORLDS = [
-  {
-    id: 'learning',
-    name: 'Learning',
-    shape: 'banded',
-    color: '#4C7DFF',
-    orbitRx: 43,
-    orbitRy: 26,
-    x: 15,
-    y: 44,
-    size: 56,
-    litAngle: 82
-  },
+export const HERO_CHAPTERS = [
   {
     id: 'arena',
-    name: 'Coding Arena',
-    shape: 'tilted-ring',
-    color: '#35D4EC',
-    orbitRx: 35,
-    orbitRy: 21,
-    x: 34,
-    y: 23,
-    size: 50,
-    litAngle: 150
-  },
-  {
-    id: 'intelligence',
-    name: 'AI Intelligence',
-    shape: 'network',
-    color: '#8B5CF6',
-    orbitRx: 27,
-    orbitRy: 16.5,
-    x: 72,
-    y: 28,
-    size: 54,
-    litAngle: 224
-  },
-  {
-    id: 'passport',
-    name: 'Career Passport',
-    shape: 'wide-ring',
-    color: '#4F46E5',
-    orbitRx: 31,
-    orbitRy: 19,
-    x: 80,
-    y: 66,
-    size: 50,
-    litAngle: 300
-  },
-  {
-    id: 'recruitment',
-    name: 'Recruitment',
-    shape: 'moons-gold-rim',
-    color: '#3B6FD8',
-    rimColor: '#E8B04A',
-    orbitRx: 39,
-    orbitRy: 23.5,
-    x: 44,
-    y: 79,
-    size: 52,
-    litAngle: 16
-  }
-];
-
-// Programmatically rendered realistic 6-row laptop keyboard
-export const KEYBOARD_ROWS = [
-  {
-    id: 'fn',
-    height: 'sm',
-    keys: [
-      { id: 'esc', label: 'esc', w: 1.45, align: 'left' },
-      ...Array.from({ length: 12 }, (_, idx) => ({ id: `f${idx + 1}`, label: '' })),
-      { id: 'pwr', label: '', w: 1.15, roundDot: true }
-    ]
-  },
-  {
-    id: 'num',
-    keys: [
-      { id: 'tilde', w: 1 },
-      ...['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((n) => ({ id: `k${n}`, label: n })),
-      { id: 'minus' },
-      { id: 'eq' },
-      { id: 'del', w: 1.55, align: 'right' }
-    ]
-  },
-  {
-    id: 'qwert',
-    keys: [
-      { id: 'tab', w: 1.55 },
-      ...['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'].map((ch) => ({ id: ch, label: ch })),
-      { id: 'lb' },
-      { id: 'rb' },
-      { id: 'bslash', w: 1 }
-    ]
-  },
-  {
-    id: 'asdf',
-    keys: [
-      { id: 'caps', w: 1.8 },
-      ...['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'].map((ch) => ({ id: ch, label: ch })),
-      { id: 'semi' },
-      { id: 'quote' },
-      { id: 'ret', w: 1.8 }
-    ]
-  },
-  {
-    id: 'zxcv',
-    keys: [
-      { id: 'lshift', w: 2.3 },
-      ...['Z', 'X', 'C', 'V', 'B', 'N', 'M'].map((ch) => ({ id: ch, label: ch })),
-      { id: 'comma' },
-      { id: 'dot' },
-      { id: 'slash' },
-      { id: 'rshift', w: 2.3 }
-    ]
-  },
-  {
-    id: 'bottom',
-    keys: [
-      { id: 'fn', w: 1 },
-      { id: 'ctrl', w: 1 },
-      { id: 'opt', w: 1 },
-      { id: 'cmd', w: 1.25 },
-      { id: 'space', w: 5.1 },
-      { id: 'rcmd', w: 1.25 },
-      { id: 'ropt', w: 1 },
-      { id: 'arrows', w: 3.1, arrows: true }
-    ]
-  }
-];
-
-export const STORY_SCENES = [
-  {
-    id: 'learning',
-    index: 1,
-    eyebrow: '01 · Learning',
-    title: 'Structured courses with tracked progression.',
-    caption:
-      'Follow modular lessons, complete assignments, and stay ready for timed assessments.',
-    badge: 'Backend Systems Track',
-    courseTitle: 'Distributed APIs & Data Persistence',
-    lessonTitle: 'Module 2 · Indexing & Query Plans',
-    steps: ['Async Foundations', 'Indexing & Query Plans', 'Service Reliability Assignment']
-  },
-  {
-    id: 'coding',
-    index: 2,
-    eyebrow: '02 · Coding Arena',
-    title: 'Practice algorithms across real runtimes.',
-    caption:
-      'Write JavaScript, Python, Java, or C++ in a focused IDE backed by sample and hidden checks.',
-    badge: 'Shortest Path Practice',
-    problemTitle: 'Weighted Service Routing',
-    verdict: 'Sample Cases Verified'
-  },
-  {
-    id: 'intelligence',
-    index: 3,
-    eyebrow: '03 · Intelligence',
-    title: 'AI roadmaps grounded in real skill gaps.',
-    caption:
-      'Turn completed courses and code into custom roadmaps and curated course recommendations on demand.',
-    badge: 'Personalized Roadmap',
-    roadmapTopic: 'Backend Systems Engineer',
-    steps: ['API Architecture & Caching', 'Indexing & Query Plans', 'Graph Traversal Practice']
-  },
-  {
-    id: 'career',
-    index: 4,
-    eyebrow: '04 · Career Passport',
-    title: 'Verified learning and code, unified in one profile.',
-    caption:
-      'Present completed coursework, roadmap projects, and linked coding profiles in one portable record.',
-    badge: 'Career Passport',
-    personaName: 'Aanya Patel',
-    personaRole: 'Sample Learner Profile',
-    carriedProjects: ['API Architecture & Caching', 'Weighted Service Routing', 'SQL Query Plan Analyzer']
-  },
-  {
-    id: 'recruitment',
-    index: 5,
-    eyebrow: '05 · Recruitment',
-    title: 'Connect with recruiters strictly on your terms.',
-    caption:
-      'Career Passports stay private by default. Recruiters only see fields you choose to share.',
-    badge: 'Shared by student',
-    personaName: 'Aanya Patel',
-    sharedFields: ['Demonstrated Skills', 'Roadmap Milestones', 'Linked Profiles']
-  }
-];
-
-// Concise one-line benefits per orbit node
-export const ORBIT_NODES = [
-  {
-    id: 'learning',
-    label: 'Learning',
-    route: '/courses',
-    x: 50,
-    y: 16,
-    previewTitle: 'Modular Courses & Exams',
-    previewMeta: 'LMS Track',
-    summary: 'Follow modular lessons, assignments, and timed assessments in one place.'
-  },
-  {
-    id: 'coding',
+    num: '01',
     label: 'Coding Arena',
-    route: '/coding',
-    x: 84,
-    y: 38,
-    previewTitle: 'Weighted Service Routing',
-    previewMeta: 'JS · Python · Java · C++',
-    summary: 'Practice algorithms in four languages with automated sample and hidden judging.'
+    title: 'Write and test across four languages',
+    summary: 'Author solutions in JS, Python, Java, or C++ against sample and hidden evaluation suites.'
   },
   {
-    id: 'intelligence',
-    label: 'AI Intelligence',
-    route: '/intelligence',
-    x: 72,
-    y: 80,
-    previewTitle: 'On-Demand Skill Roadmap',
-    previewMeta: 'AI Career Coach',
-    summary: 'Turn real coursework gaps into custom study roadmaps whenever you ask.'
+    id: 'learning',
+    num: '02',
+    label: 'Courses & exams',
+    title: 'Modular coursework with timed checkpoints',
+    summary: 'Progress through structured lessons, assignment queues, and guarded module assessments.'
   },
   {
     id: 'passport',
+    num: '03',
     label: 'Career Passport',
-    route: '/passport',
-    x: 28,
-    y: 80,
-    previewTitle: 'Aanya Patel · Sample Record',
-    previewMeta: 'Skills · Projects · Links',
-    summary: 'Combine projects, demonstrated skills, and external profile URLs on one record.'
+    title: 'Verified activity without noise',
+    summary: 'Track SpaceOne submissions, GitHub, and Codeforces separately on one portable record.'
   },
   {
     id: 'recruitment',
-    label: 'Recruitment',
-    route: '/careers/opportunities',
-    x: 16,
-    y: 38,
-    previewTitle: 'Consent-First Discovery',
-    previewMeta: 'Private by default',
-    summary: 'Control which fields recruiters see while exploring verified job opportunities.'
+    num: '04',
+    label: 'Consent hiring',
+    title: 'Discoverable only when you choose',
+    summary: 'Stay private by default while choosing which projects, metrics, or contact details employers see.'
   }
 ];
 
-export const ECOSYSTEM_NODES = ORBIT_NODES;
+export const HERO_PASSPORT_WEEKS = [
+  [0, 1, 2, 1],
+  [1, 3, 2, 0],
+  [2, 2, 4, 1],
+  [0, 1, 3, 2],
+  [1, 4, 3, 2],
+  [2, 2, 1, 3],
+  [3, 4, 2, 1],
+  [1, 2, 4, 3],
+  [2, 3, 2, 4],
+  [0, 2, 3, 2],
+  [2, 4, 4, 3],
+  [3, 3, 4, 4]
+];
 
-// Focused 3-tile LMS bento data (without AI overlap or invented percentages)
 export const LEARNING_BENTO_DATA = {
   courseTitle: 'Distributed APIs & Data Persistence',
   modules: [
@@ -425,7 +223,6 @@ export const AI_SEQUENCE_STAGES = [
   { id: 5, short: 'Courses', label: '05 · Courses linked', note: 'Attaches SpaceOne & verified external resources' }
 ];
 
-// Single focused illustrative candidate (without arbitrary % scores)
 export const RECRUITMENT_SAMPLE_CANDIDATE = {
   id: 'cand-1',
   name: 'Aanya Patel',
@@ -435,41 +232,3 @@ export const RECRUITMENT_SAMPLE_CANDIDATE = {
   projectsSummary: 'API Architecture & Caching · Weighted Service Routing',
   sharedLabel: 'Shared by student'
 };
-
-// 4 Consolidated Audiences (Learners, Teachers, Institutions, Recruiters)
-export const AUDIENCE_STAGES = [
-  {
-    id: 'learners',
-    label: 'Learners',
-    headline: 'Courses, Coding Arena, custom AI roadmaps, and Career Passport in one workspace.',
-    summary:
-      'Built for campus students, recent graduates, and self-paced learners building practical skills over time.',
-    mode: 'learners'
-  },
-  {
-    id: 'teachers',
-    label: 'Teachers',
-    headline: 'Author courses, assignments, and draft assessments faster.',
-    summary:
-      'Organize structured modules, evaluate student submissions, and use AI assistants that always keep draft review under instructor control.',
-    mode: 'class'
-  },
-  {
-    id: 'institutions',
-    label: 'Institutions',
-    headline: 'Operate cohorts inside strict multi-tenant isolation.',
-    summary:
-      'Manage campus memberships, verification documents, custom roles, and privacy-respecting cohort insights cleanly.',
-    mode: 'institution'
-  },
-  {
-    id: 'recruiters',
-    label: 'Recruiters',
-    headline: 'Discover opted-in talent by demonstrated skills.',
-    summary:
-      'Filter permissioned Career Passports, manage shortlists and hiring pipeline stages, and send candidate invitations.',
-    mode: 'search'
-  }
-];
-
-export const ROLE_BANDS = AUDIENCE_STAGES;

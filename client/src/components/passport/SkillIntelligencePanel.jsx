@@ -6,7 +6,7 @@ import {
   ExternalLink,
   History,
   RefreshCw,
-  Sparkles,
+  Compass,
   TrendingUp
 } from 'lucide-react';
 import StatusBadge from '../ui/StatusBadge';
@@ -32,7 +32,7 @@ const SkillIntelligencePanel = ({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.85rem' }}>
           <div style={{ maxWidth: 680 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-              <Sparkles size={17} style={{ color: 'var(--color-primary)' }} />
+              <Compass size={16} strokeWidth={1.5} style={{ color: 'var(--color-text-secondary)' }} />
               <h2 className="dash-panel-title" style={{ margin: 0 }}>AI Skill Intelligence</h2>
               {analysis && (
                 <StatusBadge
@@ -76,7 +76,7 @@ const SkillIntelligencePanel = ({
 
       {!analysis ? (
         <EmptyState
-          icon={Sparkles}
+          icon={Compass}
           title="No skill analysis generated yet"
           description="Connect your coding profiles or complete Coding Arena challenges, then run Skill Analysis on demand."
         />

@@ -83,7 +83,7 @@ const AdminAuditLogsPage = () => {
           <input
             className="adm-input"
             style={{ minWidth: '200px', flex: '1 1 200px' }}
-            placeholder="Search action or IP..."
+            placeholder="Search action or IP"
             value={filters.q}
             onChange={(e) => updateFilter('q', e.target.value)}
           />

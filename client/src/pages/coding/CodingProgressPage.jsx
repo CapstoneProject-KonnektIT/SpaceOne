@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { X } from 'lucide-react';
 import { codingAPI } from '../../services/api';
 import PaginationBar from '../../components/ui/PaginationBar';
 import StatusBadge from '../../components/ui/StatusBadge';
@@ -333,7 +334,7 @@ const CodingProgressPage = () => {
                 onClick={() => setSelectedSubmission(null)}
                 aria-label="Close modal"
               >
-                ✕
+                <X size={16} strokeWidth={1.5} />
               </button>
             </div>
 

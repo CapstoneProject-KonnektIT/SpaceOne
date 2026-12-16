@@ -7,7 +7,7 @@ import {
   Briefcase,
   FileText,
   GitBranch,
-  Sparkles,
+  Compass,
   Building2,
   Settings,
   ArrowLeft,
@@ -47,7 +47,7 @@ const RECRUITER_NAV_ITEMS = [
 ];
 
 const RecruiterIcon = ({ name }) => {
-  const props = { size: 17, strokeWidth: 1.9, 'aria-hidden': true };
+  const props = { size: 16, strokeWidth: 1.5, 'aria-hidden': true };
   switch (name) {
     case 'overview':
       return <LayoutDashboard {...props} />;
@@ -62,7 +62,7 @@ const RecruiterIcon = ({ name }) => {
     case 'pipeline':
       return <GitBranch {...props} />;
     case 'ai':
-      return <Sparkles {...props} />;
+      return <Compass {...props} />;
     case 'organization':
       return <Building2 {...props} />;
     case 'settings':

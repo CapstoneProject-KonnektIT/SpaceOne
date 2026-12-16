@@ -24,16 +24,16 @@
 .ai-tab-pill {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.46rem 0.85rem;
-  border-radius: 999px;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: var(--radius-md, 8px);
   border: 1px solid var(--color-border);
-  background: var(--color-surface);
+  background: var(--color-card);
   color: var(--color-text-secondary);
   font-size: 0.84rem;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 0.15s cubic-bezier(0.22, 1, 0.36, 1), color 0.15s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.15s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ai-tab-pill:hover {
@@ -60,7 +60,7 @@
   padding: 0.75rem 0.9rem;
   border-radius: 10px;
   border: 1px solid var(--color-border);
-  background: var(--color-surface);
+  background: var(--color-card);
   color: var(--color-text-primary);
   font-size: 0.86rem;
   font-weight: 600;
@@ -104,35 +104,35 @@
 .ai-badge-verified {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  padding: 0.2rem 0.55rem;
-  border-radius: 999px;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm, 6px);
   font-size: 0.74rem;
-  font-weight: 600;
-  background: rgba(16, 185, 129, 0.12);
-  color: #10b981;
+  font-weight: 500;
+  background: var(--color-success-bg);
+  color: var(--color-success);
 }
 
 .ai-badge-guidance {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  padding: 0.2rem 0.55rem;
-  border-radius: 999px;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm, 6px);
   font-size: 0.74rem;
-  font-weight: 600;
-  background: rgba(99, 102, 241, 0.12);
-  color: #6366f1;
+  font-weight: 500;
+  background: var(--color-primary-subtle);
+  color: var(--color-primary);
 }
 
 .ai-badge-muted {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  padding: 0.2rem 0.55rem;
-  border-radius: 999px;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm, 6px);
   font-size: 0.74rem;
-  font-weight: 600;
+  font-weight: 500;
   background: var(--color-surface-subtle);
   border: 1px solid var(--color-border);
   color: var(--color-text-secondary);
@@ -154,7 +154,7 @@
   padding: 1.15rem 1.25rem;
   border-radius: 10px;
   border: 1px solid var(--color-border);
-  background: var(--color-surface);
+  background: var(--color-card);
   color: var(--color-text-primary);
   display: flex;
   flex-direction: column;
@@ -223,8 +223,8 @@
 }
 
 .ai-progress-track {
-  height: 7px;
-  border-radius: 999px;
+  height: 6px;
+  border-radius: 4px;
   background: var(--color-surface-subtle);
   overflow: hidden;
   border: 1px solid var(--color-border);
@@ -232,9 +232,9 @@
 
 .ai-progress-fill {
   height: 100%;
-  border-radius: 999px;
+  border-radius: 4px;
   background: var(--color-primary);
-  transition: width 0.2s ease;
+  transition: width 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ai-milestone-card {
@@ -310,8 +310,8 @@
 }
 
 .ai-suggestion-chip {
-  padding: 0.4rem 0.75rem;
-  border-radius: 999px;
+  padding: 6px 12px;
+  border-radius: var(--radius-md, 8px);
   border: 1px solid var(--color-border);
   background: var(--color-surface-subtle);
   color: var(--color-text-primary);
@@ -354,7 +354,7 @@
 .ide-ai-drawer {
   width: min(460px, 96vw);
   height: 100%;
-  background: var(--color-surface);
+  background: var(--color-card);
   color: var(--color-text-primary);
   border-left: 1px solid var(--color-border);
   display: flex;

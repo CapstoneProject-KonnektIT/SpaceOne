@@ -497,7 +497,7 @@ const ConnectedProfilesPanel = ({
                     }}
                   />
                   <div style={{ fontSize: '0.82rem' }}>
-                    <strong>{repo.name}</strong> {repo.language ? `• ${repo.language}` : ''} • ★ {repo.stargazersCount || 0}
+                    <strong>{repo.name}</strong> {repo.language ? `• ${repo.language}` : ''} • {repo.stargazersCount || 0} stars
                     {repo.description && (
                       <div style={{ color: 'var(--color-text-secondary)', fontSize: '0.76rem', marginTop: '0.15rem' }}>
                         {repo.description}

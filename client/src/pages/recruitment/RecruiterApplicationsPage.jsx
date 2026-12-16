@@ -302,7 +302,7 @@ const RecruiterApplicationsPage = () => {
         <input
           className="adm-input"
           style={{ flex: '1 1 200px' }}
-          placeholder="Filter by candidate name or skill..."
+          placeholder="Filter candidates"
           value={filters.q}
           onChange={(e) => {
             const next = { ...filters, q: e.target.value };

@@ -144,10 +144,15 @@ const TopNavbar = ({ onToggleSidebar = () => {} }) => {
           type="search"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search courses, problems, assessments..."
+          placeholder="Search"
           className="topbar-search-input"
           aria-label="Search SpaceOne"
         />
+        {!mobileSearchOpen && !searchQuery && (
+          <kbd className="so-kbd so-search-kbd" aria-hidden="true">
+            ⌘K
+          </kbd>
+        )}
         {mobileSearchOpen && (
           <button
             type="button"

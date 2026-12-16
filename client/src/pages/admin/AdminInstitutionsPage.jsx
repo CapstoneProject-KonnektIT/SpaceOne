@@ -372,7 +372,7 @@ const AdminInstitutionsPage = () => {
           <input
             className="adm-input"
             style={{ minWidth: '220px', flex: '1 1 220px' }}
-            placeholder="Search by institution name or slug..."
+            placeholder="Search institutions"
             value={filters.q}
             onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value, page: 1 }))}
           />

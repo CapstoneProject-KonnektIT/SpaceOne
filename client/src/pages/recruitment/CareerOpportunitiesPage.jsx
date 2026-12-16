@@ -56,13 +56,13 @@ const CompanyLogoBadge = ({ logoUrl, companyName }) => {
       style={{
         width: 40,
         height: 40,
-        borderRadius: 10,
-        background: 'rgba(99, 102, 241, 0.14)',
-        color: 'var(--color-primary, #6366f1)',
+        borderRadius: 8,
+        background: 'var(--color-primary-subtle)',
+        color: 'var(--color-primary)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        fontWeight: 700,
+        fontWeight: 600,
         fontSize: '0.95rem',
         flexShrink: 0
       }}
@@ -331,8 +331,8 @@ const CareerOpportunitiesPage = () => {
           </h1>
           <p className="adm-page-sub">
             {isCampusScope
-              ? 'Institution-curated placement roles for enrolled students at your campus.'
-              : 'Discover verified public roles from direct employers and authorized opportunities matching your SpaceOne account.'}
+              ? 'Campus placement roles for your institution.'
+              : 'Verified public and eligible opportunities.'}
           </p>
         </div>
 
@@ -368,28 +368,28 @@ const CareerOpportunitiesPage = () => {
         <input
           className="adm-input"
           style={{ flex: '1 1 180px' }}
-          placeholder="Search keyword or skill..."
+          placeholder="Search keyword or skill"
           value={filters.q}
           onChange={(e) => setFilters((p) => ({ ...p, q: e.target.value }))}
         />
         <input
           className="adm-input"
           style={{ width: 145 }}
-          placeholder="Job title..."
+          placeholder="Job title"
           value={filters.title}
           onChange={(e) => setFilters((p) => ({ ...p, title: e.target.value }))}
         />
         <input
           className="adm-input"
           style={{ width: 140 }}
-          placeholder="Company..."
+          placeholder="Company"
           value={filters.company}
           onChange={(e) => setFilters((p) => ({ ...p, company: e.target.value }))}
         />
         <input
           className="adm-input"
           style={{ width: 135 }}
-          placeholder="Industry..."
+          placeholder="Industry"
           value={filters.industry}
           onChange={(e) => setFilters((p) => ({ ...p, industry: e.target.value }))}
         />
@@ -419,14 +419,14 @@ const CareerOpportunitiesPage = () => {
         <input
           className="adm-input"
           style={{ width: 140 }}
-          placeholder="Required skills..."
+          placeholder="Required skills"
           value={filters.skills}
           onChange={(e) => setFilters((p) => ({ ...p, skills: e.target.value }))}
         />
         <input
           className="adm-input"
           style={{ width: 125 }}
-          placeholder="Location..."
+          placeholder="Location"
           value={filters.location}
           onChange={(e) => setFilters((p) => ({ ...p, location: e.target.value }))}
         />
@@ -434,7 +434,7 @@ const CareerOpportunitiesPage = () => {
           type="number"
           className="adm-input"
           style={{ width: 125 }}
-          placeholder="Min comp..."
+          placeholder="Min compensation"
           min={0}
           value={filters.minCompensation}
           onChange={(e) => setFilters((p) => ({ ...p, minCompensation: e.target.value }))}

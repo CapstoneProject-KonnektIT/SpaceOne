@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { Star } from 'lucide-react';
 import { learningAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useRole } from '../../hooks/useRole';
@@ -93,20 +94,7 @@ const CoursesPage = () => {
       {/* 1. Header Section */}
       <header className="prob-cat-header">
         <div className="prob-cat-title-group">
-          <div className="prob-cat-icon-badge">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-              <line x1="8" y1="6" x2="16" y2="6" />
-              <line x1="8" y1="10" x2="14" y2="10" />
-            </svg>
-          </div>
-          <div>
-            <h1 className="prob-cat-title">Courses</h1>
-            <p className="prob-cat-subtitle">
-              Explore global curriculum or access your institution-specific courses.
-            </p>
-          </div>
+          <h1 className="prob-cat-title">Courses</h1>
         </div>
 
         <div className="prob-cat-header-actions">
@@ -191,7 +179,7 @@ const CoursesPage = () => {
               setSearchInput(e.target.value);
               setPage(1);
             }}
-            placeholder="Search courses by title or topic..."
+            placeholder="Search courses"
             className="prob-search-input"
             aria-label="Search courses"
           />
@@ -282,8 +270,9 @@ const CoursesPage = () => {
 
                     <div className="course-card-footer">
                       <div className="course-meta">
-                        <span className="rating-stars">
-                          ★ {course.averageRating > 0 ? course.averageRating.toFixed(1) : 'New'}
+                        <span className="rating-stars" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                          <Star size={14} strokeWidth={1.5} />
+                          <span>{course.averageRating > 0 ? course.averageRating.toFixed(1) : 'New'}</span>
                         </span>
                         {course.ratingsCount > 0 && (
                           <span className="ratings-count">({course.ratingsCount})</span>

@@ -6,6 +6,9 @@
   color-scheme: light;
   color: var(--color-text-primary);
   background: var(--color-bg);
+  accent-color: var(--color-primary);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: auto;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -17,6 +20,29 @@ html.dark {
   color-scheme: dark;
   color: var(--color-text-primary);
   background: var(--color-bg);
+  accent-color: var(--color-primary);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 5px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}
+
+::selection {
+  background: var(--color-primary-subtle);
+  color: var(--color-text-primary);
 }
 
 *,
@@ -53,10 +79,41 @@ h2,
 h3 {
   font-family: var(--font-sans);
   color: var(--color-text-primary);
+  text-wrap: balance;
 }
 
 p {
   margin: 0;
+  text-wrap: pretty;
+}
+
+textarea {
+  resize: vertical;
+}
+
+input:not([type='range']):not([type='checkbox']):not([type='radio']):user-invalid,
+textarea:user-invalid,
+select:user-invalid {
+  border-color: var(--color-error);
+}
+
+input[type='file']::file-selector-button {
+  height: 32px;
+  padding: 0 12px;
+  margin-right: 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-subtle);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+input[type='file']::file-selector-button:hover {
+  background: var(--color-surface-hover);
 }
 
 code,

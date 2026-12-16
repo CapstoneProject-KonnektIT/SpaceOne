@@ -24,7 +24,7 @@ import {
   RotateCcw,
   Send,
   Settings,
-  Sparkles,
+  Compass,
   Sun,
   Terminal,
   Upload,
@@ -688,7 +688,7 @@ const ProblemWorkspacePage = () => {
                 onClick={() => setAiDrawerOpen(true)}
                 title="Open AI Coding Assistant"
               >
-                <Sparkles size={14} />
+                <Compass size={15} strokeWidth={1.5} />
                 <span>AI Assistant</span>
               </button>
               <Link to="/coding/progress" className="ide-icon-btn">
@@ -1379,8 +1379,8 @@ const ProblemWorkspacePage = () => {
         >
           <aside className="ide-ai-drawer" aria-label="AI Coding Assistant">
             <div className="ide-ai-drawer-head">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700 }}>
-                <Sparkles size={16} style={{ color: 'var(--color-primary)' }} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600 }}>
+                <Compass size={16} strokeWidth={1.5} style={{ color: 'var(--color-text-secondary)' }} />
                 <span>AI Coding Assistant</span>
               </div>
               <button

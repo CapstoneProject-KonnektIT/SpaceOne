@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Check } from 'lucide-react';
 import { adminAPI } from '../../services/api';
 import { formatRoleLabel, formatStatusLabel } from '../../utils/formatters';
 import { AdminSkeleton, AdminToast } from '../../components/admin/AdminUI';
@@ -76,7 +77,7 @@ const AdminPermissionsPage = () => {
           <input
             className="adm-input"
             style={{ minWidth: '220px', flex: '1 1 220px' }}
-            placeholder="Search permission key, label, or description..."
+            placeholder="Search permissions"
             value={filters.q}
             onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value }))}
           />
@@ -218,7 +219,7 @@ const AdminPermissionsPage = () => {
                       return (
                         <td key={rk} style={{ textAlign: 'center' }}>
                           {granted ? (
-                            <span className="adm-badge adm-badge-success">✓</span>
+                            <span className="adm-badge adm-badge-success" aria-label="Granted"><Check size={14} strokeWidth={1.5} /></span>
                           ) : (
                             <span style={{ color: 'var(--adm-text-muted)' }}>—</span>
                           )}

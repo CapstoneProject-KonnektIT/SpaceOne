@@ -5,56 +5,56 @@
 
 :root,
 :root[data-theme='light'] {
-  --ide-bg: #f4f6fb;
+  --ide-bg: #fafafa;
   --ide-surface: #ffffff;
-  --ide-surface-muted: #f8fafc;
-  --ide-surface-hover: #eef2f7;
-  --ide-code-bg: #f8fafc;
-  --ide-border: #e2e8f0;
-  --ide-border-strong: #cbd5e1;
-  --ide-text: #0f172a;
-  --ide-text-secondary: #475569;
-  --ide-text-muted: #64748b;
-  --ide-accent: #4f46e5;
-  --ide-accent-hover: #4338ca;
-  --ide-accent-soft: #eef2ff;
+  --ide-surface-muted: #f4f4f5;
+  --ide-surface-hover: #ececee;
+  --ide-code-bg: #fafafa;
+  --ide-border: rgba(23, 23, 23, 0.09);
+  --ide-border-strong: rgba(23, 23, 23, 0.16);
+  --ide-text: #171717;
+  --ide-text-secondary: #525252;
+  --ide-text-muted: #737373;
+  --ide-accent: #2563eb;
+  --ide-accent-hover: #1d4ed8;
+  --ide-accent-soft: rgba(37, 99, 235, 0.1);
   --ide-accent-ink: #ffffff;
-  --ide-success: #047857;
-  --ide-success-bg: #ecfdf5;
-  --ide-success-border: #a7f3d0;
+  --ide-success: #15803d;
+  --ide-success-bg: #f0fdf4;
+  --ide-success-border: rgba(22, 163, 74, 0.25);
   --ide-error: #b91c1c;
   --ide-error-bg: #fef2f2;
-  --ide-error-border: #fecaca;
-  --ide-warn: #b45309;
+  --ide-error-border: rgba(220, 38, 38, 0.25);
+  --ide-warn: #92400e;
   --ide-warn-bg: #fffbeb;
-  --ide-warn-border: #fde68a;
+  --ide-warn-border: rgba(217, 119, 6, 0.25);
 }
 
 :root[data-theme='dark'],
 html.dark {
-  --ide-bg: #0b0f16;
-  --ide-surface: #121720;
-  --ide-surface-muted: #161c26;
-  --ide-surface-hover: #1e2633;
-  --ide-code-bg: #0d1117;
-  --ide-border: #262e3a;
-  --ide-border-strong: #364152;
-  --ide-text: #f0f6fc;
-  --ide-text-secondary: #adbac7;
-  --ide-text-muted: #768390;
-  --ide-accent: #6366f1;
-  --ide-accent-hover: #4f46e5;
-  --ide-accent-soft: rgba(99, 102, 241, 0.16);
+  --ide-bg: #141415;
+  --ide-surface: #19191b;
+  --ide-surface-muted: #1f1f22;
+  --ide-surface-hover: #27272a;
+  --ide-code-bg: #0f0f10;
+  --ide-border: rgba(237, 237, 237, 0.08);
+  --ide-border-strong: rgba(237, 237, 237, 0.16);
+  --ide-text: #ededed;
+  --ide-text-secondary: #a1a1a6;
+  --ide-text-muted: #85858b;
+  --ide-accent: #3b82f6;
+  --ide-accent-hover: #2563eb;
+  --ide-accent-soft: rgba(59, 130, 246, 0.16);
   --ide-accent-ink: #ffffff;
-  --ide-success: #3fb950;
-  --ide-success-bg: rgba(63, 185, 80, 0.14);
-  --ide-success-border: rgba(63, 185, 80, 0.32);
-  --ide-error: #f87171;
-  --ide-error-bg: rgba(248, 113, 113, 0.14);
-  --ide-error-border: rgba(248, 113, 113, 0.34);
-  --ide-warn: #fbbf24;
-  --ide-warn-bg: rgba(251, 191, 36, 0.14);
-  --ide-warn-border: rgba(251, 191, 36, 0.34);
+  --ide-success: #4cc38a;
+  --ide-success-bg: rgba(76, 195, 138, 0.14);
+  --ide-success-border: rgba(76, 195, 138, 0.28);
+  --ide-error: #e5484d;
+  --ide-error-bg: rgba(229, 72, 77, 0.14);
+  --ide-error-border: rgba(229, 72, 77, 0.28);
+  --ide-warn: #e0a836;
+  --ide-warn-bg: rgba(224, 168, 54, 0.14);
+  --ide-warn-border: rgba(224, 168, 54, 0.28);
 }
 
 /* Reclaim full viewport edge-to-edge inside FocusLayout only for Coding IDE */
@@ -141,9 +141,9 @@ html.dark {
 
 .ide-diff-pill {
   font-size: 0.72rem;
-  font-weight: 600;
-  padding: 0.16rem 0.55rem;
-  border-radius: 999px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 6px;
   text-transform: capitalize;
   white-space: nowrap;
   flex-shrink: 0;
@@ -172,9 +172,9 @@ html.dark {
   align-items: center;
   gap: 0.25rem;
   font-size: 0.72rem;
-  font-weight: 600;
-  padding: 0.16rem 0.55rem;
-  border-radius: 999px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 6px;
   background: var(--ide-success-bg);
   color: var(--ide-success);
   border: 1px solid var(--ide-success-border);
@@ -427,12 +427,10 @@ html.dark {
 }
 
 .ide-section-label {
-  font-size: 0.74rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: 0.78rem;
+  font-weight: 600;
   color: var(--ide-text-muted);
-  margin: 0 0 0.4rem;
+  margin: 0 0 8px;
 }
 
 .ide-code-block {
@@ -721,10 +719,10 @@ html.dark {
 }
 
 .ide-verdict-tag {
-  font-size: 0.7rem;
-  font-weight: 700;
-  padding: 0.12rem 0.45rem;
-  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 6px;
 }
 
 .ide-verdict-tag.accepted {
@@ -750,11 +748,9 @@ html.dark {
 
 .ide-submissions-table th {
   text-align: left;
-  padding: 0.5rem 0.6rem;
-  font-size: 0.72rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  padding: 8px 10px;
+  font-size: 0.75rem;
+  font-weight: 500;
   color: var(--ide-text-muted);
   border-bottom: 1px solid var(--ide-border);
 }

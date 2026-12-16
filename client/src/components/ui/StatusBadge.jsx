@@ -1,12 +1,4 @@
-import { CheckCircle2, AlertTriangle, XCircle, Info } from 'lucide-react';
 import { formatStatusLabel } from '../../utils/formatters';
-
-const ICONS = {
-  success: CheckCircle2,
-  warning: AlertTriangle,
-  error: XCircle,
-  info: Info
-};
 
 const inferToneFromStatus = (status) => {
   const s = String(status || '').toUpperCase();
@@ -28,10 +20,9 @@ const StatusBadge = ({ tone, status, label, icon = true, children, className = '
     children !== undefined && children !== null
       ? children
       : label || (status ? formatStatusLabel(status) : '');
-  const IconComp = icon ? ICONS[resolvedTone] : null;
   return (
     <span className={`so-status-badge so-status-${resolvedTone} ${className}`.trim()}>
-      {IconComp && <IconComp size={13} strokeWidth={2.2} aria-hidden="true" />}
+      {icon && <span className="so-status-dot" aria-hidden="true" />}
       <span>{resolvedText}</span>
     </span>
   );

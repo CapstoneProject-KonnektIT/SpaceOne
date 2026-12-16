@@ -134,7 +134,7 @@ const HackathonsPage = () => {
     try {
       await hackathonAPI.createTeam(selectedDetail.hackathon._id, { name: teamName.trim() });
       setTeamName('');
-      setNotice('Team created! Share your invite code with teammates.');
+      setNotice('Team created. Share your invite code with teammates.');
       await openHackathon(selectedDetail.hackathon._id);
     } catch (err) {
       setError(err.message || 'Unable to create team.');

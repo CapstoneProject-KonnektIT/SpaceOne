@@ -16,10 +16,6 @@ const CodingActivityPanel = ({ codingProgress, normalizedProfile }) => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>
-        Each platform’s activity is reported separately with its provenance source and timestamped records (incomparable metrics are never merged across platforms).
-      </p>
-
       {/* 1. GitHub Contributions */}
       <section className="card" style={{ padding: '1.2rem' }}>
         <div
@@ -50,7 +46,7 @@ const CodingActivityPanel = ({ codingProgress, normalizedProfile }) => {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
             <div style={{ fontSize: '0.84rem', color: 'var(--color-text-secondary)' }}>
-              <strong>@{githubProfile.username}</strong> • {githubProfile.metrics?.publicRepoCount || 0} public repo(s) • ★ {githubProfile.metrics?.totalStars || 0} total stars • Last synced {formatDate(githubProfile.lastSyncedAt)}
+              <strong>@{githubProfile.username}</strong> • {githubProfile.metrics?.publicRepoCount || 0} public repo(s) • {githubProfile.metrics?.totalStars || 0} total stars • Last synced {formatDate(githubProfile.lastSyncedAt)}
             </div>
             <GitHubContributionCalendar
               username={githubProfile.username}

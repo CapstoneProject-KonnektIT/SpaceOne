@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
+import { X } from 'lucide-react';
 import { adminAPI, aiAPI, learningAPI, userAPI } from '../../services/api';
 import { useRole } from '../../hooks/useRole';
 import { INSTITUTION_ROLES, normalizeInstitutionRole } from '../../constants/rbac';
@@ -567,7 +568,7 @@ const CourseBuilderPage = () => {
                 onClick={() => setShowModuleModal(false)}
                 aria-label="Close modal"
               >
-                ✕
+                <X size={16} strokeWidth={1.5} />
               </button>
             </div>
             <form onSubmit={handleAddModule} className="profile-form">
@@ -630,7 +631,7 @@ const CourseBuilderPage = () => {
                 disabled={savingLesson}
                 aria-label="Close modal"
               >
-                ✕
+                <X size={16} strokeWidth={1.5} />
               </button>
             </div>
             <form onSubmit={handleSaveLesson} className="profile-form">

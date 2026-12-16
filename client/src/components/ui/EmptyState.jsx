@@ -3,7 +3,7 @@ const EmptyState = ({ icon: Icon, title, description, action = null, className =
     <div className={`so-empty-state ${className}`.trim()}>
       {Icon && (
         <div className="so-empty-icon" aria-hidden="true">
-          <Icon size={22} strokeWidth={1.75} />
+          <Icon size={20} strokeWidth={1.5} />
         </div>
       )}
       {title && <h3 className="so-empty-title">{title}</h3>}

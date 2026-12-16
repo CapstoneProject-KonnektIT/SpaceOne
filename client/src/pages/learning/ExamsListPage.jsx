@@ -71,15 +71,7 @@ const ExamsListPage = () => {
       {/* Header */}
       <header className="prob-cat-header">
         <div className="prob-cat-title-group">
-          <div className="prob-cat-icon-badge" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-            <ClipboardCheck size={22} color="#ffffff" />
-          </div>
-          <div>
-            <h1 className="prob-cat-title">Assessments &amp; Exams</h1>
-            <p className="prob-cat-subtitle">
-              Timed evaluations, skill checks, and qualification assessments.
-            </p>
-          </div>
+          <h1 className="prob-cat-title">Assessments &amp; Exams</h1>
         </div>
         {canAuthorExam && (
           <Link to="/exams/studio" className="btn btn-primary btn-sm">
@@ -120,7 +112,7 @@ const ExamsListPage = () => {
               setSearch(e.target.value);
               setPage(1);
             }}
-            placeholder="Search assessments..."
+            placeholder="Search assessments"
             className="prob-search-input"
             aria-label="Search assessments"
           />

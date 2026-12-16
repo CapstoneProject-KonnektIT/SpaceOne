@@ -347,7 +347,7 @@ const AdminUsersPage = () => {
           <input
             className="adm-input"
             style={{ minWidth: '220px', flex: '1 1 220px' }}
-            placeholder="Search by name, email, or ID..."
+            placeholder="Search users"
             value={filters.q}
             onChange={(e) => updateFilter('q', e.target.value)}
           />

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Sparkles, ShieldAlert, Search, UserCheck, Briefcase, GitCompare } from 'lucide-react';
+import { Compass, ShieldAlert, Search, UserCheck, Briefcase, GitCompare } from 'lucide-react';
 import { aiAPI, recruiterAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import EmptyState from '../../components/ui/EmptyState';
@@ -243,7 +243,7 @@ const RecruiterAiSearchPage = () => {
             <>
               <div className="rec-banner">
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                  <Sparkles size={16} style={{ color: 'var(--color-primary)' }} />
+                  <Compass size={16} strokeWidth={1.5} style={{ color: 'var(--color-text-secondary)' }} />
                   <span>
                     <strong>Mode:</strong>{' '}
                     {response.aiMode === 'GEMINI_HYBRID'

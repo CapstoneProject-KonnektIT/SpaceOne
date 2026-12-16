@@ -5,7 +5,7 @@ const StatCard = ({ label, value, subtitle, icon: Icon, badge, className = '' })
         <span className="so-stat-label">{label}</span>
         {Icon && (
           <span className="so-stat-icon" aria-hidden="true">
-            <Icon size={16} strokeWidth={1.9} />
+            <Icon size={16} strokeWidth={1.5} />
           </span>
         )}
       </div>

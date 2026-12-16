@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Sparkles,
   BookOpen,
   GraduationCap,
   Building2,
@@ -23,7 +22,7 @@ import AiEvidencePanel from '../../components/ai/AiEvidencePanel';
 import '../../styles/aiIntelligence.css';
 
 const ROLE_TABS = [
-  { key: 'coach', label: 'AI Career Coach', capsAny: ['careerCoach', 'studyAssistant'], icon: Sparkles },
+  { key: 'coach', label: 'AI Career Coach', capsAny: ['careerCoach', 'studyAssistant'], icon: Compass },
   { key: 'teacher', label: 'Teacher Studio', cap: 'teacherAssistant', icon: GraduationCap },
   { key: 'institution', label: 'Institution Insights', cap: 'institutionInsights', icon: Building2 },
   { key: 'community', label: 'Hackathon & Community', cap: 'communityAssistant', icon: Compass }
@@ -535,12 +534,12 @@ const SpaceOneIntelligencePage = () => {
     <div className="ai-hub-shell">
       <div className="ai-header-bar">
         <div>
-          <h1 style={{ margin: 0, fontSize: '1.45rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Sparkles size={19} style={{ color: 'var(--color-primary)' }} />
+          <h1 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Compass size={18} strokeWidth={1.5} style={{ color: 'var(--color-text-secondary)' }} />
             <span>AI Career Coach</span>
           </h1>
           <p style={{ margin: '0.25rem 0 0', fontSize: '0.88rem', color: 'var(--color-text-secondary)' }}>
-            Personalized skill feedback, on-demand course recommendations, custom learning roadmaps, and study help.
+            Skill feedback, roadmaps, and course guidance.
           </p>
         </div>
 
@@ -1249,7 +1248,7 @@ const SpaceOneIntelligencePage = () => {
                       <input
                         className="form-input"
                         style={{ flex: '1 1 260px' }}
-                        placeholder="Ask a question..."
+                        placeholder="Ask a question"
                         value={studyQuestion}
                         onChange={(e) => setStudyQuestion(e.target.value)}
                         required

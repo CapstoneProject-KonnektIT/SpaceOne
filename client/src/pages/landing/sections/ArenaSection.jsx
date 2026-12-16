@@ -1,25 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, Code2, Loader2, Play, RotateCcw } from 'lucide-react';
+import { CheckCircle2, Code2, Loader2, Play, RotateCcw } from 'lucide-react';
 import { ARENA_LANGUAGES } from '../landingData';
 import { STAGGER } from '../primitives/motionTokens';
 import ProductPanel from '../primitives/ProductPanel';
-import { useRevealOnce } from '../hooks/useLandingMotion';
 
 const ArenaSection = ({ reducedMotion = false }) => {
-  const sectionRef = useRef(null);
-  const visible = useRevealOnce(sectionRef, { reducedMotion });
 
   const [langId, setLangId] = useState('javascript');
   const activeLang = ARENA_LANGUAGES.find((l) => l.id === langId) || ARENA_LANGUAGES[0];
-
-  // Cancelable short typed transition when switching language tabs
-  const fullCodeText = activeLang.code.join('\n');
-  const [typedLen, setTypedLen] = useState(fullCodeText.length);
-  const typingTimerRef = useRef(0);
   const tabRefs = useRef([]);
 
-  // Simulated Run state: 'idle' | 'running' | 'accepted'
   const [runState, setRunState] = useState('idle');
   const [passedCount, setPassedCount] = useState(0);
   const runTimersRef = useRef([]);
@@ -29,48 +20,13 @@ const ArenaSection = ({ reducedMotion = false }) => {
     runTimersRef.current = [];
   }, []);
 
-  const clearTypingTimer = useCallback(() => {
-    if (typingTimerRef.current) {
-      clearTimeout(typingTimerRef.current);
-      typingTimerRef.current = 0;
-    }
-  }, []);
-
-  useEffect(() => () => {
-    clearRunTimers();
-    clearTypingTimer();
-  }, [clearRunTimers, clearTypingTimer]);
+  useEffect(() => () => clearRunTimers(), [clearRunTimers]);
 
   const selectLanguage = (nextId) => {
-    clearTypingTimer();
     clearRunTimers();
     setRunState('idle');
     setPassedCount(0);
     setLangId(nextId);
-
-    const nextLang = ARENA_LANGUAGES.find((l) => l.id === nextId) || ARENA_LANGUAGES[0];
-    const targetLen = nextLang.code.join('\n').length;
-
-    if (reducedMotion) {
-      setTypedLen(targetLen);
-      return;
-    }
-
-    // Reveal first 45% instantly, then rapidly stream remaining lines safely (cancelable on rapid clicks)
-    const startLen = Math.floor(targetLen * 0.45);
-    setTypedLen(startLen);
-    let cursor = startLen;
-
-    const step = () => {
-      cursor = Math.min(targetLen, cursor + 24);
-      setTypedLen(cursor);
-      if (cursor < targetLen) {
-        typingTimerRef.current = window.setTimeout(step, 18);
-      } else {
-        typingTimerRef.current = 0;
-      }
-    };
-    typingTimerRef.current = window.setTimeout(step, 18);
   };
 
   const handleSimulatedRun = () => {
@@ -115,24 +71,18 @@ const ArenaSection = ({ reducedMotion = false }) => {
     }
   };
 
-  const displayedLines = fullCodeText.slice(0, typedLen).split('\n');
-  const isTyping = typedLen < fullCodeText.length;
-
   return (
     <section
       id="arena"
-      ref={sectionRef}
       tabIndex={-1}
-      className={`lp-section lp-band-dark lp-reveal ${visible ? 'is-visible' : ''}`}
+      className="lp-section lp-band-surface"
       aria-labelledby="lp-arena-heading"
     >
-      <div className="lp-hero-grid-field" aria-hidden="true" />
       <div className="lp-container">
         <div className="lp-section-header-row">
           <div>
-            <span className="lp-eyebrow">Coding Arena</span>
             <h2 id="lp-arena-heading" className="lp-h2">
-              Your code. <span className="lp-h2-em">Your progress</span>.
+              Multi-language coding judge
             </h2>
             <p className="lp-lead">
               Practice algorithmic problems across JavaScript, Python, Java, and C++ with sample validation and server-side evaluation.
@@ -140,14 +90,13 @@ const ArenaSection = ({ reducedMotion = false }) => {
           </div>
           <Link to="/coding" className="lp-link-arrow">
             Open Coding Arena
-            <ArrowRight size={15} className="lp-arrow" />
           </Link>
         </div>
 
         <ProductPanel
           title="Weighted Service Routing"
           icon={Code2}
-          tag="Simulated example, not a live submission"
+          tag=""
           tone="dark"
           className="lp-arena-panel"
           headerRight={
@@ -172,9 +121,8 @@ const ArenaSection = ({ reducedMotion = false }) => {
           }
         >
           <div className="lp-arena-grid">
-            {/* Problem Statement + Simulated Run Output */}
             <div className="lp-arena-problem">
-              <h3>Problem Statement</h3>
+              <h3>Problem statement</h3>
               <p>
                 Given directed service links <code>(u, v, cost)</code>, return the minimum latency path from <code>start</code> to <code>target</code>, or <code>-1</code> when unreachable.
               </p>
@@ -187,11 +135,11 @@ const ArenaSection = ({ reducedMotion = false }) => {
                 >
                   {runState === 'running' ? (
                     <>
-                      <Loader2 size={14} className="lp-spin" /> Running...
+                      <Loader2 size={14} strokeWidth={1.5} className="lp-spin" /> Running
                     </>
                   ) : (
                     <>
-                      <Play size={13} /> Run Sample Tests
+                      <Play size={14} strokeWidth={1.5} /> Run sample tests
                     </>
                   )}
                 </button>
@@ -202,15 +150,15 @@ const ArenaSection = ({ reducedMotion = false }) => {
                     onClick={handleResetRun}
                     aria-label="Reset simulation"
                   >
-                    <RotateCcw size={13} /> Reset
+                    <RotateCcw size={14} strokeWidth={1.5} /> Reset
                   </button>
                 )}
                 <span className={`lp-run-verdict-pill is-${runState}`} aria-live="polite">
                   {runState === 'accepted'
-                    ? 'Accepted (Simulated)'
+                    ? 'Accepted (simulated)'
                     : runState === 'running'
-                      ? 'Running...'
-                      : 'Ready to simulate'}
+                      ? 'Running'
+                      : 'Ready'}
                 </span>
               </div>
 
@@ -220,7 +168,7 @@ const ArenaSection = ({ reducedMotion = false }) => {
                   return (
                     <div key={testLabel} className={`lp-arena-sample ${passed ? 'is-passed' : ''}`}>
                       <span className="lp-sample-icon">
-                        <CheckCircle2 size={14} />
+                        <CheckCircle2 size={14} strokeWidth={1.5} />
                       </span>
                       <span>{testLabel}</span>
                     </div>
@@ -229,25 +177,17 @@ const ArenaSection = ({ reducedMotion = false }) => {
               </div>
             </div>
 
-            {/* Editor Pane with Syntax-Restrained Display & Blinking Caret */}
             <div className="lp-arena-editor">
               <div className="lp-arena-ed-head">
                 <span>{activeLang.file}</span>
-                <span className="lp-arena-run-chip">
-                  {isTyping ? 'Updating syntax...' : 'Read-only sample'}
-                </span>
+                <span className="lp-arena-run-chip">Read-only sample</span>
               </div>
               <pre className="lp-arena-code">
                 <code>
-                  {displayedLines.map((line, i) => (
+                  {activeLang.code.map((line, i) => (
                     <span key={i} className="lp-arena-code-line">
                       <span className="lp-arena-ln">{i + 1}</span>
-                      <span>
-                        {line || ' '}
-                        {i === displayedLines.length - 1 && (
-                          <span className="lp-caret" aria-hidden="true" />
-                        )}
-                      </span>
+                      <span>{line || ' '}</span>
                     </span>
                   ))}
                 </code>

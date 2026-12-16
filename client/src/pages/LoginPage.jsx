@@ -147,9 +147,9 @@ const LoginPage = () => {
             <BrandMark />
           </div>
           <h1 className="auth-title" style={{ marginTop: 0 }}>
-            Welcome back
+            Sign in to SpaceOne
           </h1>
-          <p className="auth-subtitle">Sign in to your SpaceOne developer &amp; learning workspace</p>
+          <p className="auth-subtitle">Access your coursework, coding workspace, and Career Passport</p>
         </div>
 
         {error && (

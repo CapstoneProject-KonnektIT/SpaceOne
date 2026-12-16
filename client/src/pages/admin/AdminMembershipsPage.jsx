@@ -53,7 +53,7 @@ const AdminMembershipsPage = () => {
           <input
             className="adm-input"
             style={{ minWidth: '220px', flex: '1 1 220px' }}
-            placeholder="Search by user name or email..."
+            placeholder="Search members"
             value={filters.q}
             onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value, page: 1 }))}
           />

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
+import { File, FileText, Play, PlayCircle, Settings, Star } from 'lucide-react';
 import { learningAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useRole } from '../../hooks/useRole';
@@ -179,9 +180,9 @@ const CourseDetailPage = () => {
           <div className="hero-instructors">
             <span>Instructor: </span>
             <strong>{course.ownerId?.name || 'Staff Instructor'}</strong>
-            <span className="hero-rating">
-              ★ {course.averageRating > 0 ? course.averageRating.toFixed(1) : 'New'} (
-              {course.ratingsCount} ratings)
+            <span className="hero-rating" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              <Star size={14} strokeWidth={1.5} />
+              <span>{course.averageRating > 0 ? course.averageRating.toFixed(1) : 'New'} ({course.ratingsCount} ratings)</span>
             </span>
           </div>
 
@@ -199,8 +200,9 @@ const CourseDetailPage = () => {
                     style={{ width: `${progress?.percent || 0}%` }}
                   ></div>
                 </div>
-                <Link to={`/courses/${courseId}/learn`} className="btn-primary btn-large">
-                  ▶ Continue Learning
+                <Link to={`/courses/${courseId}/learn`} className="btn-primary btn-large" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                  <Play size={16} strokeWidth={1.5} />
+                  <span>Continue learning</span>
                 </Link>
               </div>
             ) : (
@@ -210,13 +212,14 @@ const CourseDetailPage = () => {
                 disabled={enrolling}
                 className="btn-primary btn-large"
               >
-                {enrolling ? 'Enrolling...' : '⚡ Enroll in this Course'}
+                {enrolling ? 'Enrolling...' : 'Enroll in course'}
               </button>
             )}
 
             {isOwnerOrInstructor && (
-              <Link to={`/courses/${courseId}/manage`} className="btn-secondary btn-large">
-                ⚙ Manage / Edit Course
+              <Link to={`/courses/${courseId}/manage`} className="btn-secondary btn-large" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                <Settings size={16} strokeWidth={1.5} />
+                <span>Manage course</span>
               </Link>
             )}
           </div>
@@ -273,7 +276,13 @@ const CourseDetailPage = () => {
                     {mod.lessons?.map((lesson, lesIdx) => (
                       <li key={lesson._id} className="lesson-item">
                         <span className="lesson-icon">
-                          {lesson.type === 'video' ? '🎬' : lesson.type === 'file' ? '📄' : '📝'}
+                          {lesson.type === 'video' ? (
+                            <PlayCircle size={16} strokeWidth={1.5} />
+                          ) : lesson.type === 'file' ? (
+                            <File size={16} strokeWidth={1.5} />
+                          ) : (
+                            <FileText size={16} strokeWidth={1.5} />
+                          )}
                         </span>
                         <span className="lesson-title">
                           Lesson {lesIdx + 1}: {lesson.title}
@@ -346,7 +355,7 @@ const CourseDetailPage = () => {
               <h3>Share Your Feedback</h3>
               {reviewSuccess && (
                 <div className="banner banner-success">
-                  Thank you! Your review has been recorded.
+                  Your review has been recorded.
                 </div>
               )}
               <div className="form-group">
@@ -356,11 +365,11 @@ const CourseDetailPage = () => {
                   onChange={(e) => setRating(e.target.value)}
                   className="input-field"
                 >
-                  <option value="5">★★★★★ (5 - Excellent)</option>
-                  <option value="4">★★★★☆ (4 - Good)</option>
-                  <option value="3">★★★☆☆ (3 - Average)</option>
-                  <option value="2">★★☆☆☆ (2 - Below Average)</option>
-                  <option value="1">★☆☆☆☆ (1 - Poor)</option>
+                  <option value="5">5 — Excellent</option>
+                  <option value="4">4 — Good</option>
+                  <option value="3">3 — Average</option>
+                  <option value="2">2 — Below average</option>
+                  <option value="1">1 — Poor</option>
                 </select>
               </div>
 

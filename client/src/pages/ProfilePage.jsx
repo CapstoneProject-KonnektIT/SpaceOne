@@ -361,7 +361,7 @@ const ProfilePage = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
           <section className="card" style={{ padding: '1.5rem' }}>
             <div style={{ marginBottom: '1rem' }}>
-              <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 700, color: 'var(--color-text-primary)' }}>
+              <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 600, color: 'var(--color-text-primary)' }}>
                 Personal Details
               </h2>
               <p style={{ margin: '0.15rem 0 0', fontSize: '0.84rem', color: 'var(--color-text-secondary)' }}>
@@ -484,7 +484,7 @@ const ProfilePage = () => {
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', marginBottom: '1rem' }}>
               <Building2 size={18} style={{ color: 'var(--color-primary)' }} />
               <div>
-                <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 700, color: 'var(--color-text-primary)' }}>
+                <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 600, color: 'var(--color-text-primary)' }}>
                   Institution Memberships
                 </h2>
                 <p style={{ margin: '0.15rem 0 0', fontSize: '0.84rem', color: 'var(--color-text-secondary)' }}>
@@ -584,14 +584,14 @@ const ProfilePage = () => {
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700 }}>
-                    <Sun size={16} />
-                    Light Studio
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontWeight: 600 }}>
+                    <Sun size={16} strokeWidth={1.5} />
+                    Light
                   </span>
                   {theme === 'light' && <span className="status-badge status-primary">Active</span>}
                 </div>
                 <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>
-                  Crisp high-key workspace canvas (#F9F9FF) for daytime study.
+                  Bright neutral canvas for daytime reading and coursework.
                 </p>
               </button>
 
@@ -608,14 +608,14 @@ const ProfilePage = () => {
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700 }}>
-                    <Moon size={16} />
-                    Carbon Dark
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontWeight: 600 }}>
+                    <Moon size={16} strokeWidth={1.5} />
+                    Dark
                   </span>
                   {theme === 'dark' && <span className="status-badge status-primary">Active</span>}
                 </div>
                 <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>
-                  Low-glare charcoal surface (#0D1117) engineered for coding &amp; exams.
+                  Low-glare graphite surface for coding and timed exams.
                 </p>
               </button>
             </div>
@@ -623,7 +623,7 @@ const ProfilePage = () => {
 
           {Array.isArray(institutionScopes) && institutionScopes.length > 0 && (
             <section className="card" style={{ padding: '1.5rem' }}>
-              <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 700, color: 'var(--color-text-primary)' }}>
+              <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 600, color: 'var(--color-text-primary)' }}>
                 Active Institution Scope
               </h2>
               <p style={{ margin: '0.2rem 0 1rem', fontSize: '0.84rem', color: 'var(--color-text-secondary)' }}>
@@ -824,7 +824,7 @@ const ProfilePage = () => {
           <section className="card" style={{ padding: '1.5rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
               <div>
-                <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 700, color: 'var(--color-text-primary)' }}>
+                <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 600, color: 'var(--color-text-primary)' }}>
                   Active Sessions
                 </h2>
                 <p style={{ margin: '0.2rem 0 0', fontSize: '0.84rem', color: 'var(--color-text-secondary)' }}>

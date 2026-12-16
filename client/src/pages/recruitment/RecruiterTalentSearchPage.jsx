@@ -202,7 +202,7 @@ const RecruiterTalentSearchPage = () => {
             <input
               className="adm-input"
               style={{ flex: '1 1 200px' }}
-              placeholder="Search student name, email, department, skill..."
+              placeholder="Search students"
               value={campusFilters.q}
               onChange={(e) => setCampusFilters((p) => ({ ...p, q: e.target.value }))}
             />
@@ -334,7 +334,7 @@ const RecruiterTalentSearchPage = () => {
         <input
           className="adm-input"
           style={{ flex: '1 1 220px' }}
-          placeholder="Search name, headline, project, or keyword..."
+          placeholder="Search candidates"
           value={filters.q}
           onChange={(e) => setFilters((p) => ({ ...p, q: e.target.value }))}
         />

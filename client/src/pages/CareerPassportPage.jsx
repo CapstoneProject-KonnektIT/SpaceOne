@@ -7,10 +7,9 @@ import {
   Code2,
   CheckCircle2,
   ExternalLink,
-  ShieldCheck,
   Edit3,
   Eye,
-  Sparkles,
+  Compass,
   Link2
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -309,30 +308,6 @@ const CareerPassportPage = () => {
 
   return (
     <div className="so-profile-shell" style={{ maxWidth: 1120 }}>
-      {/* Provenance Strip */}
-      <div
-        className="card"
-        style={{
-          padding: '0.75rem 1.15rem',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '0.75rem',
-          background: 'var(--color-surface-subtle)'
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', fontSize: '0.84rem' }}>
-          <ShieldCheck size={16} style={{ color: 'var(--color-primary)' }} />
-          <span>
-            <strong>SpaceOne Career Passport</strong> — Unified developer &amp; career portfolio combining SpaceOne telemetry with connected external accounts.
-          </span>
-        </div>
-        <span className="status-badge status-neutral">
-          {user.isEmailVerified ? 'Verified Account' : 'Email Unverified'}
-        </span>
-      </div>
-
       {oauthBanner && (
         <div className={oauthBanner.type === 'success' ? 'alert-success' : 'alert-error'}>
           {oauthBanner.text}
@@ -358,11 +333,13 @@ const CareerPassportPage = () => {
                   {user.name}
                 </h1>
                 <span className="status-badge status-primary">{roleLabel}</span>
-                {user.isEmailVerified && (
+                {user.isEmailVerified ? (
                   <span className="status-badge status-success">
                     <CheckCircle2 size={12} />
                     <span>Verified</span>
                   </span>
+                ) : (
+                  <span className="status-badge status-neutral">Email Unverified</span>
                 )}
               </div>
               <p style={{ margin: '0.35rem 0 0', fontSize: '0.9rem', color: 'var(--color-text-secondary)', maxWidth: 640 }}>
@@ -549,7 +526,7 @@ const CareerPassportPage = () => {
                   <section className="card" style={{ padding: '1.35rem 1.5rem' }} aria-label="AI Skill Intelligence">
                     <div className="dash-panel-header" style={{ marginBottom: '0.5rem' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                        <Sparkles size={16} style={{ color: 'var(--color-primary)' }} />
+                        <Compass size={16} strokeWidth={1.5} style={{ color: 'var(--color-text-secondary)' }} />
                         <h2 className="dash-panel-title" style={{ margin: 0 }}>AI Skill Intelligence</h2>
                       </div>
                       <button type="button" className="btn btn-primary btn-sm" onClick={() => selectTab('intelligence')}>

@@ -6,7 +6,7 @@ const CURRENT_YEAR = new Date().getFullYear();
 const PRODUCT_LINKS = [
   { label: 'Learning', to: '/courses' },
   { label: 'Coding Arena', to: '/coding' },
-  { label: 'AI Intelligence', to: '/intelligence' },
+  { label: 'SpaceOne Intelligence', to: '/intelligence' },
   { label: 'Career Passport', to: '/passport' },
   { label: 'Recruitment', to: '/careers/opportunities' }
 ];
@@ -15,9 +15,9 @@ const LandingFooter = () => (
   <footer className="lp-footer">
     <div className="lp-container lp-footer-inner">
       <div className="lp-footer-brand">
-        <BrandMark size={24} subtitle="All In One" />
+        <BrandMark size={24} />
         <p className="lp-footer-copy">
-          One unified platform for learning, algorithmic practice, AI roadmaps, Career Passports, and student-controlled opportunity discovery.
+          Unified platform for structured coursework, multi-language coding practice, skill roadmaps, Career Passports, and consent-based hiring.
         </p>
       </div>
 
@@ -37,7 +37,7 @@ const LandingFooter = () => (
 
     <div className="lp-container lp-footer-bottom">
       <span>© {CURRENT_YEAR} SpaceOne</span>
-      <span className="lp-footer-note">Built for learners, educators, institutions, and verified recruiters.</span>
+      <span className="lp-footer-note">Built for learners, educators, institutions, and verified recruiters</span>
     </div>
   </footer>
 );

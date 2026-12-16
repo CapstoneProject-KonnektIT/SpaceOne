@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Users, BookOpen, Code2, UserPlus, GraduationCap, Sparkles } from 'lucide-react';
+import { Users, BookOpen, Code2, UserPlus, GraduationCap, Compass } from 'lucide-react';
 import { adminAPI, aiAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { usePermission } from '../../hooks/usePermission';
@@ -524,7 +524,7 @@ const AdminInstitutionDetailPage = ({ defaultTab = 'overview', scopedPortal = fa
             <div className="adm-card" style={{ marginTop: '1rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap', marginBottom: '0.5rem' }}>
                 <h3 className="adm-card-title" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
-                  <Sparkles size={15} />
+                  <Compass size={16} strokeWidth={1.5} />
                   <span>Institution AI Cohort Insights</span>
                 </h3>
                 <div style={{ display: 'flex', gap: '0.4rem' }}>
